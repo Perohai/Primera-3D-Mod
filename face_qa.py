@@ -91,12 +91,15 @@ def audit(manifest,results):
                     check(all(abs(a-b)<=1 for a,b in zip(actual,m['rgba'])),case,'actual lipstick/beard source color overwritten')
             if name in BASE_POSITIVE and native!='n':
                 check(nose&1 and mouth,case,'ordinary positively uncovered face not admitted')
-            if name in ('guard-closed','swat-closed','mod-sealed','mod-visor','gas-mask','held-alternate-cover'):
-                # All known obstructing layers in this targeted fixture may
-                # prevent a generic feature; source-level safety above is the
-                # more precise check when a mask leaves a nose/mouth open.
-                if name in ('guard-closed','swat-closed','mod-sealed','mod-visor','held-alternate-cover'):
-                    check(not nose and not mouth,case,'closed/uncertain cover exposed generic face')
+            if name in ('guard-closed','swat-closed'):
+                # These actual closed-visor sprites cover the eyes/nose but
+                # leave the central lower mouth opening alpha-clear in S/E/W.
+                # Do not confuse closed visor with a fully closed facial mask.
+                check(not nose,case,'closed visor exposed generic nose')
+                if native!='n' and not known_cover(desc,'s','mouth') and not known_cover(desc,native,'mouth'):
+                    check(mouth,case,'proved exposed lower mouth under visor was suppressed')
+            if name in ('mod-sealed','mod-visor','held-alternate-cover'):
+                check(not nose and not mouth,case,'fully closed/uncertain cover exposed generic face')
         counts['nose_cases']+=bool(nose);counts['mouth_cases']+=bool(mouth)
         actual=eyes[case]
         check(not actual['other_alpha'],case,'unexpected atlas eye/face region material')

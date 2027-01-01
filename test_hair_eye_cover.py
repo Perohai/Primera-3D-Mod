@@ -81,7 +81,7 @@ class HairEyeCover(unittest.TestCase):
                          {(0x3a9f3ee71c89b313,2):1,(0x6497c7559373ea8a,0):1,(0x6497c7559373ea8a,3):1})
         self.assertTrue(all((r[2] in (0,2,3)) for r in rows))
         with tempfile.TemporaryDirectory() as tmp:
-            output=Path(tmp)/'hair_eye_cover.generated.h';hair.write_hair_eye_cover(output,rows)
+            output=Path(tmp)/'hair_eye_cover.generated.h';hair.write_hair_eye_cover(output,rows,held)
             current=Path('hair_eye_cover.generated.h')
             if current.is_file():self.assertEqual(output.read_bytes(),current.read_bytes())
         # Ordinary semantic mask/role/known front requirements cannot be bypassed.
