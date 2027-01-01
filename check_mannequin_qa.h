@@ -12,6 +12,7 @@ static std::vector<MannequinPixels> mannequinPixels;
 #include "check_gags_renderer.h"
 #include "check_eye_qa.h"
 #include "check_wardrobe_qa.h"
+#include "check_hair_seam_qa.h"
 static const void* __fastcall mannequinProvider(void*,void*,uint32_t image) {
     constexpr unsigned start=57000;
     if(image<start || image-start>=mannequinPixels.size())return nullptr;
@@ -151,7 +152,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
     assert(_wfopen_s(&report,reportPath.c_str(),L"wb")==0&&report);
     fprintf(report,"case\tnative\televation\toctant\tmodel\treason\tactual_facing\tregions\troles\trequire_model\tpick\tvisible\t"
                    "red\tred_largest\tblue\tblue_largest\tgreen\tgreen_largest\tgreen_top\tgreen_bottom\tcyan\tcyan_top\tcyan_bottom\tbbox_top\tbbox_bottom\n");
-    FILE* perf=nullptr; FILE* gags=nullptr; FILE* eyes=nullptr; FILE* eyeRaster=nullptr; FILE* wardrobe=nullptr; FILE* face=nullptr; FILE* faceRaster=nullptr;
+    FILE* perf=nullptr; FILE* gags=nullptr; FILE* eyes=nullptr; FILE* eyeRaster=nullptr; FILE* wardrobe=nullptr; FILE* face=nullptr; FILE* faceRaster=nullptr; FILE* hairSeam=nullptr;
 #ifndef PRIMERA_GAGS_LEGACY_QA
     bool testedGagsTransitions=false;
 #endif
@@ -188,6 +189,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         const bool isGags=gagsCase(name);
         const bool isEye=eyeQaCase(name);
         const bool isFace=faceQaCase(name);
+        const bool isHairSeam=hairSeamQaCase(name)&&characterTestOption(L"PRIMERA_HAIR_SEAM_QA");
         const bool isWardrobe=wardrobeQaCase(name);
         const bool projectionOnly=isWardrobe&&wardrobeFast;
         if(isWardrobe&&!wardrobe){
@@ -202,6 +204,12 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
                 "full-D3D9: visible=rendered foreground pixels; selected captures\n",mode);fclose(mode);
         }
 
+        if(isHairSeam&&!hairSeam){
+            const auto path=outputDir+L"\\hair-seam.tsv";
+            assert(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES);
+            assert(_wfopen_s(&hairSeam,path.c_str(),L"wb")==0&&hairSeam);
+            fprintf(hairSeam,"case\tnative\tmodel\tvalid\tcoffeehouse\tcompact_cut\tprofile_sides\tfaces\tgeometry_hash\tatlas_s\tatlas_n\tatlas_e\tatlas_w\n");
+        }
         if(isFace&&!face){
             const auto path=outputDir+L"\\face.tsv",raster=outputDir+L"\\face-raster.tsv";
             assert(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES&&GetFileAttributesW(raster.c_str())==INVALID_FILE_ATTRIBUTES);
@@ -254,6 +262,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             Sprite s{icon.data(),-16.f-(float(w)-32)*.5f,-64.f-(float(h)-32)*.5f,-4,i,tint,-1};
             s.anchor={raw[0].data(),-16,-64};s.level=currentLevel;s.kind=art->kind;s.axis=art->axis;
             if(isGags&&i==targetIndex&&name.find("-negative-shift-")!=std::string::npos)s.x+=1.f;
+            if(isHairSeam&&name.find("-negative-shift-")!=std::string::npos&&i+1==layers)s.x+=1.f;
             scene.push_back(s);
         }
         const Texture* targetTexture=(isGags||isWardrobe)&&targetIndex<layers?texture(device,nullptr,provider,start+targetIndex):nullptr;
@@ -289,6 +298,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         const auto eyeAtlas=isEye?readEyeQaAtlas(actor.character):EyeQaAtlas{};
         if(isEye)writeEyeQa(eyes,name,native,actor,eyeAtlas);
         if(isFace)writeFaceQa(face,name,native,actor);
+        if(isHairSeam)writeHairSeamQa(hairSeam,name,native,actor);
         if(isGags){
             assert(targetTexture);
             writeGagsEvidence(gags,name,native,actor,received[targetIndex],*targetTexture);
@@ -368,7 +378,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             }
         }
     }
-    assert(reader.pos==bytes.size());fclose(report);if(perf)fclose(perf);if(gags)fclose(gags);if(eyes)fclose(eyes);if(eyeRaster)fclose(eyeRaster);if(wardrobe)fclose(wardrobe);if(face)fclose(face);if(faceRaster)fclose(faceRaster);
+    assert(reader.pos==bytes.size());fclose(report);if(perf)fclose(perf);if(gags)fclose(gags);if(eyes)fclose(eyes);if(eyeRaster)fclose(eyeRaster);if(wardrobe)fclose(wardrobe);if(face)fclose(face);if(faceRaster)fclose(faceRaster);if(hairSeam)fclose(hairSeam);
     mannequinPixels.clear();activeCamera=oldCamera;lightWidth=oldWidth;lightHeight=oldHeight;
     enabled=oldEnabled;modelPreference().active=oldActive;modelPreference().facePlayer=oldFace;
     printf("Mannequin QA rendered %u cases (%u 3D, %u native fallback), %u actual camera samples\n",
