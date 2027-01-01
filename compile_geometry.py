@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from asset_utils import fingerprint, alpha_fingerprint, default_assets_root
 from compile_structures import compile_structures
 from compile_views import compile_views
+from compile_character_layers import compile_character_layers
 from PIL import Image, ImageChops
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -386,4 +387,5 @@ for block in re.split(r'^state\s*=', meta, flags=re.M)[1:]:
     index += count
 
 compile_views(ROOT, OUTPUT / 'views.generated.bin')
+compile_character_layers(ROOT, OUTPUT / 'character_layers.generated.h')
 compile_structures(ROOT, OUTPUT)

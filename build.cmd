@@ -12,6 +12,10 @@ if errorlevel 1 exit /b 1
 %PRIMERA_PYTHON_CMD% compile_geometry.py
 if errorlevel 1 exit /b 1
 :compile
+if not exist "character_layers.generated.h" (
+    echo Missing character layer metadata. Run build.cmd without --code-only to generate it.
+    exit /b 1
+)
 call views-resource.cmd
 if errorlevel 1 exit /b 1
 call %PRIMERA_CXX% /nologo /W4 /O2 /std:c++17 /EHsc /LD /MT probe.cpp volume.cpp first_person.cpp /Fe"%PRIMERA_OUTPUT_DIR%\scene_probe.dll" /Fo"%PRIMERA_OUTPUT_DIR%\\" /link /OUT:"%PRIMERA_OUTPUT_DIR%\scene_probe.dll" "%PRIMERA_OUTPUT_DIR%\views.res" d3d9.lib d3dcompiler.lib user32.lib
