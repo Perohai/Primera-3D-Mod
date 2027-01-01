@@ -222,6 +222,54 @@ class SourceHints(unittest.TestCase):
             for im in (n,e,w,n2,e2,w2):
                 self.assertEqual(table[fingerprint(im)][0], ('Control','None'))
 
+    def test_guard_attachment_common_base_proof(self):
+        from compile_character_layers import additive_guard_pair, apply_guard_helmet_consensus
+        base=[tile(40+i) for i in range(4)]
+        attached=[a.copy() for a in base]
+        for side,x in ((0,10),(1,20)):
+            for y in (4,5,6):attached[side].putpixel((x,y),(20,40,60,255))
+        self.assertTrue(additive_guard_pair(base,attached))
+        wrong=[a.copy() for a in attached]
+        wrong[0].putpixel((3,5),(240,3,4,255)) # visible visor/material change
+        self.assertFalse(additive_guard_pair(base,wrong))
+        wrong=[a.copy() for a in attached]
+        wrong[2].putpixel((7,5),(20,40,60,255)) # lateral disagreement
+        self.assertFalse(additive_guard_pair(base,wrong))
+        b=tuple(fingerprint(a) for a in base);f=tuple(fingerprint(a) for a in attached)
+        key=b[2];roster={('helmet.dmi','helmet',4,4,b),('helmet.dmi','helmet-flight',4,4,f)}
+        entry=(('Headwear','None'),4,(UNKNOWN_VIEW,UNKNOWN_VIEW,b[2],b[3]))
+        table={key:entry};proof={key:(b,roster)}
+        apply_guard_helmet_consensus(table,proof,{key:roster|{('other.dmi','unknown',4,4,b)}})
+        self.assertEqual(table[key],entry) # third visible source vetoes override
+        apply_guard_helmet_consensus(table,proof,{key:roster})
+        self.assertEqual(table[key],(('Headwear','None'),4,b))
+        table[key]=None
+        apply_guard_helmet_consensus(table,proof,{key:roster})
+        self.assertIsNone(table[key]) # conflict is never promoted
+
+    def test_guard_global_proof_requires_full_source_roots(self):
+        from compile_character_layers import guard_global_aliases, guard_helmet_consensus
+        base=[tile(40+i) for i in range(4)]
+        opened=[tile(44+i) for i in range(4)]
+        def with_light(group):
+            attached=[a.copy() for a in group]
+            for side,x in ((0,10),(1,20)):
+                for y in (4,5,6):attached[side].putpixel((x,y),(20,40,60,255))
+            return attached
+        tiles={'helmet':base,'helmet-flight':with_light(base),
+               'helmet-novisor':opened,'helmet-novisor-flight':with_light(opened)}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            fixture(root,'icons/mob/clothing/head/helmet.dmi',list(tiles.items()))
+            proof=guard_helmet_consensus(root,tiles=tiles)
+            self.assertEqual(len(proof),4)
+            self.assertEqual(guard_global_aliases(root,tiles,proof),{})
+            (root/'modular_bandastation').mkdir()
+            self.assertEqual(guard_global_aliases(root,tiles,proof),proof)
+            fixture(root,'modular_bandastation/test.dmi',[('third-source',[base[2]])])
+            reduced=guard_global_aliases(root,tiles,proof)
+            self.assertEqual(set(reduced),set(proof)-{fingerprint(base[2])})
+
     def test_large_held_exact_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -285,6 +333,23 @@ class PinnedSources(unittest.TestCase):
                             self.assertTrue(table[h][2] & (1 << side))
                 seen.add(state)
             self.assertEqual(seen, states.keys())
+        # Exact lateral stock guard helmet aliases differ only by unseen
+        # additive flashlight pixels. Generated common-base views retain all
+        # known visor material. The native N open/closed ambiguity is real.
+        from compile_character_layers import guard_helmet_consensus, guard_helmet_tiles
+        proof=guard_helmet_consensus(root)
+        self.assertEqual(len(guard_helmet_tiles(root)),4)
+        self.assertEqual(len(proof),4)
+        group_block=generated.split('viewHashes[][4] = {',1)[1].split('};',1)[0]
+        groups=[tuple(int(x,16) for x in re.findall(r'0x([0-9a-f]+)ull',line))
+                for line in group_block.splitlines() if line.startswith('{')]
+        by_key={int(k,16):int(g) for k,g in re.findall(
+            r'\{0x([0-9a-f]+)ull,\{Role::\w+,Region::\w+,\d+,(\d+)\}', generated)}
+        for key,(base,_) in proof.items():
+            self.assertEqual(groups[by_key[key]],base)
+        guard=dict(frames(root/'icons/mob/clothing/head/helmet.dmi'))
+        self.assertEqual(guard['helmet'][1],guard['helmet-novisor'][1])
+        self.assertIn(UNKNOWN_VIEW,groups[by_key[guard['helmet'][1]]])
         # Detached initial-state icons are not the worn humanoid body parts.
         for rel in ('icons/mob/human/bodyparts.dmi','icons/mob/human/bodyparts_greyscale.dmi'):
             for state, art in frames(root/rel):

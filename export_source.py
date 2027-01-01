@@ -28,7 +28,7 @@ SOURCE_FILES = (
     'build.cmd', 'msvc-env.cmd', 'portable-msvc-env.cmd', 'cl.cmd', 'Start-Mod.cmd', 'Start-NativeClient.ps1',
     'Play-Primera3D.ps1', 'docs/RENDERING.md',
     'character_model.h', 'character_clothing.h', 'character_layers.h', 'character_hair.h', 'compile_character_layers.py',
-    'compile_clothing_presets.py', 'character_presets.h', 'character_preset_types.h', 'character_preset_reference.h', 'test_clothing_presets.py',
+    'compile_clothing_presets.py', 'character_presets.h', 'character_preset_types.h', 'character_preset_reference.h', 'compile_vest_consensus.py', 'test_vest_consensus.py', 'test_clothing_presets.py',
     'prepare_gags_qa.py', 'check_gags_renderer.h', 'gags_qa.py', 'tests/gags_qa_plan.json',
     'check_character3d.cpp', 'check_character_atlas.h', 'check_character_renderer.h', 'check_character_clothing_profile.h', 'check_character_hair.h', 'test_character_layers.py',
     'preview_character3d.py', 'docs/CHARACTER_3D.md', 'docs/character-turnaround.png',

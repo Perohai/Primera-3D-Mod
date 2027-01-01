@@ -6,6 +6,7 @@ by different semantic classes is discarded. A key with unambiguous semantics but
 possible views (e.g. human_head_m/f from the front) keeps only the common alternate views.
 """
 import argparse
+import hashlib
 from functools import lru_cache
 from pathlib import Path
 import re
@@ -13,6 +14,8 @@ import re
 from PIL import Image
 
 from asset_utils import default_assets_root, fingerprint
+from compile_views import _sheet_description
+from compile_vest_consensus import collect_vest_consensus, write_vest_consensus
 
 
 UNKNOWN_VIEW = 0xFFFFFFFFFFFFFFFF
@@ -269,9 +272,190 @@ def merge(table, key, label, mask, views):
     table[key] = (label, prev[1] | mask, complete)
 
 
+
+# The stock security helmet's side frames do not show the optional attached
+# flashlight. The normal and -flight states share E/W exactly, whereas S/N
+# differ by three *additive* flashlight pixels. In that precise alias the
+# base helmet frame is the common visible material--no visor state or hidden
+# color has to be guessed. Do not apply this to the genuinely ambiguous rear
+# open/closed visor alias, SWAT, or any other superficially similar gear.
+_GUARD_HELMET_SOURCE = 'icons/mob/clothing/head/helmet.dmi'
+_GUARD_HELMET_SHA256 = 'd838363777ec45e36d322bbb9ea4b70cb21cb3c6d5e47e0dd6a22868bf2e4332'
+
+
+def additive_guard_pair(base, attached):
+    """Proof: exact visible base material, only optional additive S/N art.
+
+    The caller separately establishes the exact pinned state identities and
+    exclusive same-current-frame provenance. Here no visible base pixel can
+    change, including its visor/iris cover. No lateral pixel can be added.
+    """
+    if len(base) != 4 or len(attached) != 4:
+        return False
+    additions = []
+    for original, variant in zip(base, attached):
+        if original.size != (32,32) or variant.size != (32,32):
+            return False
+        a, b = original.convert('RGBA').tobytes(), variant.convert('RGBA').tobytes()
+        added = []
+        for i in range(0, len(a), 4):
+            if a[i+3] not in (0,255) or b[i+3] not in (0,255):
+                return False
+            if a[i+3]:
+                if a[i:i+4] != b[i:i+4]:
+                    return False
+            elif b[i+3]:
+                added.append(((i//4)%SIZE,(i//4)//SIZE))
+        additions.append(added)
+    # Current pinned family: exactly three opaque optional pixels outside
+    # the canonical head/iris on front/back, neither lateral. Never broaden
+    # to arbitrary aliases or a different lamp that overlaps visible skin.
+    return additions == [[(10,4),(10,5),(10,6)],[(20,4),(20,5),(20,6)],[],[]]
+
+
+def guard_helmet_tiles(root):
+    """Read only the four exact reviewed pinned source states."""
+    path = root / _GUARD_HELMET_SOURCE
+    if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != _GUARD_HELMET_SHA256:
+        return {}
+    with Image.open(path) as im:
+        meta = im.info.get('Description','')
+        if not meta or prop(meta,'width',SIZE)!=SIZE or prop(meta,'height',SIZE)!=SIZE:
+            return {}
+        sheet = im.convert('RGBA')
+    names = {'helmet','helmet-flight','helmet-novisor','helmet-novisor-flight'}
+    tiles = {}
+    cols = sheet.width // SIZE
+    index = 0
+    for block in re.split(r'^state\s*=',meta,flags=re.M)[1:]:
+        state = block.splitlines()[0].strip().strip('"')
+        dirs,count=prop(block,'dirs',1),prop(block,'frames',1)
+        if state in names:
+            if dirs != 4 or count != 1 or state in tiles:
+                return {}
+            tiles[state]=[sheet.crop(((index+i)%cols*SIZE,(index+i)//cols*SIZE,
+                (index+i)%cols*SIZE+SIZE,(index+i)//cols*SIZE+SIZE)) for i in range(4)]
+        index+=dirs*count
+    return tiles if set(tiles)==names else {}
+
+
+def guard_helmet_consensus(root, *, tiles=None):
+    """Return narrow lateral key -> (common base views, exact alias roster)."""
+    tiles = guard_helmet_tiles(root) if tiles is None else tiles
+    if not tiles:
+        return {}
+    proof={}
+    for state in ('helmet','helmet-novisor'):
+        attachment=state+'-flight'
+        base,attached=tiles[state],tiles[attachment]
+        if not additive_guard_pair(base,attached):
+            return {}
+        base_views=tuple(fingerprint(a) for a in base)
+        attached_views=tuple(fingerprint(a) for a in attached)
+        if len(set(base_views))!=4 or len(set(attached_views))!=4:
+            return {}
+        for side in (2,3):
+            key=base_views[side]
+            if key!=attached_views[side] or key in proof:
+                return {}
+            # Full exact provenance rather than filename proximity: a
+            # third source alias of this key must invalidate the proof.
+            roster={
+                (_GUARD_HELMET_SOURCE,state,4,1<<side,base_views),
+                (_GUARD_HELMET_SOURCE,attachment,4,1<<side,attached_views),
+            }
+            proof[key]=(base_views,roster)
+    return proof
+
+
+
+def guard_global_aliases(root,tiles,proof):
+    """Verify exclusive provenance over every declared 32px DMI source.
+
+    Existing classifier intentionally ignores non-worn sheets. The guard
+    exception is narrower: a third identical source (even in a sheet the
+    classifier ignores) or malformed 32px parsing disables this exception.
+    Prefilter the four exact alpha masks, not every frame's RGB hash.
+    """
+    if not proof or not all((root/folder).is_dir() for folder in ('icons','modular_bandastation')):
+        return {}
+    def normalized(tile):
+        data=bytearray(tile.tobytes())
+        for i in range(0,len(data),4):
+            if not data[i+3]:
+                data[i:i+3]=b'\0\0\0'
+        return bytes(data)
+    target={}
+    alpha_keys={}
+    for state in ('helmet','helmet-novisor'):
+        for side in (2,3):
+            tile=tiles[state][side]
+            key=fingerprint(tile)
+            if key not in proof:continue
+            target[key]=normalized(tile)
+            alpha_keys.setdefault(tile.getchannel('A').tobytes(),set()).add(key)
+    observed={key:set() for key in proof}
+    bad=set()
+    try:
+        for folder in ('icons','modular_bandastation'):
+            for path in sorted((root/folder).rglob('*.dmi')):
+                source=path.relative_to(root).as_posix().lower()
+                with Image.open(path) as im:
+                    meta=im.info.get('Description','')
+                    w,h,cols,layout=_sheet_description(meta,im.size)
+                    if (w,h)!=(SIZE,SIZE):
+                        continue
+                    sheet=im.convert('RGBA')
+                alpha=sheet.getchannel('A')
+                index=0
+                for block,(dirs,count) in zip(re.split(r'^state\s*=',meta,flags=re.M)[1:],layout):
+                    state=block.splitlines()[0].strip().strip('"')
+                    for i in range(dirs*count):
+                        x,y=(index%cols)*SIZE,(index//cols)*SIZE
+                        box=(x,y,x+SIZE,y+SIZE)
+                        index+=1
+                        candidates=alpha_keys.get(alpha.crop(box).tobytes())
+                        if not candidates:
+                            continue
+                        frame=sheet.crop(box)
+                        key=fingerprint(frame)
+                        if key not in candidates:
+                            continue
+                        if normalized(frame)!=target[key]:
+                            bad.add(key)
+                        else:
+                            observed[key].add((source,state,i//dirs,i%dirs,dirs,count))
+    except (OSError,ValueError,ZeroDivisionError):
+        return {}
+    result={}
+    for key,entry in proof.items():
+        roster=entry[1]
+        expected={(source,state,0,mask.bit_length()-1,dirs,1)
+                  for source,state,dirs,mask,_ in roster}
+        if key not in bad and observed[key]==expected:
+            result[key]=entry
+    return result
+
+def apply_guard_helmet_consensus(table,proof,occurrences):
+    for key,(base_views,roster) in proof.items():
+        if occurrences.get(key)!=roster:
+            continue
+        entry=table.get(key)
+        if not entry or entry[0]!=('Headwear','None') or entry[1] not in (4,8):
+            continue
+        # Only replace the expected ambiguous S/N pair. Retain the exact
+        # received E/W fingerprint and require both lateral views invariant.
+        if (entry[2][:2] != (UNKNOWN_VIEW,UNKNOWN_VIEW) or
+                entry[2][2:]!=base_views[2:]):
+            continue
+        table[key]=(entry[0],entry[1],base_views)
+
 def collect(root, *, with_native_only=False):
     table = {}
     modeled_control_keys = set()
+    guard_tiles = guard_helmet_tiles(root)
+    guard_proof = guard_global_aliases(root,guard_tiles,guard_helmet_consensus(root,tiles=guard_tiles))
+    guard_occurrences = {key:set() for key in guard_proof}
     for folder in ('icons', 'modular_bandastation'):
         for path in sorted((root / folder).rglob('*.dmi')):
             source = path.relative_to(root).as_posix().lower()
@@ -286,7 +470,10 @@ def collect(root, *, with_native_only=False):
                 views = tuple(group[:4]) if len(group) > 1 else tuple(group * 4)
                 for key in set(group) - {0}:
                     mask = sum(1 << d for d, h in enumerate(group) if key == h) if len(group) != 1 else 255
+                    if key in guard_occurrences:
+                        guard_occurrences[key].add((source,state,len(group),mask,views))
                     merge(table, key, label, mask, views)
+    apply_guard_helmet_consensus(table,guard_proof,guard_occurrences)
     pixel_key.cache_clear()
     # Same live image can be shared by several hairstyles (with incompatible
     # opposite sides). Promote an entire set of *matching* cardinal views or
@@ -395,14 +582,17 @@ def compile_character_layers(root, output):
     if not any(x[0] == ('Body', 'Chest') for x in table.values()):
         raise ValueError(f'No unambiguous human torso frames in {root}')
     large = collect_large_overlays(root)
+    neutral_vest = collect_vest_consensus(root, table)
     # Write into a sibling then replace. A partial catalogue cannot be read
     # by the C++ compiler if another local tool starts a build concurrently.
     pending = output.with_suffix(output.suffix + '.tmp')
     write_table(table, pending, native_only)
     write_large_overlays(pending, large)
+    write_vest_consensus(pending, neutral_vest)
     pending.replace(output)
     print(f'{len(table):,} character layer fingerprints, {len(large):,} large held overlays, '
-          f'{len(native_only):,} native-only control aliases -> {output}')
+          f'{len(native_only):,} native-only control aliases, '
+          f'{len(neutral_vest):,} neutral vest aliases -> {output}')
 
 
 if __name__ == '__main__':
