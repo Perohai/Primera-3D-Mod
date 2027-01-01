@@ -204,6 +204,76 @@ inline constexpr bool eyeTexel(unsigned side,int x,int y) {
     return y == 6 && (x == irisX(NativeIris::Left,side) ||
                      x == irisX(NativeIris::Right,side)) && x >= 0;
 }
+inline constexpr NativeIris irisAt(unsigned side,int x,int y) {
+    if (!eyeTexel(side,x,y)) return NativeIris::None;
+    return x == irisX(NativeIris::Left,side) ? NativeIris::Left : NativeIris::Right;
+}
+inline constexpr bool eyeArtZone(unsigned side,int x,int y) {
+    if(y<5||y>7)return false;
+    for(auto iris:{NativeIris::Left,NativeIris::Right}) {
+        const int ix=irisX(iris,side);
+        if(ix>=0&&x>=ix-1&&x<=ix+1)return true;
+    }
+    return false;
+}
+// The canonical one-texel receipt at y=6 remains untouched. The otherwise
+// unused eye row has two 11x7 material glyphs for the fitted eye surfaces.
+// These are artistic, not additional received game information.
+inline constexpr unsigned eyeArtY = 12, eyeArtWidth = 11, eyeArtHeight = 7;
+inline constexpr unsigned eyeArtX(NativeIris iris) {
+    return iris == NativeIris::Left ? 1u : 17u;
+}
+using EyeRGBA = std::array<unsigned char,4>;
+struct EyePalette {
+    EyeRGBA sclera{{232,222,204,255}}, pupil{{28,24,22,255}}, outline{{96,68,56,255}};
+    bool detailed = false;
+};
+inline constexpr EyeRGBA neutralIrisColor{{100,100,100,255}};
+inline bool identityEyeMatrix(const float *matrix) {
+    if (!matrix) return true;
+    for(unsigned i=0;i<20;++i)
+        if(matrix[i] != (i<16 && i%5==0 ? 1.f : 0.f)) return false;
+    return true;
+}
+// Pinned _eyes.dm get_eyelid_overlays recolours the SAME canonical
+// white iris sprite with HSL(head.draw_color), S *= .85, L *= .85.
+// Native opaque Head tint gives that draw_color; conservative rounding
+// tolerance avoids turning unconscious/fake-dead eyes into bright eyes.
+inline EyeRGBA eyelidColor(uint32_t headTint) {
+    const double r=(headTint&255u)/255., g=((headTint>>8)&255u)/255.,
+                 b=((headTint>>16)&255u)/255.;
+    const double hi=std::max({r,g,b}),lo=std::min({r,g,b}),d=hi-lo;
+    double l=(hi+lo)*.5, h=0., sat=0.;
+    if(d>0.) {
+        sat=d/(1.-std::abs(2.*l-1.));
+        if(hi==r) h=(g-b)/d;
+        else if(hi==g) h=2.+(b-r)/d;
+        else h=4.+(r-g)/d;
+        if(h<0.) h+=6.;
+    }
+    l*=.85; sat*=.85;
+    const double c=(1.-std::abs(2.*l-1.))*sat,
+                 x=c*(1.-std::abs(std::fmod(h,2.)-1.)),m=l-c*.5;
+    double cr=0.,cg=0.,cb=0.;
+    if(h<1.) {cr=c;cg=x;}
+    else if(h<2.) {cr=x;cg=c;}
+    else if(h<3.) {cg=c;cb=x;}
+    else if(h<4.) {cg=x;cb=c;}
+    else if(h<5.) {cr=x;cb=c;}
+    else {cr=c;cb=x;}
+    auto byte=[&](double a){return static_cast<unsigned char>(std::clamp(a+m,0.,1.)*255.+.5);};
+    return {{byte(cr),byte(cg),byte(cb),255}};
+}
+inline bool resemblesEyelid(uint32_t eyeTint,uint32_t headTint) {
+    const auto lid=eyelidColor(headTint);
+    bool derived=true, skin=true;
+    for(unsigned n=0;n<3;++n) {
+        const int received=int((eyeTint>>(n*8))&255u);
+        if(std::abs(received-int(lid[n]))>3)derived=false;
+        if(std::abs(received-int((headTint>>(n*8))&255u))>3)skin=false;
+    }
+    return derived||skin;
+}
 inline constexpr bool isFaceDetail(Role r) {
     return r == Role::FacialHair || r == Role::Eyes || r == Role::Lips;
 }
@@ -262,6 +332,8 @@ struct Input {
     CharacterPresets::Cut presetCut = CharacterPresets::Cut::None;
     uint8_t unprovenEyeSides = 0; // a later potential face cover lacks exact alternate art
     uint8_t approximateColorSides = 0; // separately audited neutral accent omission, exact alpha
+    bool detailedEye = false; // positively proven open-iris styling; otherwise native-colour crease
+    uint8_t unresolvedAlternateSides = 0; // separate exact-art proof for neutral accessory gate
 };
 struct Atlas {
     std::vector<unsigned char> rgba; // top-down, straight alpha, not BGRA or premultiplied
@@ -272,11 +344,38 @@ struct Atlas {
     std::array<std::array<std::array<uint32_t,cell>,4>,regionCount> bodySupport{};
     std::array<unsigned,4> approximateRoles{}; // per-side material rows with borrowed, not exact art
     std::array<unsigned,4> approximateColorRoles{}; // proven mask, neutral unseen accents
+    std::array<uint8_t,4> detailedEyeSides{}; // actual detailed iris bits (Left=1, Right=2)
+    bool eyeAreaCovered = false; // other material overlaps possible head/eye zone
     // A generic cut is allowed only when all visible sources in that slot
     // independently agree. Exact old layers and conflicting cuts keep the
     // pre-existing generic geometry, never grant a new material or region.
     std::array<CharacterPresets::Cut,static_cast<unsigned>(Role::Control)+1> presetCuts{};
 };
+
+inline unsigned char *eyeArtPixel(Atlas &atlas,unsigned side,NativeIris iris,unsigned x,unsigned y) {
+    return atlas.rgba.data() +
+        (size_t(eyeRow*cell+eyeArtY+y)*width+side*cell+eyeArtX(iris)+x)*4;
+}
+inline bool hasEyeArtwork(const Atlas &atlas,unsigned side,NativeIris iris) {
+    if(side>=4 || iris==NativeIris::None || atlas.rgba.size()!=size_t(width)*height*4) return false;
+    return atlas.rgba[(size_t(eyeRow*cell+eyeArtY+3)*width+side*cell+eyeArtX(iris)+5)*4+3]>8;
+}
+inline void writeEyeArtwork(Atlas &atlas,unsigned side,NativeIris iris,
+                            const unsigned char *color,const EyePalette &palette) {
+    if(side>=4 || iris==NativeIris::None || !color || color[3]<=8) return;
+    constexpr const char *glyph[eyeArtHeight] = {
+        "...OOOOO...","..OWIIIWO..",".OWWIPIWWO.","OWWIIPIIWWO",
+        ".OWWIPIWWO.","..OWIIIWO..","...OOOOO..."
+    };
+    for(unsigned y=0;y<eyeArtHeight;++y) for(unsigned x=0;x<eyeArtWidth;++x) {
+        const char ch=palette.detailed ? glyph[y][x] : (y==3 && x>=3 && x<=7 ? 'I' : '.');
+        const unsigned char *src = ch=='I' ? color : ch=='O' ? palette.outline.data() :
+            ch=='W' ? palette.sclera.data() : ch=='P' ? palette.pupil.data() : nullptr;
+        auto *dst=eyeArtPixel(atlas,side,iris,x,y);
+        if(src)std::copy_n(src,4,dst);
+        else std::fill_n(dst,4,uint8_t(0));
+    }
+}
 
 // Native top-down, 32x32 bounds of the assembled visible hair, not the
 // player's hairstyle identifier or an assumption about hair under a helmet.
@@ -395,6 +494,7 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
     // Unmodelled cosmetic details (shirt markings, IDs, earrings) stay on the nearest
     // surface *already drawn at this texel* rather than disappearing behind an opaque shirt.
     std::array<uint8_t, width * cell> surface{}, owner{};
+    std::array<std::array<EyePalette,2>,4> eyePalettes{};
     std::array<bool,static_cast<unsigned>(Role::Control)+1> cutSeen{};
     // Keep marks separate until after skin completion. Only a true
     // source-space Body pixel grants a region; details never grant anatomy.
@@ -471,6 +571,9 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                     if (px < 0 || py < 0 || px >= int(cell) || py >= int(cell))
                         return false; // Never silently lose extended/transformed art.
                     const size_t offset = size_t(py) * width + side * cell + unsigned(px);
+                    if(!result.eyeAreaCovered && !l.eyePatch && l.hint.role!=Role::Body &&
+                            eyeArtZone(side,px,py))
+                        result.eyeAreaCovered=true;
                     unsigned target = baseRow;
                     if (isFlatDetail(l.hint.role))
                         target = surface[offset];
@@ -496,8 +599,18 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                     // and do not double-blend separate hair/helmet shells.
                     if (!l.eyePatch && isFlatDetail(l.hint.role) &&
                             !(l.unprovenEyeSides & (1u<<side)) &&
-                            eye[3] > 8 && alpha*255.f < 254.5f)
+                            eye[3] > 8 && alpha*255.f < 254.5f) {
                         blend(eye,color);
+                        const auto iris=irisAt(side,px,py);
+                        if(iris!=NativeIris::None) {
+                            auto &p=eyePalettes[side][unsigned(iris)-1];
+                            if(p.detailed) {
+                                blend(p.sclera.data(),color);
+                                blend(p.pupil.data(),color);
+                                blend(p.outline.data(),color);
+                            }
+                        }
+                    }
                     // Hair is now on a separate enlarged shell. A later
                     // opaque native overlay (e.g. helmet) must occlude it at
                     // exactly the corresponding cardinal texel, rather than
@@ -559,8 +672,17 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                         // Other flat art (including unusual multi-pixel face
                         // variants) stays at the original source coordinate.
                         if (l.eyePatch) {
-                            if (eyeTexel(side,px,py) && owner[offset] == static_cast<unsigned>(Region::Head))
+                            const auto iris=irisAt(side,px,py);
+                            if (iris!=NativeIris::None && owner[offset] == static_cast<unsigned>(Region::Head)) {
                                 blend(eye,color);
+                                // Every stylized material has the same
+                                // visibility and later exact lens blending
+                                // as its actual observed iris.
+                                auto &p=eyePalettes[side][unsigned(iris)-1];
+                                p=EyePalette{};
+                                p.detailed=l.detailedEye;
+                                p.sclera[3]=p.pupil[3]=p.outline[3]=eye[3];
+                            }
                         } else if (isFaceDetail(l.hint.role) && l.hint.role != Role::Eyes) {
                             blend(markPixel(Region::Head,offset),color);
                         } else if (owner[offset]) {
@@ -633,6 +755,19 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
             result.roles &= ~bit(Role::Hair);
         else if (!(result.regions & bit(Region::Head)))
             return false; // Don't reconstruct hair floating above a missing/hidden head.
+    }
+    // Expand only still-visible exact canonical irises. Opaque source cover
+    // or an unresolved potential covering alternate already erased the y6
+    // texel, so no white/pupil can escape its native evidence. The neutral
+    // stylized counterpart, if approved, is added separately by the caller.
+    for(unsigned side=0;side<4;++side) for(auto iris:{NativeIris::Left,NativeIris::Right}) {
+        const int x=irisX(iris,side);
+        if(x<0)continue;
+        const auto *color=result.rgba.data()+(size_t(eyeRow*cell+6)*width+side*cell+unsigned(x))*4;
+        if(color[3]<=8)continue;
+        const auto &p=eyePalettes[side][unsigned(iris)-1];
+        writeEyeArtwork(result,side,iris,color,p);
+        if(p.detailed)result.detailedEyeSides[side]|=uint8_t(iris);
     }
     out = std::move(result); // atomic replacement; a rejected candidate cannot corrupt a prior atlas.
     return true;

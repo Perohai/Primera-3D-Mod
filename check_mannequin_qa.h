@@ -151,7 +151,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
     assert(_wfopen_s(&report,reportPath.c_str(),L"wb")==0&&report);
     fprintf(report,"case\tnative\televation\toctant\tmodel\treason\tactual_facing\tregions\troles\trequire_model\tpick\tvisible\t"
                    "red\tred_largest\tblue\tblue_largest\tgreen\tgreen_largest\tgreen_top\tgreen_bottom\tcyan\tcyan_top\tcyan_bottom\tbbox_top\tbbox_bottom\n");
-    FILE* perf=nullptr; FILE* gags=nullptr; FILE* eyes=nullptr; FILE* wardrobe=nullptr;
+    FILE* perf=nullptr; FILE* gags=nullptr; FILE* eyes=nullptr; FILE* eyeRaster=nullptr; FILE* wardrobe=nullptr;
 #ifndef PRIMERA_GAGS_LEGACY_QA
     bool testedGagsTransitions=false;
 #endif
@@ -194,7 +194,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             assert(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES);
             assert(_wfopen_s(&wardrobe,path.c_str(),L"wb")==0&&wardrobe);
             fprintf(wardrobe,"case\tnative\tmodel\treason\tfacing\tregions\troles\texact_role\traw_hash\tw\th\trow_valid\tnative_mismatch\t"
-                "atlas_s\tatlas_n\tatlas_e\tatlas_w\tfaces\tgeometry_hash\teye_sl\teye_sr\teye_el\teye_wr\teye_other\tbacking_pixels\tbacking_mismatch\tapprox_color_s\tapprox_color_n\tapprox_color_e\tapprox_color_w\tborrowed_garment_s\tborrowed_garment_n\tborrowed_garment_e\tborrowed_garment_w\n");
+                "atlas_s\tatlas_n\tatlas_e\tatlas_w\tfaces\tgeometry_hash\teye_sl\teye_sr\teye_el\teye_wr\teye_other\tbacking_pixels\tbacking_mismatch\tapprox_color_s\tapprox_color_n\tapprox_color_e\tapprox_color_w\tborrowed_garment_s\tborrowed_garment_n\tborrowed_garment_e\tborrowed_garment_w\teye_neutral\teye_detail_s\teye_detail_n\teye_detail_e\teye_detail_w\n");
             FILE* mode=nullptr;const auto note=outputDir+L"\\wardrobe-mode.txt";
             assert(_wfopen_s(&mode,note.c_str(),L"wb")==0&&mode);
             fputs(wardrobeFast?"projection-only: visible=triangle count; no framebuffer raster/readback\n":
@@ -205,7 +205,15 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             const auto path=outputDir+L"\\eyes.tsv";
             assert(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES);
             assert(_wfopen_s(&eyes,path.c_str(),L"wb")==0&&eyes);
-            fprintf(eyes,"case\tnative\tmodel\tleft_flags\tright_flags\ts_left\ts_right\te_left\tw_right\tother_alpha\n");
+            fprintf(eyes,"case\tnative\tmodel\tleft_flags\tright_flags\ts_left\ts_right\te_left\tw_right\tother_alpha\tneutral_eye\tdetail_s\tdetail_n\tdetail_e\tdetail_w\tpatch_s_left\tpatch_s_right\tpatch_e_left\tpatch_w_right\n");
+            const auto rasterPath=outputDir+L"\\eye-raster.tsv";
+            assert(GetFileAttributesW(rasterPath.c_str())==INVALID_FILE_ATTRIBUTES);
+            assert(_wfopen_s(&eyeRaster,rasterPath.c_str(),L"wb")==0&&eyeRaster);
+            fprintf(eyeRaster,"case\televation\toctant\thead_w\thead_h");
+            for(const char* prefix:{"left","right"})for(const char* col:{"pixels","sclera","iris","pupil","outline","w","h","projected_w","projected_h","nested","attached","focus_pick"})
+                fprintf(eyeRaster,"\t%s_%s",prefix,col);
+            fputc('\n',eyeRaster);
+
         }
 
         const unsigned targetIndex=isGags||isWardrobe?gagsTarget(name):0;
@@ -270,7 +278,8 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         fflush(stdout);
         bool wardrobeOk=true;
         if(isWardrobe)wardrobeOk=writeWardrobeQa(wardrobe,name,native,result,actor,received,targetIndex,targetTexture);
-        if(isEye)writeEyeQa(eyes,name,native,actor);
+        const auto eyeAtlas=isEye?readEyeQaAtlas(actor.character):EyeQaAtlas{};
+        if(isEye)writeEyeQa(eyes,name,native,actor,eyeAtlas);
         if(isGags){
             assert(targetTexture);
             writeGagsEvidence(gags,name,native,actor,received[targetIndex],*targetTexture);
@@ -309,6 +318,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
                 } else {
                     auto pixels=captureCharacterTarget(device,observed,model?facing:0,false,label.c_str(),0,&cam,nullptr,
                                                         false,&pick,false);
+                    if(isEye)writeEyeRasterQa(eyeRaster,name,elevation,side,observed,cam,eyeAtlas,pixels);
                     m=mannequinMasks(pixels,name.rfind("diagnostic-",0)==0||
                         name.rfind("missing-",0)==0||name.rfind("hand-only",0)==0);
                     // Fixed framing, no per-silhouette zoom or crop.
@@ -348,7 +358,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             }
         }
     }
-    assert(reader.pos==bytes.size());fclose(report);if(perf)fclose(perf);if(gags)fclose(gags);if(eyes)fclose(eyes);if(wardrobe)fclose(wardrobe);
+    assert(reader.pos==bytes.size());fclose(report);if(perf)fclose(perf);if(gags)fclose(gags);if(eyes)fclose(eyes);if(eyeRaster)fclose(eyeRaster);if(wardrobe)fclose(wardrobe);
     mannequinPixels.clear();activeCamera=oldCamera;lightWidth=oldWidth;lightHeight=oldHeight;
     enabled=oldEnabled;modelPreference().active=oldActive;modelPreference().facePlayer=oldFace;
     printf("Mannequin QA rendered %u cases (%u 3D, %u native fallback), %u actual camera samples\n",

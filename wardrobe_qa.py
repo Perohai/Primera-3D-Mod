@@ -423,6 +423,10 @@ def compare_findings(before,after):
         counts['new_issue_cases']+=bool(final_issues-old_issues)
     return rows,counts
 
+def audit_exit_status(strict, issue_count, unrun):
+    return int(bool(strict and (issue_count or unrun)))
+
+
 def audit(args):
     plan=json.loads((args.plan/'plan.json').read_text(encoding='utf-8'));findings=[];unrun=[];before=[]
     for batch in plan['batches']:
@@ -469,7 +473,7 @@ def audit(args):
             writer=csv.DictWriter(stream,fields);writer.writeheader();writer.writerows(comparison)
     (args.output/'report.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     print(json.dumps(report,indent=2,ensure_ascii=False))
-    return int(args.strict and (counts['automated_issue_cases'] or unrun))
+    return audit_exit_status(args.strict, counts['automated_issue_cases'], unrun)
 
 def run(args):
     plan=json.loads((args.plan/'plan.json').read_text(encoding='utf-8'))

@@ -36,10 +36,18 @@ def sample(layer, side, u, v):
         if side == 0 and y==8 and x in (15,16): c=(170,104,95)
         delta = (x//3+y//4)%2 * 3
     elif layer == 'eyes':
-        # Separate actual geometry: exact synthetic texels corresponding to
-        # the front eye and its contiguous directional bevel.
-        if y != 6 or (side,x) not in ((0,14),(0,16),(2,18),(3,13)):
+        # The fitted detailed eye material is synthetic anatomical shading;
+        # this schematic uses a neutral example iris rather than game art.
+        glyph = ("...OOOOO...", "..OWIIIWO..", ".OWWIPIWWO.",
+                 "OWWIIPIIWWO", ".OWWIPIWWO.", "..OWIIIWO..", "...OOOOO...")
+        left = x <= 11
+        gx = x - (1 if left else 17)
+        gy = y - 12
+        if not 0 <= gx < 11 or not 0 <= gy < 7:
             return None
+        ch = glyph[gy][gx]
+        if ch == '.': return None
+        c = {'W':(232,222,204),'P':(28,24,22),'O':(96,68,56),'I':(52,84,66)}[ch]
         delta=0
     elif layer == 'control':
         c=(103,126,145) if y in (10,18) else (49,70,94)

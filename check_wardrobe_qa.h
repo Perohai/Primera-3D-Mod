@@ -74,8 +74,10 @@ static bool writeWardrobeQa(FILE* report,const std::string& name,unsigned native
     const R role=wardrobeQaRole(name);const K kind=wardrobeKind(role);
     const bool model=actor.character!=nullptr;
     unsigned rowValid=0,mismatch=~0u,faces=0;uint64_t geometry=0,atlas[4]{};uint32_t eyes[4]{};
-    unsigned otherEye=0;std::pair<unsigned,unsigned> backing{};unsigned approximateColor[4]{},borrowedGarment[4]{};
+    unsigned otherEye=0,neutralEye=0,detailEye[4]{};std::pair<unsigned,unsigned> backing{};unsigned approximateColor[4]{},borrowedGarment[4]{};
     if(model){
+        neutralEye=unsigned(actor.character->neutralEye);
+        for(unsigned side=0;side<4;++side)detailEye[side]=actor.character->detailedEyeSides[side];
 #ifndef PRIMERA_WARDROBE_LEGACY_QA
         for(unsigned side=0;side<4;++side){
             approximateColor[side]=actor.character->approximateColorRoles[side];
@@ -102,7 +104,7 @@ static bool writeWardrobeQa(FILE* report,const std::string& name,unsigned native
                 uint32_t v=0;memcpy(&v,bytes.data()+4*(y*32+x),4);
                 if(y==6&&side==0&&x==14)eyes[0]=v;else if(y==6&&side==0&&x==16)eyes[1]=v;
                 else if(y==6&&side==2&&x==18)eyes[2]=v;else if(y==6&&side==3&&x==13)eyes[3]=v;
-                else if(v>>24)++otherEye;
+                else if((v>>24)&&eyeQaPatchIndex(side,x,y)<0)++otherEye;
             }
         }
     }
@@ -110,11 +112,13 @@ static bool writeWardrobeQa(FILE* report,const std::string& name,unsigned native
         name.c_str(),native,unsigned(model),unsigned(reason),model?actor.character->facing:255,
         model?actor.character->regions:0,model?actor.character->roles:0,raw?unsigned(raw->characterHint.role):0,
         static_cast<unsigned long long>(raw?raw->hash:0),raw?raw->w:0,raw?raw->h:0,rowValid,mismatch);
-    fprintf(report,"\t%016llx\t%016llx\t%016llx\t%016llx\t%u\t%016llx\t%08x\t%08x\t%08x\t%08x\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\n",
+    fprintf(report,"\t%016llx\t%016llx\t%016llx\t%016llx\t%u\t%016llx\t%08x\t%08x\t%08x\t%08x\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u",
         static_cast<unsigned long long>(atlas[0]),static_cast<unsigned long long>(atlas[1]),
         static_cast<unsigned long long>(atlas[2]),static_cast<unsigned long long>(atlas[3]),faces,
         static_cast<unsigned long long>(geometry),eyes[0],eyes[1],eyes[2],eyes[3],otherEye,backing.first,backing.second,approximateColor[0],approximateColor[1],approximateColor[2],approximateColor[3],
-        borrowedGarment[0],borrowedGarment[1],borrowedGarment[2],borrowedGarment[3]);fflush(report);
+        borrowedGarment[0],borrowedGarment[1],borrowedGarment[2],borrowedGarment[3]);
+    // Eye stylization is separate from actual native y6 material.
+    fprintf(report,"\t%u\t%u\t%u\t%u\t%u\n",neutralEye,detailEye[0],detailEye[1],detailEye[2],detailEye[3]);fflush(report);
     bool borrowedTarget=false;
     for(unsigned mask:borrowedGarment)borrowedTarget|=(mask&CharacterLayers::bit(role))!=0;
     return model&&(!rowValid||mismatch==0||mismatch==~0u)&&!otherEye&&!backing.second&&

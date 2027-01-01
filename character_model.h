@@ -398,10 +398,12 @@ template <class Emit> inline void emitBody(Mask mask, Emit &&emit) {
     }
 }
 
-// Native eye pixels are exact one-texel details, not a decal pasted onto the
-// whole forehead/cheek. Give each eye a compact front facet and a contiguous
-// outer bevel, each independently authorized by its native visible view.
+// Native eye proof still comes from the exact canonical 1px DMI state,
+// but the visible eye is a detailed model material, not an enlarged pixel.
 // Negative X uses S(14,6)/E(18,6); positive X uses S(16,6)/W(13,6).
+// The generated detail occupies an otherwise unused eye atlas block:
+// negative X cols 1..11, positive X cols 17..27, both rows 12..18.
+// A neutral front-only companion never grants a side or rear eye.
 enum class EyeSource : unsigned { None=0, Front=1, Right=2, Left=4 };
 constexpr EyeSource operator|(EyeSource a, EyeSource b) {
     return static_cast<EyeSource>(static_cast<unsigned>(a) | static_cast<unsigned>(b));
@@ -412,41 +414,54 @@ constexpr bool has(EyeSource a, EyeSource b) {
 template<class Emit> inline void emitEyes(Mask parts, EyeSource negativeX,
                                          EyeSource positiveX, Emit &&emit) {
     if (!(parts & bit(Part::Head))) return;
-    constexpr float bottom = 26.30f, top = 27.34f;
-    // Both z values lie between the same two head rings. Match that
-    // actual tapered front face rather than a free-floating rectangle.
-    auto surface = [](float z) {
-        const auto &s = detail::shapes[static_cast<unsigned>(Part::Head)];
+    constexpr float bottom = 26.24f, top = 27.36f;
+    const auto &s = detail::shapes[static_cast<unsigned>(Part::Head)];
+    // Fit every vertex to the actual tapered ring and front chamfer, with
+    // only a tiny stand-off for Z-fighting. No detached eye boxes.
+    auto point = [&](float z, float u, float depth, bool positive) {
         const auto &a = s.rings[1], &b = s.rings[2];
         const float t = (z-a.z)/(b.z-a.z);
-        return detail::lerp(a.y+a.d,b.y+b.d,t);
+        const float w = detail::lerp(a.w,b.w,t), d = detail::lerp(a.d,b.d,t);
+        const float x = u*w;
+        const float y = detail::lerp(a.y,b.y,t) + d -
+                        d*detail::clamp(u-(1.f-s.chamfer),0.f,s.chamfer);
+        return Point{positive?x:-x,y+depth,z};
     };
-    auto patch = [&](Side source, float nativeU, float x0, float x1,
-                     float depth0,float depth1) {
-        const UV uv{nativeU/32.f,6.5f/32.f};
-        const Face f{Part::Head,source,
-            {{x0,surface(bottom)+depth0,bottom},{x1,surface(bottom)+depth1,bottom},
-             {x1,surface(top)+depth1,top},{x0,surface(top)+depth0,top}},
-            {uv,uv,uv,uv}, .98f};
+    auto patch = [&](Side side, bool positive, float lo,float hi,float d0,float d1,
+                     float u0,float u1) {
+        const float tex0 = positive ? 17.5f : 11.5f;
+        auto texture = [&](float u,float v) { return UV{(tex0+(positive?u:-u))/32.f,v/32.f}; };
+        const Face f{Part::Head,side,
+            {point(bottom,positive?hi:lo,positive?d1:d0,positive),
+             point(bottom,positive?lo:hi,positive?d0:d1,positive),
+             point(top,positive?lo:hi,positive?d0:d1,positive),
+             point(top,positive?hi:lo,positive?d1:d0,positive)},
+            {texture(positive?u1:u0,18.5f),texture(positive?u0:u1,18.5f),
+             texture(positive?u0:u1,12.5f),texture(positive?u1:u0,12.5f)},.98f};
         emit(f);
     };
-    // Vertices wind outward (+Y on the front, +/-X on the outer
-    // bevel). No eye geometry on the back, crown, or skin cap.
-    // Preserve the original eye centre and exact source texel, but give
-    // the visible iris roughly one native pixel of height. The old profile
-    // bevel projected to less than .2 pixels along the view, making a
-    // real eye almost disappear at gameplay distance. The broader bevel
-    // remains attached to the tapered face; its width exceeds its depth
-    // so the outward normal never exposes it at rear-quarter angles.
-    constexpr float inner=.54f, outer=1.49f, bevel=1.92f;
-    constexpr float frontDepth=.39f, edgeDepth=.025f;
-    if (has(negativeX,EyeSource::Front))
-        patch(Side::Front,14.5f,-inner,-outer,frontDepth,frontDepth);
-    if (has(negativeX,EyeSource::Right))
-        patch(Side::Right,18.5f,-outer,-bevel,frontDepth,edgeDepth);
-    if (has(positiveX,EyeSource::Front))
-        patch(Side::Front,16.5f,outer,inner,frontDepth,frontDepth);
-    if (has(positiveX,EyeSource::Left))
-        patch(Side::Left,13.5f,bevel,outer,edgeDepth,frontDepth);
+    constexpr float inner=.22f, seam=.47f, bend=1.f-detail::shapes[static_cast<unsigned>(Part::Head)].chamfer, outer=.80f;
+    auto eye = [&](bool positive, EyeSource source, Side profileSide, EyeSource profileBit) {
+        const bool front=has(source,EyeSource::Front), profile=has(source,profileBit);
+        if (front && profile) {
+            // The eye is one continuous image across three small facets;
+            // the iris straddles the seam instead of stamping two eyes.
+            // The first shallow bevel meets the head's real chamfer; the
+            // last lies directly against it. Neither bevel faces rear.
+            patch(Side::Front,positive,inner,seam,.035f,.105f,0.f,5.f);
+            patch(profileSide,positive,seam,bend,.105f,.025f,5.f,7.f);
+            patch(profileSide,positive,bend,outer,.025f,.025f,7.f,10.f);
+        } else if (front) {
+            // Front-only proof (incl. optional neutral anatomical eye)
+            // uses the complete glyph, never half an eye or a side stamp.
+            patch(Side::Front,positive,inner,.665f,.035f,.035f,0.f,10.f);
+        } else if (profile) {
+            // A real exposed profile remains visible even when its front
+            // counterpart is unproved; fit it only on the true chamfer.
+            patch(profileSide,positive,bend,.92f,.025f,.025f,0.f,10.f);
+        }
+    };
+    eye(false,negativeX,Side::Right,EyeSource::Right);
+    eye(true,positiveX,Side::Left,EyeSource::Left);
 }
 } // namespace CharacterModel

@@ -121,28 +121,61 @@ void run() {
     const auto lr=EyeSource::Front|EyeSource::Right, rr=EyeSource::Front|EyeSource::Left;
     const auto ocular=eyes(allParts,lr,rr);
     checkFaces(ocular,bit(Part::Head),true);
-    require(ocular.size()==4,"eyes should have two compact adjacent facets each");
+    require(ocular.size()==6,"paired eyes need three contiguous fitted faces each");
     require(eyes(lowerBody,lr,rr).empty(),"own lower model drew eyes");
     require(eyes(allParts,EyeSource::None,EyeSource::None).empty(),"unseen eyes fabricated");
     require(eyes(allParts,EyeSource::Left,EyeSource::Right).empty(),"wrong-side eye source accepted");
-    require(eyes(allParts,EyeSource::Front,EyeSource::None).size()==1 &&
-            eyes(allParts,EyeSource::Right,EyeSource::None).size()==1 &&
+    const auto frontOnly=eyes(allParts,EyeSource::Front,EyeSource::None);
+    const auto profileOnly=eyes(allParts,EyeSource::Right,EyeSource::None);
+    const auto neutralPair=eyes(allParts,lr,EyeSource::Front);
+    require(frontOnly.size()==1 && profileOnly.size()==1 && neutralPair.size()==4 &&
             eyes(allParts,EyeSource::None,EyeSource::Left).size()==1,"eye directions are not independent");
-    const Side expectedSide[]={Side::Front,Side::Right,Side::Front,Side::Left};
-    const float eyeU[]={14.5f,18.5f,16.5f,13.5f};
-    for(size_t i=0;i<ocular.size();++i) {
-        const auto &f=ocular[i];
-        require(f.side==expectedSide[i],"eye sampled wrong native direction");
+    const Side expectedSide[]={Side::Front,Side::Right,Side::Right,Side::Front,Side::Left,Side::Left};
+    for(size_t i=0;i<ocular.size();++i)
+        require(ocular[i].side==expectedSide[i],"eye sampled wrong native direction");
+    const auto &headShape=detail::shapes[unsigned(Part::Head)];
+    auto checkEye = [&](const Face &f) {
         const auto &a=f.p[0],&b=f.p[1],&c=f.p[3];
         const float nx=(b.y-a.y)*(c.z-a.z)-(b.z-a.z)*(c.y-a.y);
         const float ny=(b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z);
-        require(ny>0 && (f.side==Side::Front ? nx==0.f : f.side==Side::Right ? nx<0.f : nx>0.f),
-                "eye facet winding or direction exposed a rear eye");
+        require(ny>std::abs(nx),"eye facet winding could expose a rear eye");
+        const bool positive=a.x>0;
+        require(f.side==Side::Front || (positive?f.side==Side::Left:f.side==Side::Right),"eye sampled other iris side");
+        float uvLo=1.f,uvHi=0.f;
         for(unsigned j=0;j<4;++j) {
-            require(f.uv[j].u==eyeU[i]/32.f && f.uv[j].v==6.5f/32.f,"eye smeared or left its exact texel");
-            require(std::abs(f.p[j].x)<2.f && f.p[j].z>26.f && f.p[j].z<28.f,
+            const auto &p=f.p[j];const auto &uv=f.uv[j];
+            const float texLo=positive?17.5f:1.5f, texHi=positive?27.5f:11.5f;
+            require(uv.u>=texLo/32.f && uv.u<=texHi/32.f &&
+                    (uv.v==12.5f/32.f||uv.v==18.5f/32.f),"eye sampled outside its own generated art block");
+            uvLo=std::min(uvLo,uv.u);uvHi=std::max(uvHi,uv.u);
+            require((p.x>0)==positive && std::abs(p.x)<3.7f && p.z>26.f && p.z<28.f,
                     "eye escaped compact facial bounds");
+            const auto &lo=headShape.rings[1],&hi=headShape.rings[2];
+            const float t=(p.z-lo.z)/(hi.z-lo.z),w=detail::lerp(lo.w,hi.w,t),d=detail::lerp(lo.d,hi.d,t);
+            const float x=std::abs(p.x)/w;
+            const float surface=detail::lerp(lo.y,hi.y,t)+d-d*std::max(0.f,x-(1.f-headShape.chamfer));
+            require(p.y-surface>.01f && p.y-surface<.12f,"eye floats off or penetrates fitted face");
         }
+        require(uvHi-uvLo>.015f,"eye detail collapsed to one texel");
+    };
+    for(const auto &f:ocular)checkEye(f);
+    for(const auto &f:frontOnly)checkEye(f);
+    for(const auto &f:profileOnly)checkEye(f);
+    for(const auto &f:neutralPair)checkEye(f);
+    // A one-sided proof paints a complete 11x7 detailed glyph. A paired
+    // eye's three meshes must be edge-identical in positions and UVs,
+    // with one continuous pupil rather than duplicate stamps.
+    auto fullGlyph = [&](const Face &f) {
+        require(std::abs(f.uv[1].u-f.uv[0].u)==10.f/32.f,"one-sided eye did not use full material glyph");
+    };
+    fullGlyph(frontOnly.front());fullGlyph(profileOnly.front());fullGlyph(neutralPair.back());
+    auto same = [](const Face &a,unsigned i,const Face &b,unsigned j) {
+        return a.p[i].x==b.p[j].x && a.p[i].y==b.p[j].y && a.p[i].z==b.p[j].z &&
+               a.uv[i].u==b.uv[j].u && a.uv[i].v==b.uv[j].v;
+    };
+    for(unsigned i=0;i<2;++i) {
+        require(same(ocular[i],1,ocular[i+1],0) && same(ocular[i],2,ocular[i+1],3),"negative eye cracked at material seam");
+        require(same(ocular[3+i],0,ocular[4+i],1) && same(ocular[3+i],3,ocular[4+i],2),"positive eye cracked at material seam");
     }
     const auto head=body(bit(Part::Head));
     Faces rectangular;

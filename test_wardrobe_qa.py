@@ -60,6 +60,12 @@ class WardrobeAuditTests(unittest.TestCase):
         self.assertEqual(dict(stats),{'matched_cases':3,'gained_model_cases':1,'lost_model_cases':1,
             'cleared_issue_cases':1,'new_issue_cases':0})
 
+    def test_strict_exit_status(self):
+        self.assertEqual(qa.audit_exit_status(True,0,[]),0)
+        self.assertEqual(qa.audit_exit_status(True,0,[1]),1)
+        self.assertEqual(qa.audit_exit_status(True,1,[]),1)
+        self.assertEqual(qa.audit_exit_status(False,1,[1]),0)
+
     def test_paired_source_consensus_exact_and_common(self):
         class Source:
             # Two four-direction states, E exact aliases and distinct S/N.
