@@ -31,7 +31,7 @@ SOURCE_FILES = (
     'compile_clothing_presets.py', 'character_presets.h', 'character_preset_types.h', 'character_preset_reference.h', 'test_clothing_presets.py',
     'prepare_gags_qa.py', 'check_gags_renderer.h', 'gags_qa.py', 'tests/gags_qa_plan.json',
     'prepare_eye_qa.py', 'check_eye_qa.h', 'eye_qa.py',
-    'wardrobe_qa.py', 'test_wardrobe_qa.py', 'check_wardrobe_qa.h', 'tests/wardrobe_qa_priority.json', 'tests/wardrobe_qa_risk.json',
+    'wardrobe_qa.py', 'test_wardrobe_qa.py', 'check_wardrobe_qa.h', 'tests/wardrobe_qa_priority.json', 'tests/wardrobe_qa_risk.json', 'docs/WARDROBE_AUDIT.csv', 'docs/WARDROBE_PRIORITY.csv',
     'compile_vest_consensus.py', 'test_vest_consensus.py', 'docs/WORK_IN_PROGRESS.md',
     'check_character3d.cpp', 'check_character_atlas.h', 'check_character_renderer.h', 'check_character_clothing_profile.h', 'check_character_hair.h', 'test_character_layers.py',
     'preview_character3d.py', 'docs/CHARACTER_3D.md', 'docs/character-turnaround.png',
