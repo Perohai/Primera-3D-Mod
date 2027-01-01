@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Small independent tests for source-state wardrobe audit bookkeeping."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import json
+import csv
+import unittest
+from PIL import Image
+import wardrobe_qa as qa
+
+def image(*entries):
+    raw=bytearray(4096)
+    for i,rgba in entries:raw[i*4:i*4+4]=bytes(rgba)
+    return bytes(raw)
+
+class WardrobeAuditTests(unittest.TestCase):
+    def test_common_rgba_never_keeps_ambiguous_pixel(self):
+        a=image((3,(1,2,3,255)),(17,(4,5,6,255)),(31,(1,0,0,128)))
+        b=image((3,(1,2,3,255)),(17,(4,5,9,255)),(31,(1,0,0,255)))
+        self.assertEqual(qa.common([a,b]),image((3,(1,2,3,255))))
+        self.assertEqual(qa.common([a]),a)
+        self.assertEqual(qa.common([]),qa.EMPTY)
+
+    def test_layout_preserves_phase_and_direction(self):
+        refs=[(s,(0,0,32,32)) for phase in range(3) for s in range(1,5)]
+        self.assertEqual(qa.layout(refs),(4,3))
+        self.assertEqual(qa.layout([(0,(0,0,32,32))]*2),(1,2))
+        self.assertEqual(qa.layout([(s,(0,0,32,32)) for s in range(1,9)]),(8,1))
+        with self.assertRaises(ValueError):qa.layout(refs[:-1])
+
+    def test_checked_in_priority_rosters_are_source_metadata_only(self):
+        root=Path(__file__).resolve().parent/'tests'
+        priority=json.loads((root/'wardrobe_qa_priority.json').read_text(encoding='utf-8'))
+        self.assertEqual(priority['source_asset_commit'],qa.PIN)
+        self.assertEqual(len(priority['select']),11)
+        self.assertEqual(len(priority['outfits']),4)
+        risk=json.loads((root/'wardrobe_qa_risk.json').read_text(encoding='utf-8'))
+        self.assertEqual(len(risk),457)
+        self.assertEqual(len({x['hash'] for x in risk}),95)
+        self.assertTrue(all(x['path'].startswith(('icons/','modular_bandastation/')) and len(x['hash'])==16 for x in risk))
+
+    def test_source_evidence_requires_all_eight_angles(self):
+        with TemporaryDirectory() as p:
+            path=Path(p)/'metrics.tsv'
+            fields=('case','elevation','octant','model')
+            with path.open('w',newline='') as f:
+                w=csv.DictWriter(f,fields,delimiter='\t');w.writeheader()
+                for o in range(8):w.writerow({'case':'wardrobe-outer-0-l08-s','elevation':0,'octant':o,'model':1})
+            self.assertEqual(len(qa.read_table(path,{'wardrobe-outer-0-l08-s':{}},True)),8)
+            with path.open('a') as f:f.write('wardrobe-outer-0-l08-s\t0\t7\t1\n')
+            with self.assertRaises(ValueError):qa.read_table(path,{'wardrobe-outer-0-l08-s':{}},True)
+
+    def test_paired_source_consensus_exact_and_common(self):
+        class Source:
+            # Two four-direction states, E exact aliases and distinct S/N.
+            def __init__(self):
+                self.frames={}
+                self.refs={}
+                self.im=Image.new('RGBA',(4*32,2*32))
+                exact=image((1,(10,20,30,255)))
+                s=image((5,(4,6,8,255)),(10,(3,4,5,255)))
+                alt=image((5,(4,6,8,255)),(10,(8,9,10,255)))
+                n=image((3,(5,6,7,255)));w=image((5,(7,6,5,255)))
+                for y,(name,rs) in enumerate((('first',(s,n,exact,w)),('second',(alt,n,exact,w)))):
+                    self.refs[name]=[]
+                    for d,raw in enumerate(rs):
+                        box=(d*32,y*32,(d+1)*32,(y+1)*32)
+                        self.im.paste(Image.frombytes('RGBA',(32,32),raw),box[:2])
+                        self.refs[name].append((d+1,box))
+                self.exact=exact
+                self.n=n;self.w=w;self.common_s=image((5,(4,6,8,255)))
+            def sheet(self,path):return self.im,self.refs,'x'
+        source=Source();icon='icons/mob/clothing/suits/armor.dmi'
+        aliases={source.exact:{(icon,'first',0,2,4),(icon,'second',0,2,4)}}
+        exp,roster,cross=qa.expected_sides(source,source.exact,2,'Outer',aliases)
+        self.assertEqual(len(roster),2)
+        self.assertIsNone(exp[0]['exact']);self.assertTrue(exp[0]['same_alpha'])
+        self.assertEqual(exp[0]['common'],qa.hash32(source.common_s))
+        self.assertEqual(exp[1]['exact'],qa.hash32(source.n))
+        self.assertEqual(exp[2]['exact'],qa.hash32(source.exact))
+        self.assertEqual(exp[3]['exact'],qa.hash32(source.w))
+        self.assertFalse(cross)
+
+if __name__=='__main__':unittest.main()

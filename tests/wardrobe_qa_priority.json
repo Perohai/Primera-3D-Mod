@@ -1,0 +1,58 @@
+{
+  "source_asset_commit": "756b2da5568a2cc42aa68a8c1c3b505f83e68a93",
+  "select": [
+    "icons/mob/clothing/head/helmet.dmi::helmet",
+    "icons/mob/clothing/head/helmet.dmi::helmet-flight",
+    "icons/mob/clothing/head/helmet.dmi::helmet-flight-on",
+    "icons/mob/clothing/head/helmet.dmi::helmet-novisor",
+    "icons/mob/clothing/head/helmet.dmi::helmet-novisor-flight",
+    "icons/mob/clothing/head/helmet.dmi::helmet-novisor-flight-on",
+    "icons/mob/clothing/head/helmet.dmi::swat",
+    "icons/mob/clothing/head/helmet.dmi::riot",
+    "icons/mob/clothing/head/helmet.dmi::riotup",
+    "icons/mob/clothing/suits/armor.dmi::armor",
+    "icons/mob/clothing/suits/armor.dmi::armor_sec"
+  ],
+  "outfits": [
+    {
+      "name": "guard-vest-standard",
+      "sex": "m",
+      "target": "icons/mob/clothing/suits/armor.dmi::armor",
+      "other": [
+        "icons/mob/clothing/under/security.dmi::security",
+        "icons/mob/clothing/feet.dmi::jackboots",
+        "icons/mob/clothing/head/helmet.dmi::helmet"
+      ]
+    },
+    {
+      "name": "guard-vest-security",
+      "sex": "f",
+      "target": "icons/mob/clothing/suits/armor.dmi::armor_sec",
+      "other": [
+        "icons/mob/clothing/under/security.dmi::security",
+        "icons/mob/clothing/feet.dmi::jackboots",
+        "icons/mob/clothing/head/helmet.dmi::helmet"
+      ]
+    },
+    {
+      "name": "guard-helmet-closed",
+      "sex": "m",
+      "target": "icons/mob/clothing/head/helmet.dmi::helmet",
+      "other": [
+        "icons/mob/clothing/under/security.dmi::security",
+        "icons/mob/clothing/feet.dmi::jackboots",
+        "icons/mob/clothing/suits/armor.dmi::armor_sec"
+      ]
+    },
+    {
+      "name": "guard-helmet-open",
+      "sex": "f",
+      "target": "icons/mob/clothing/head/helmet.dmi::helmet-novisor",
+      "other": [
+        "icons/mob/clothing/under/security.dmi::security",
+        "icons/mob/clothing/feet.dmi::jackboots",
+        "icons/mob/clothing/suits/armor.dmi::armor"
+      ]
+    }
+  ]
+}
