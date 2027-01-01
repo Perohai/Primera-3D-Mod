@@ -11,14 +11,14 @@ from PIL import Image
 from asset_utils import fingerprint
 from prepare_gags_qa import Sources,norm
 from prepare_mannequin_qa import FACE,HAIR
-from mannequin_qa import load_results,NATIVE_ORDER
+from mannequin_qa import load_results,NATIVE_ORDER,rendered_sheet
 from eye_shape_qa import evidence
 
 # Independent reviewed roster and expected exact-cut IDs, not a heuristic on
 # source names. Existing unapproved locks are not promoted by this change.
 ROSTER={key:i+1 for i,key in enumerate([(FACE,s) for s in ('hair_medfade','hair_highfade','hair_buzzcut','hair_trimmed',
     'hair_bowlcut_over_eyes','hair_d','hair_poofy','hair_bedheadv4','hair_bigflattop','hair_crewcut','hair_bobcurl','hair_ombre',
-    'hair_bob2','hair_lowfade','hair_nofade','hair_volaju')]+[(HAIR,s) for s in ('messy_chop','coffee_house','volaju','stride')])}
+    'hair_bob2','hair_lowfade','hair_nofade','hair_volaju')]+[(HAIR,s) for s in ('coffee_house','volaju','stride')])}
 COFFEE=(FACE,'hair_coffeehouse')
 DIRECTIONS='snew'
 RELATIVE=('s',None,'w',None,'n',None,'e',None)
@@ -78,6 +78,13 @@ def audit(manifest,results,assets,repo,baseline=None,require_all=False):
             # are unaffected by the new hair shape; material comparison is
             # byte-exact even where physical visibility changes.
             check(eye[case]==old_eyes[case],case,'eye source/patch/neutral proof changed with hair shape')
+            if not positive:
+                # Unapproved cuts (including the rejected messy_chop) stay
+                # exactly old geometry. Prove no incidental visual change or
+                # residual disappeared profile eye on control cases.
+                with Image.open(rendered_sheet(results,case)) as a,Image.open(rendered_sheet(baseline,case)) as b:
+                    check(a.convert('RGB').tobytes()==b.convert('RGB').tobytes(),case,'unapproved hair control pixels differ from baseline')
+                counts['unchanged_control_images']+=1
         for e in range(c['elevations']):
             for a in range(8):
                 check(not model or bool(views[case,e,a]['pick']),case,f'opaque same-Cid native pick failed at {e}/{a}')
@@ -96,7 +103,7 @@ def audit(manifest,results,assets,repo,baseline=None,require_all=False):
     for key,hashes in shape_keys.items():
         check(len(hashes)==1,f'{key[0]}#{key[1]}','approved geometry changes with native direction or tint')
     if require_all:
-        check(set(directions)==set(ROSTER)|{COFFEE},'roster','not all reviewed 20+coffeehouse source families present')
+        check(set(directions)==set(ROSTER)|{COFFEE},'roster','not all reviewed 19+coffeehouse source families present')
         for key,actual in directions.items():check(actual==set(DIRECTIONS),f'{key[0]}#{key[1]}','approved model missing one or more native directions')
     counts['approved_source_families']=len(directions)
     return {'counts':dict(counts),'defects':fail,'elevated_view_review':notes,'geometry_signatures':{f'{k[0]}#{k[1]}':sorted(list(v)) for k,v in shape_keys.items()}}

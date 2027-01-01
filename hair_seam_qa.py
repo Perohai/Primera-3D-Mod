@@ -124,7 +124,7 @@ def raster_metrics(cell,head_w,head_h,elevation=0,radius=62.):
 def inspect(inputs,results,assets,repo,output,radius=62.):
     source=Sources(assets,repo);plan=json.loads((inputs/'audit-plan.json').read_text(encoding='utf-8'));cache={};rows=[];counts=Counter()
     for item in plan['batches']:
-        batch=item['directory'];folder=results/batch
+        batch=item['directory'];folder=results if len(plan['batches'])==1 and (results/'eye-raster.tsv').is_file() else results/batch
         desc=json.loads((inputs/batch/'mannequin-input.json').read_text(encoding='utf-8'))
         raster={}
         with (folder/'eye-raster.tsv').open(newline='',encoding='utf-8') as f:
