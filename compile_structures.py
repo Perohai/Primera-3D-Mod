@@ -21,6 +21,7 @@ from compile_machinery import compile_machinery
 from facility_meshes import REPLICAS
 from flora_meshes import potted_items
 from flag_meshes import flag_items
+import additional_models
 
 
 def read_sheet(path):
@@ -49,6 +50,7 @@ def variants(style, state, base, states):
     # Do not scan unrelated states on mixed sheets (e.g. toppled item chairs).
     if state or '' in states:
         yield state, style in ('crate','locker') and state.endswith('open')
+    yield from additional_models.variants(style, state, states)
     if style in ('ash_plant','mushrooms') and base:
         # Lavaland chooses a numbered body on spawn and appends p on harvest.
         # Exclude loose produce and the emissive-only e variants.
@@ -95,13 +97,24 @@ def write_if_changed(path, payload):
     path.write_bytes(payload)
 
 
+def remove_portable_conflicts(portable, conflicts, occupied):
+    """Prefer established geometry; conflicting extra items fall back to 2D."""
+    conflicts.update(portable.keys() & occupied)
+    for key in conflicts:
+        portable.pop(key, None)
+
+
 def compile_structures(root, output=HERE, export=True):
     catalog = json.loads((HERE/'models/primera.json').read_text(encoding='utf-8'))
     shared = set(catalog['shared'])
     sheets = defaultdict(lambda: defaultdict(list))
     records = {}
     replicas = {}
-    items = potted_items() | flag_items()
+    original_items = potted_items() | flag_items()
+    extra_items = additional_models.items()
+    if set(extra_items) & (set(original_items) | set(catalog['structures'])):
+        raise ValueError('Additional item tries to overwrite an existing catalogue type')
+    items = original_items | extra_items
     for path, (icon,state,base,*_) in (catalog['structures'] | items).items():
         # These stationary replicas use precisely the machine's body. Use
         # the same mesh for both catalogues and bind that frame only once.
@@ -116,6 +129,10 @@ def compile_structures(root, output=HERE, export=True):
     # A frame match is only accepted if all users of those pixels agree on
     # geometry. Never replace an item or a machine solely because it shares art.
     matches, conflicts, touched = {}, set(), defaultdict(set)
+    # Portable world objects are lower priority than existing structure and
+    # machinery bindings. A shared fingerprint can never remove a working
+    # stationary model, and competing portable interpretations stay sprites.
+    portable_matches, portable_conflicts, portable_touched = {}, set(), defaultdict(set)
     protected = set()
     mesh_pool, chunks = {}, bytearray()
     exported = set()
@@ -123,6 +140,9 @@ def compile_structures(root, output=HERE, export=True):
         sheet, states = read_sheet(root/icon)
         cache = {}
         for (initial,base,style), paths in sorted(definitions.items()):
+            portable = additional_models.kind(style, KINDS.get(style, 54)) == additional_models.PORTABLE_ITEM
+            if portable and any(not p.startswith('/obj/item/') for p in paths):
+                raise ValueError('Portable model registered for non-item')
             for state,opened in variants(style,initial,base,states):
                 for direction, rect in states.get(state,()):
                     # Local -Y is uphill. BYOND dir points to the next landing.
@@ -137,7 +157,7 @@ def compile_structures(root, output=HERE, export=True):
                         continue
                     # Showcase replicas (e.g. fake ID console) intentionally
                     # use the exact same shell as the functional machine.
-                    if any(not p.startswith(('/obj/structure/showcase/','/obj/structure/cursed_slot_machine',
+                    if not portable and any(not p.startswith(('/obj/structure/showcase/','/obj/structure/cursed_slot_machine',
                                              '/obj/structure/fluff/fake_camera','/obj/structure/microscope',
                                              '/obj/structure/fluff/oldturret',
                                              '/obj/structure/light_fake/','/obj/structure/fluff/empty_sleeper',
@@ -176,18 +196,21 @@ def compile_structures(root, output=HERE, export=True):
                     first,count,flags = mesh_pool[meshkey]
                     if style=='railing':
                         direction = rail_facing(state,direction)
+                    local_matches = portable_matches if portable else matches
+                    local_conflicts = portable_conflicts if portable else conflicts
+                    local_touched = portable_touched if portable else touched
                     if token in shared:
-                        conflicts.add(key)
+                        local_conflicts.add(key)
                     if initial_frame:
                         for path in paths:
-                            touched[path].add(key)
-                    if key in matches:
-                        old = matches[key]
+                            local_touched[path].add(key)
+                    if key in local_matches:
+                        old = local_matches[key]
                         if (old[0],old[1],old[4]) != (first,count,style):
-                            conflicts.add(key)
+                            local_conflicts.add(key)
                         if old[2] != direction:
                             direction = 0
-                    matches[key] = (first,count,direction,flags,style)
+                    local_matches[key] = (first,count,direction,flags,style)
     for key in conflicts:
         matches.pop(key,None)
     for path, keys in touched.items():
@@ -198,6 +221,12 @@ def compile_structures(root, output=HERE, export=True):
     machine_index = {}
     machines = compile_machinery(root,output,export,matches.keys() | protected,read_sheet,write_if_changed,
                                  records_out=machine_index)
+    remove_portable_conflicts(portable_matches, portable_conflicts,
+                              matches.keys() | protected | machines.keys() | conflicts)
+    for path,keys in portable_touched.items():
+        valid = len(keys - portable_conflicts)
+        records[path]['status'] = ('bound' if valid == len(keys) else 'partial' if valid else 'shared')
+    matches.update(portable_matches)
     for path,owner in replicas.items():
         entry = machine_index[owner]
         if not entry['model'] or entry['status']!='bound':
@@ -215,7 +244,7 @@ def compile_structures(root, output=HERE, export=True):
             count,priority = len(payload)//FACE.size,2
         else:
             first,count,direction,flags,style = matches[frame]
-            kind = KINDS.get(style,54)
+            kind = additional_models.kind(style,KINDS.get(style,54))
             turnable = style in ('locker','shelf') and w==32
             priority = 3 if style in SEATS else 2 if style != 'relief' else 1
             payload = memoryview(chunks)[first*FACE.size:(first+count)*FACE.size]
@@ -225,6 +254,8 @@ def compile_structures(root, output=HERE, export=True):
     write_if_changed(output/'structures.generated.bin',header + index + geometry)
     report = {'types':len(records),'models':len(exported),'shapes':len({r['shape'] for r in records.values()}),
               'frames':len(matches),'ambiguous_frames':len(conflicts),
+              'portable_types':len(portable_touched),'portable_frames':len(portable_matches),
+              'ambiguous_portable_frames':len(portable_conflicts),
               'status':dict(Counter(row['status'] for row in records.values()))}
     if export:
         # Keep the DM structure snapshot separate from the allowlisted world items.

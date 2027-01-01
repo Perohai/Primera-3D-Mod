@@ -30,6 +30,10 @@ SOURCE_FILES = (
     'check_character3d.cpp', 'check_character_atlas.h', 'check_character_renderer.h', 'check_character_hair.h', 'test_character_layers.py',
     'preview_character3d.py', 'docs/CHARACTER_3D.md', 'docs/character-turnaround.png',
     'tests/character_fixture.dm', 'create_character_fixture.py',
+    'additional_models.py', 'portable_item_meshes.py', 'equipment_meshes.py',
+    'consumable_meshes.py', 'utility_meshes.py', 'test_utility_meshes.py', 'test_equipment_meshes.py',
+    'test_additional_model_audit.py', 'docs/MODEL_BACKLOG.md', 'docs/CHARACTER_COVERAGE.md',
+    'preview_consumables.py', 'prepare_portable_qa.py', 'docs/VISUAL_QA.md', 'docs/MODEL_COVERAGE.csv',
 )
 
 

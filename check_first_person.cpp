@@ -1261,6 +1261,8 @@ int main() {
     checkModelPreference();
     checkCharacterRenderer();
     checkLocalViewerTie();
+    checkCharacterCameraOctants();
+    checkPortableModels();
     checkCharacterDevice();
     timeCharacterRenderer();
     checkAimToggle();

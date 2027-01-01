@@ -9,7 +9,8 @@ import unittest
 from PIL import Image, PngImagePlugin
 
 from asset_utils import fingerprint
-from compile_character_layers import UNKNOWN_VIEW, collect, family, frames, merge, write_table
+from compile_character_layers import (UNKNOWN_VIEW, collect, collect_large_overlays,
+                                      family, frames, merge, write_table)
 
 
 def fixture(root, rel, states, size=32):
@@ -146,6 +147,41 @@ class SourceHints(unittest.TestCase):
         for state in ('hair_long_dreads','hair_braided','hair_braidfront','hair_hbraid',
                       'hair_braidtail','hair_ponytail','hair_long'):
             self.assertEqual(tag('face-sheet',state), ('Hair','None'))
+        self.assertEqual(tag('hair-sheet','hair_rockstar'), ('Detail','None'))
+        for state in ('hair_ponytail_strict','hair_longwavy','hair_froofy'):
+            self.assertEqual(tag('hair-sheet',state), ('Hair','None'))
+
+    def test_exact_worn_art_does_not_promote_inventory_or_floor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a,b,c,d,e,f,g,h = [tile(20+x) for x in range(8)]
+            fixture(root, 'icons/mob/human/bandage.dmi', [('head1',[a])])
+            fixture(root, 'icons/mob/effects/dam_mob.dmi', [('human_chest_01',[b])])
+            fixture(root, 'icons/effects/blood.dmi', [('bloodyhands_left',[c]), ('floor1',[d])])
+            fixture(root, 'modular_bandastation/aesthetics/radio/icons/mob/ears.dmi',
+                    [('ussp_headset',[e])])
+            fixture(root, 'icons/mob/clothing/modsuit/mod_clothing.dmi',
+                    [('engineering-helmet-sealed',[f]), ('engineering-chestplate',[g])])
+            fixture(root, 'modular_bandastation/weapon/icons/melee/inhands/lefthand.dmi',
+                    [('held',[h])])
+            table = collect(root)
+            for art in (a,b,c,e):
+                self.assertEqual(table[fingerprint(art)][0], ('Detail','None'))
+            self.assertNotIn(fingerprint(d), table)
+            self.assertEqual(table[fingerprint(f)][0], ('Headwear','None'))
+            self.assertEqual(table[fingerprint(g)][0], ('Outer','None'))
+            self.assertEqual(table[fingerprint(h)][0], ('Overlay','None'))
+
+    def test_large_held_exact_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a,b,c = [tile(x, size=64) for x in (30,31,32)]
+            fixture(root,'icons/mob/inhands/64x64_lefthand.dmi',
+                    [('held1',[a]),('held_shared',[b])],size=64)
+            fixture(root,'icons/mob/large-worn-icons/64x64/head.dmi',
+                    [('large_hat',[b]),('other_hat',[c])],size=64)
+            self.assertEqual(collect_large_overlays(root), [fingerprint(a)])
+            self.assertFalse(collect(root)) # oversized art cannot become any body/garment role
 
 
 class PinnedSources(unittest.TestCase):
@@ -167,13 +203,23 @@ class PinnedSources(unittest.TestCase):
              dict(hair_a='Hair', hair_long='Hair', facial_watson='FacialHair', lips_lipstick='Lips',
                   hair_dreads='Detail', hair_braid='Detail', hair_braid2='Detail', hair_shortbraid='Detail')),
             ('modular_bandastation/customization/icons/sprite_accessories/hair.dmi',
-             dict(hair_rockstar='Hair', hair_ponytail_strict='Hair', hair_longwavy='Hair',
+             dict(hair_rockstar='Detail', hair_ponytail_strict='Hair', hair_longwavy='Hair',
                   very_long_alt='Detail', ponytail_long='Detail')),
             ('icons/mob/clothing/under/engineering.dmi', {'engine':'Uniform'}),
             ('icons/mob/clothing/suits/labcoat.dmi', {'labcoat':'Outer'}),
             ('icons/mob/clothing/feet.dmi', {'sneakers_back':'Shoes'}),
             ('icons/mob/clothing/hands.dmi', {'latex':'Gloves'}),
             ('icons/mob/clothing/head/hats.dmi', {'tophat':'Headwear'}),
+            ('icons/mob/human/bandage.dmi', {'head1':'Detail'}),
+            ('icons/mob/effects/dam_mob.dmi', {'human_chest_01':'Detail'}),
+            ('icons/effects/blood.dmi', {'bloodyhands_left':'Detail'}),
+            ('modular_bandastation/aesthetics/radio/icons/mob/ears.dmi', {'ussp_headset':'Detail'}),
+            ('modular_bandastation/explorers/icons/uniforms_worn.dmi', {'corps_engineer':'Uniform'}),
+            ('modular_bandastation/explorers/icons/shoes_worn.dmi', {'duty':'Shoes'}),
+            ('modular_bandastation/explorers/icons/gloves_worn.dmi', {'bgloves':'Gloves'}),
+            ('modular_bandastation/explorers/icons/head_worn.dmi', {'pilotnt':'Headwear'}),
+            ('icons/mob/clothing/modsuit/mod_clothing.dmi',
+             {'engineering-helmet-sealed':'Headwear','engineering-chestplate-sealed':'Outer'}),
         )
         for rel, states in cases:
             seen = set()

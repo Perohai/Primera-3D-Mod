@@ -207,12 +207,18 @@ struct AtomAnchor {
 };
 // One immutable upload per current character appearance, shared by all its body
 // and garment faces. Opaque-texel hits always use the original mob's Cid.
+enum class CharacterResult : unsigned {
+    Model, Disabled, ViewerAmbiguous, OtherPlane, NoChest, Anchor, Pose, LayerLimit,
+    MissingTexture, Matrix, Structural, Dimensions, Alpha, Offset, UnknownArt, Facing, Atlas, Upload, CacheLimit,
+    Bounds, Count
+};
 struct CharacterAppearance {
     Texture texture, extras;
     CharacterHair::Profile hairProfile{};
     unsigned roles = 0, regions = 0, checked = 0;
     uint64_t sourceHash = 0;
     bool ready = false, tested = false, hasExtras = false;
+    CharacterResult result = CharacterResult::Atlas;
     unsigned facing = 0;
 };
 struct Sprite {
@@ -250,6 +256,7 @@ struct Sprite {
     struct {
         float x = 0, y = 0, rightX = 0, rightY = 0, size = 0;
         float lean = 0;
+        bool modelAllowed = false; // Ordinary floor/table slots only; containers use native art.
     } slot = {};
 };
 struct PixelPoint {
@@ -626,7 +633,7 @@ static Texture *texture(IDirect3DDevice9 *device, void *icons, NativePixels pixe
     t.h = pix[2];
     t.hash = hash;
     t.directions = DirectionalViews::index().find(hash, t.w, t.h);
-    t.characterHint = t.w == 32 && t.h == 32 ? CharacterLayers::classify(hash, t.w, t.h) : CharacterLayers::Hint{};
+    t.characterHint = CharacterLayers::classify(hash, t.w, t.h);
     t.hasSourceAlpha = false;
     t.tinyCharacterDetail = t.w == 32 && t.h == 32 && t.characterHint.role == CharacterLayers::Role::Unknown &&
                             CharacterLayers::tinyVisualDetail32(rgba);
@@ -711,6 +718,69 @@ static uint64_t mixHash(uint64_t hash, uint64_t value) {
 static constexpr unsigned characterAtlasWidth = CharacterLayers::width, characterAtlasHeight = CharacterLayers::height;
 static std::unordered_map<uint64_t, CharacterAppearance> characterAppearances;
 
+// Optional aggregate diagnosis only. No Cids, coordinates, hashes, image
+// data or player names are written. One bounded report per explicit path.
+struct CharacterReport {
+    wchar_t path[MAX_PATH]{};
+    bool enabled = false;
+    CharacterReport() {
+        const DWORD n = GetEnvironmentVariableW(L"PRIMERA_CHARACTER_REPORT", path, MAX_PATH);
+        if (!n || n >= MAX_PATH || path[1] != L':' || (path[2] != L'\\' && path[2] != L'/'))
+            return; // Only explicit local absolute paths, not a share or automatic destination.
+        wchar_t root[] = {path[0], L':', L'\\', 0};
+        const unsigned type = GetDriveTypeW(root);
+        enabled = type == DRIVE_FIXED || type == DRIVE_REMOVABLE;
+    }
+    unsigned counts[unsigned(CharacterResult::Count)]{};
+    unsigned lines = 0;
+    void record(CharacterResult result) {
+        if (enabled)
+            ++counts[unsigned(result)];
+    }
+    void flush() {
+        if (!enabled)
+            return;
+        if (lines >= 120) {
+            enabled = false;
+            return;
+        }
+        HANDLE file = CreateFileW(path, FILE_APPEND_DATA | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+                                  nullptr, lines ? OPEN_EXISTING : CREATE_NEW, 0, nullptr);
+        if (file == INVALID_HANDLE_VALUE) {
+            enabled = false;
+            return;
+        }
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(file, &size) || size.QuadPart >= 60 * 1024) {
+            CloseHandle(file);
+            enabled = false;
+            return;
+        }
+        constexpr const char *names[] = {
+            "model","disabled","viewer_ambiguous","other_plane","no_known_torso","anchor","pose","layer_limit",
+            "missing_pixels","matrix","structural","dimensions","alpha","offset","unknown_art","facing",
+            "atlas","upload","cache_limit","bounds"
+        };
+        static_assert(std::size(names) == unsigned(CharacterResult::Count));
+        char line[1024]{};
+        size_t used = size_t(sprintf_s(line, "character_group_samples frame=%u", frames));
+        for (unsigned j = 0; j < unsigned(CharacterResult::Count); ++j)
+            used += size_t(sprintf_s(line + used, sizeof(line)-used, " %s=%u", names[j], counts[j]));
+        DWORD written = 0;
+        line[used++] = '\r';
+        line[used++] = '\n';
+        const BOOL ok = WriteFile(file, line, DWORD(used), &written, nullptr);
+        CloseHandle(file);
+        enabled = ok && written == used;
+        ++lines;
+        std::fill(std::begin(counts), std::end(counts), 0u);
+    }
+};
+static CharacterReport &characterReport() {
+    static CharacterReport report;
+    return report;
+}
+
 static void releaseCharacter(CharacterAppearance &c) {
     for (Texture *t : {&c.texture, &c.extras})
         if (t->gpu) {
@@ -729,7 +799,10 @@ static void trimCharacters(bool all) {
     }
 }
 static bool extraCharacterLayer(const Sprite &s, const Texture &t) {
-    return s.kind == 30 || t.characterHint.role == CharacterLayers::Role::Overlay;
+    // Structural kind is inherited by a same-Cid child in the ordinary
+    // renderer; a positively known body layer is not a speech bubble.
+    return t.characterHint.role == CharacterLayers::Role::Overlay ||
+           (s.kind == 30 && t.kind == 30 && t.characterHint.role == CharacterLayers::Role::Unknown);
 }
 
 // Only the visible, already-decoded MapIcon layers are inputs. Type 1 alone
@@ -737,12 +810,22 @@ static bool extraCharacterLayer(const Sprite &s, const Texture &t) {
 // evidence of a human. A real body atlas must contain a recognised torso.
 static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
         const std::vector<Sprite> &sprites, const std::vector<unsigned> &entries,
-        uint64_t key, uint64_t hash, bool hasChest) {
+        uint64_t key, uint64_t hash, bool hasChest, CharacterResult *out = nullptr) {
     using namespace CharacterLayers;
-    const auto &base = sprites[entries.front()];
-    if (!hasChest || !base.anchor.icon || base.anchor.width() != 32 || base.anchor.height() != 32 ||
-            base.lying || base.quarterTurn || base.unsupportedCharacterTransform || entries.size() > 96)
+    using Result = CharacterResult;
+    auto reject = [&](Result result) -> CharacterAppearance * {
+        if (out) *out = result;
         return nullptr;
+    };
+    if (!hasChest)
+        return reject(Result::NoChest);
+    if (entries.empty() || entries.size() > 96)
+        return reject(Result::LayerLimit);
+    const auto &base = sprites[entries.front()];
+    if (!base.anchor.icon || base.anchor.width() != 32 || base.anchor.height() != 32)
+        return reject(Result::Anchor);
+    if (base.lying || base.quarterTurn || base.unsupportedCharacterTransform)
+        return reject(Result::Pose);
     hash = mixHash(hash, uint32_t(int(base.x - base.anchor.x)));
     hash = mixHash(hash, uint32_t(int(base.y - base.anchor.y)));
     auto it = characterAppearances.find(key);
@@ -756,7 +839,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                     frames - i->second.checked > frames - old->second.checked))
                     old = i;
             if (old == characterAppearances.end())
-                return nullptr;
+                return reject(Result::CacheLimit);
             releaseCharacter(old->second);
             characterAppearances.erase(old);
         }
@@ -764,8 +847,14 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     }
     auto &cache = it->second;
     cache.checked = frames;
-    if (cache.tested && cache.sourceHash == hash)
+    if (cache.tested && cache.sourceHash == hash) {
+        if (out) *out = cache.result;
         return cache.ready ? &cache : nullptr;
+    }
+    auto refuse = [&](Result result) -> CharacterAppearance * {
+        cache.result = result;
+        return reject(result);
+    };
     cache.sourceHash = hash;
     cache.tested = true;
     cache.ready = cache.hasExtras = false;
@@ -780,41 +869,43 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         auto t = texture(device, icons, pixels, image);
         if (!t) {
             if (image < 65535)
-                return nullptr; // A received drawable layer could not be decoded.
+                return refuse(Result::MissingTexture); // A received drawable layer could not be decoded.
             continue;
         }
         const float *matrix = field<const float *>(s.data, 0xa4);
         if (matrix)
             for (unsigned j = 0; j < 20; ++j)
                 if (!std::isfinite(matrix[j]))
-                    return nullptr;
+                    return refuse(Result::Matrix);
         if ((!matrix && !t->hasSourceAlpha) || (matrix && t->w == 32 && t->h == 32 &&
                 !visibleAfterMatrix32(t->rgba.data(), uint32_t(s.color), matrix)))
             continue; // A non-drawing native layer cannot grant a limb or a garment.
         if (s.lying || s.quarterTurn || s.unsupportedCharacterTransform || s.mech)
-            return nullptr;
+            return refuse(Result::Pose);
         if (extraCharacterLayer(s, *t)) {
             cache.hasExtras = true;
             continue;
         }
-        if (s.kind || t->w != 32 || t->h != 32 || t->rgba.size() != 32 * 32 * 4)
-            return nullptr;
+        if (s.kind && !(s.kind == 30 && t->kind == 0 && t->characterHint.role != Role::Unknown))
+            return refuse(Result::Structural);
+        if (t->w != 32 || t->h != 32 || t->rgba.size() != 32 * 32 * 4)
+            return refuse(Result::Dimensions);
         // Layer-level fading/alpha transforms are native blend operations.
         // Rendering the resulting semi-transparent shell with depth writes
         // would occlude underlying sprites differently; retain the native card.
         if ((s.color >> 24) != 255 || (matrix &&
                 (matrix[3] != 0.f || matrix[7] != 0.f || matrix[11] != 0.f ||
                  matrix[15] != 1.f || matrix[19] != 0.f)))
-            return nullptr;
+            return refuse(Result::Alpha);
         const float dx = s.x - base.anchor.x, dy = s.y - base.anchor.y;
         if (std::abs(dx) > 32 || std::abs(dy) > 32)
-            return nullptr;
+            return refuse(Result::Offset);
         auto hint = t->characterHint;
         if (hint.role == Role::Unknown) {
             // One-pixel irises are shared by unrelated DMI states. Paint a tiny
             // observed mark onto existing parts only, never invent an outfit.
             if (!t->tinyCharacterDetail || dx || dy || matrix)
-                return nullptr; // Unknown disguise/effect: preserve the complete sprite.
+                return refuse(Result::UnknownArt); // Unknown disguise/effect: preserve the complete sprite.
             hint = {Role::Detail, Region::None, 0xff, 0};
         }
         layers.push_back({hint, int(dx), int(dy), uint32_t(s.color), matrix});
@@ -826,7 +917,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             garmentMask &= hint.mask;
     }
     if (!facingMask || layers.empty())
-        return nullptr;
+        return refuse(Result::Facing);
     if (facingMask & garmentMask)
         facingMask &= garmentMask;
     unsigned facing = 0;
@@ -878,19 +969,19 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     Atlas atlas;
     if (!buildAtlas(layers, resolve, atlas) ||
             atlas.rgba.size() != size_t(characterAtlasWidth) * characterAtlasHeight * 4)
-        return nullptr;
+        return refuse(Result::Atlas);
     auto &t = cache.texture;
     t.w = characterAtlasWidth;
     t.h = characterAtlasHeight;
     if (!t.gpu && FAILED(device->CreateTexture(t.w, t.h, 1, 0, D3DFMT_A8R8G8B8,
             D3DPOOL_MANAGED, &t.gpu, nullptr))) {
         cache.tested = false;
-        return nullptr;
+        return refuse(Result::Upload);
     }
     D3DLOCKED_RECT lock = {};
     if (FAILED(t.gpu->LockRect(0, &lock, nullptr, 0))) {
         cache.tested = false;
-        return nullptr;
+        return refuse(Result::Upload);
     }
     t.alpha.resize(size_t(t.w) * t.h);
     for (unsigned y = 0; y < t.h; ++y) {
@@ -904,7 +995,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     }
     if (FAILED(t.gpu->UnlockRect(0))) {
         cache.tested = false;
-        return nullptr;
+        return refuse(Result::Upload);
     }
     const auto hair = hairExtent(atlas);
     cache.hairProfile = {hair.sides, hair.top, hair.bottom, hair.left, hair.right,
@@ -913,6 +1004,8 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.regions = atlas.regions;
     cache.facing = facing;
     cache.ready = true;
+    cache.result = Result::Model;
+    if (out) *out = cache.result;
     return &cache;
 }
 static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
@@ -922,7 +1015,8 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
     // rather than the scene-tree parent, identifies the complete appearance.
     std::unordered_map<uint64_t, std::vector<unsigned>> groups;
     const bool firstPerson = GetFirstPersonView().enabled;
-    const bool characterModels = firstPerson && StructureModelsEnabled() && allowCharacterModels;
+    const bool modelsEnabled = firstPerson && StructureModelsEnabled();
+    const bool characterModels = modelsEnabled && allowCharacterModels;
     if (frames % 180 == 0)
         trimCharacters(false);
     if (frames % 600 == 0) {
@@ -959,6 +1053,12 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
         auto &entries = group.second;
         auto &base = sprites[entries.front()];
         auto cid = field<uint64_t>(base.data, 0xc);
+        const bool actorGroup = uint32_t(cid) == 1;
+        auto result = !modelsEnabled ? CharacterResult::Disabled :
+                      !allowCharacterModels ? CharacterResult::ViewerAmbiguous :
+                      base.plane != -4 ? CharacterResult::OtherPlane :
+                      base.lying || base.quarterTurn ? CharacterResult::Pose :
+                      !base.anchor.icon ? CharacterResult::Anchor : CharacterResult::NoChest;
         // Mob layers (body, clothes, held items) and flat objects can have
         // directional art. Structural geometry already has its own world axes.
         bool billboard = firstPerson && cid != selfCid && (uint32_t(cid) == 1 || uint32_t(cid) == 2);
@@ -1019,8 +1119,11 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                     hash = mixHash(hash, bits);
                 }
         }
-        if (!valid || right <= left || bottom <= top || right - left > 512 || bottom - top > 512)
+        if (!valid || right <= left || bottom <= top || right - left > 512 || bottom - top > 512) {
+            if (actorGroup)
+                characterReport().record(valid ? CharacterResult::Bounds : CharacterResult::MissingTexture);
             continue;
+        }
         auto &composite = appearances[group.first];
         unsigned width = unsigned(right - left), height = unsigned(bottom - top);
         auto compose = [&](Texture &composite, uint64_t hash, bool fromCamera, bool extrasOnly = false) {
@@ -1112,8 +1215,10 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
         // Keep the north-up minimap and native overlays independent of the
         // viewer. Recompose the 3D variant only when a selected frame changes.
         compose(composite, hash, false);
-        if (!composite.gpu)
+        if (!composite.gpu) {
+            if (actorGroup) characterReport().record(CharacterResult::Upload);
             continue;
+        }
         // Wall fronts are fixed. The original composite locates the mounting
         // edge, even when a side-facing lamp gets a horizontal front.
         uint64_t viewHash = hash;
@@ -1134,15 +1239,24 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
         }
         // Keep the original native composite for the 2D minimap and fallback.
         // Do not discard speech or items just because their owner is a model.
-        if (characterCandidate && width <= 96 && height <= 96) {
-            auto model = prepareCharacter(device, icons, pixels, sprites, entries, group.first, hash, hasChest);
-            if (model && model->hasExtras) {
-                compose(model->extras, viewHash, true, true);
-                if (!model->extras.gpu)
-                    model = nullptr;
+        if (characterCandidate) {
+            if (width > 96 || height > 96) {
+                result = CharacterResult::Bounds;
+            } else {
+                auto model = prepareCharacter(device, icons, pixels, sprites, entries, group.first, hash,
+                                              hasChest, &result);
+                if (model && model->hasExtras) {
+                    compose(model->extras, viewHash, true, true);
+                    if (!model->extras.gpu) {
+                        result = CharacterResult::Upload;
+                        model = nullptr;
+                    }
+                }
+                base.character = model;
             }
-            base.character = model;
         }
+        if (actorGroup)
+            characterReport().record(result);
         if (changed && !base.character) {
             auto &view = viewAppearances[group.first];
             compose(view, viewHash, true);
@@ -1181,6 +1295,42 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             if (StructureModels::prefer(layer.model, owner ? owner->model : nullptr))
                 owner = &layer;
         }
+        if (owner && owner->model->kind == StructureModels::portableItem) {
+            // New small models skin precisely one native canvas. Preserve
+            // labels, stack markers and other visible layers that don't fit it
+            // as original sprites rather than silently dropping them.
+            bool safe = true;
+            for (auto index : entries) {
+                const auto &layer = sprites[index];
+                if (!(layer.color >> 24))
+                    continue;
+                auto t = texture(device, icons, pixels, field<unsigned>(layer.data, 0));
+                const float *matrix = field<const float *>(layer.data, 0xa4);
+                if (t && !t->hasSourceAlpha && !matrix)
+                    continue;
+                if (!t || layer.unsupportedCharacterTransform || layer.quarterTurn ||
+                        layer.x < owner->x || layer.y < owner->y ||
+                        layer.x + t->w > owner->x + owner->model->width ||
+                        layer.y + t->h > owner->y + owner->model->height ||
+                        (layer.model && layer.model != owner->model)) {
+                    safe = false;
+                    break;
+                }
+            }
+            if (!safe) {
+                for (auto index : entries) {
+                    auto &layer = sprites[index];
+                    if (layer.kind == StructureModels::portableItem) {
+                        layer.kind = layer.axis = 0;
+                        layer.model = nullptr;
+                    }
+                }
+                owner = nullptr;
+                base.model = nullptr;
+                base.kind = base.axis = 0;
+                kind = axis = 0;
+            }
+        }
         for (auto index : entries) {
             const auto &layer = sprites[index];
             base.mech = std::max(base.mech, layer.mech);
@@ -1190,7 +1340,10 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             base.barSign |= layer.barSign;
             base.shutter |= layer.shutter;
         }
-        if (base.mech) {
+        if (base.character) {
+            base.kind = base.axis = 0;
+            base.model = nullptr; // Known actor geometry supersedes inherited sprite-kind hints.
+        } else if (base.mech) {
             base.kind = 0;
             base.model = nullptr;
         } else if (base.barSign) {
@@ -1866,6 +2019,35 @@ static uint64_t tileKey(const Sprite &s) {
     auto icon = s.anchor.icon ? s.anchor.icon : s.data;
     return (uint64_t(uint32_t(s.level)) << 32) | field<uint32_t>(icon, 0x50);
 }
+static bool isLooseVisual(const Sprite &s) {
+    return s.kind == 0 || s.kind == StructureModels::portableItem;
+}
+
+// Exact world art is still not proof of a ground item when it was supplied
+// as a character/HUD/container child, or with an unsupported transform.
+static bool portableItemCandidate(const Sprite &s, const std::vector<Sprite> &sprites,
+                                  const StructureModels::Hint &hint) {
+    if (hint.kind != StructureModels::portableItem)
+        return true; // Unrelated established structure rules remain unchanged.
+    if (hint.flags || hint.turnable || s.plane != -4 || s.kind || s.quarterTurn || s.lying ||
+            s.unsupportedCharacterTransform || (s.color >> 24) != 255 || field<uint8_t>(s.data, 0xc) != 2)
+        return false;
+    const auto cid = field<uint64_t>(s.data, 0xc);
+    const auto matrix = field<const float *>(s.data, 0xa4);
+    if (matrix && (matrix[3] != 0.f || matrix[7] != 0.f || matrix[11] != 0.f ||
+                   matrix[15] != 1.f || matrix[19] != 0.f))
+        return false;
+    for (int i = s.parent; i >= 0; i = sprites[i].parent) {
+        const auto &parent = sprites[i];
+        if (parent.plane >= 34 || parent.level != s.level)
+            return false;
+        const unsigned type = field<uint8_t>(parent.data, 0xc);
+        if (type == 1 || (type == 2 && field<uint64_t>(parent.data, 0xc) != cid))
+            return false;
+    }
+    return true;
+}
+
 static void placeGriddleItems(std::vector<Sprite> &sprites, const Camera &camera) {
     for (const auto &stove : sprites) {
         if (!stove.griddle || stove.plane != -4 || !(stove.color >> 24))
@@ -1887,7 +2069,7 @@ static void placeGriddleItems(std::vector<Sprite> &sprites, const Camera &camera
                     break;
                 }
             auto icon = item.anchor.icon ? item.anchor.icon : item.data;
-            if (!child && (item.kind || field<uint32_t>(icon, 0x50) != field<uint32_t>(base, 0x50) ||
+            if (!child && (!isLooseVisual(item) || field<uint32_t>(icon, 0x50) != field<uint32_t>(base, 0x50) ||
                            field<float>(icon, 0x14) <= field<float>(base, 0x14)))
                 continue;
             items.push_back(&item);
@@ -1978,7 +2160,7 @@ static void placeLooseItems(std::vector<Sprite> &sprites, const TileOrigins &ori
     };
     std::unordered_map<uint64_t, Group> groups;
     for (auto &item : sprites) {
-        if (item.plane != -4 || item.kind || item.mech || item.cookingSize || !(item.color >> 24) ||
+        if (item.plane != -4 || !isLooseVisual(item) || item.mech || item.cookingSize || !(item.color >> 24) ||
             field<uint8_t>(item.data, 0xc) != 2)
             continue;
         auto key = tileKey(item);
@@ -1995,7 +2177,7 @@ static void placeLooseItems(std::vector<Sprite> &sprites, const TileOrigins &ori
     if (groups.empty())
         return;
     for (const auto &s : sprites) {
-        if (s.plane != -4 || !s.kind || !(s.color >> 24) || s.griddle || s.kind == 1 || s.kind == 2 ||
+        if (s.plane != -4 || isLooseVisual(s) || !(s.color >> 24) || s.griddle || s.kind == 1 || s.kind == 2 ||
             s.kind == 6 || s.kind == 7 || s.kind == 10 || s.kind == 14 || s.kind == 16 || s.kind == 17 ||
             s.kind == StructureModels::floorDevice || s.kind == StructureModels::stairs ||
             s.kind == plasticFlaps || s.kind == StructureModels::decoration ||
@@ -2139,6 +2321,7 @@ static void placeLooseItems(std::vector<Sprite> &sprites, const TileOrigins &ori
             float depth = ground ? ((rows - 1) * .5f - row) * depthStep : 0;
             item.supportZ = ground ? bottom : bottom + row * step;
             item.slot = {cx + ny * along + nx * depth, cy - nx * along + ny * depth, ny, -nx, size};
+            item.slot.modelAllowed = ground && !storage && !stove && !group.support;
             // Rows of loose objects rest on the same surface. Lay the art
             // down when looking directly underfoot so it stays selectable.
             if (ground)
@@ -2287,6 +2470,24 @@ static unsigned cardinalFacing(float dx, float dy, unsigned original) {
     return original >= 1 && original <= 4 ? original : 1;
 }
 
+// The established loose-sprite layout caps the bigger visible dimension.
+// For actual solids, include their height as well as their floor footprint;
+// otherwise a narrow tall can can tower above the allocated slot and hide
+// neighbouring items. Never upscale a small prop.
+static float portableSlotScale(const StructureModels::Hint &hint, float size) {
+    float radius2 = 0.f, lowZ = 0.f, highZ = 0.f;
+    const auto *faces = StructureModels::library().faces + hint.first;
+    for (unsigned i = 0; i < hint.count; ++i)
+        for (const auto &pt : faces[i].corners) {
+            float x = pt[0] / 64.f, y = pt[1] / 64.f, z = pt[2] / 64.f;
+            radius2 = std::max(radius2, x*x + y*y);
+            lowZ = std::min(lowZ, z);
+            highZ = std::max(highZ, z);
+        }
+    const float extent = std::max(2.f * std::sqrt(radius2), highZ - lowZ);
+    return extent > 0.f ? std::min(1.f, size / extent) : 1.f;
+}
+
 static void sprite(Batch &batch, const Sprite &s, const Camera &camera) {
     auto &t = *batch.texture;
     float w = float(t.w), h = float(t.h);
@@ -2356,7 +2557,46 @@ static void sprite(Batch &batch, const Sprite &s, const Camera &camera) {
         }
         return vertex;
     };
+    auto model = [&](float cx, float cy, float z, unsigned facing, bool halfGrid = false, float scale = 1.f) {
+        // DMI direction order: S N E W SE SW NE NW. Local front is +Y.
+        constexpr float d = .70710678f;
+        constexpr float forward[][2] = {{0,1},{0,1},{0,-1},{1,0},{-1,0},{d,d},{-d,d},{d,-d},{-d,-d}};
+        auto &hint = *s.model;
+        if (hint.turnable && ModelsFacePlayer())
+            facing = cardinalFacing(camera.playerX - cx, camera.playerY - cy, facing);
+        float fx = forward[facing][0], fy = forward[facing][1];
+        auto faces = StructureModels::library().faces + hint.first;
+        float vertical = s.kind == 7 && s.axis >= 3 ? 48.f / 25.f : s.stairScale;
+        float su = hint.width / (65535.f * w), sv = hint.height / (65535.f * h);
+        float u = s.modelX / w, v = s.modelY / h;
+        for (unsigned i = 0; i < hint.count; ++i) {
+            auto &f = faces[i];
+            if (halfGrid && f.corners[1][0] <= 0)
+                continue;
+            auto corner = [&](unsigned j) {
+                auto point = f.corners[j];
+                float x = point[0] * scale / 64.f, y = point[1] * scale / 64.f;
+                if (halfGrid)
+                    x = std::max(0.f, x);
+                auto vertex = p(cx + fy*x + fx*y, cy - fx*x + fy*y, z + vertical * scale * point[2] / 64.f,
+                                u + su * (j == 1 || j == 2 ? f.u1 : f.u0),
+                                v + sv * (j >= 2 ? f.v1 : f.v0), f.shade / 255.f);
+                if (f.opacity != 255)
+                    vertex.color = withOpacity(vertex.color, f.opacity / 255.f);
+                return vertex;
+            };
+            quad(batch, corner(0), corner(1), corner(2), corner(3));
+        }
+    };
     if (s.cookingSize > 0 || s.slot.size > 0) {
+        if (s.model && s.kind == StructureModels::portableItem && s.slot.modelAllowed &&
+                s.slot.size > 0 && s.cookingSize <= 0) {
+            // Fit both footprint and height; native click coordinates,
+            // support, collision and the model's direction stay unchanged.
+            const float scale = portableSlotScale(*s.model, s.slot.size);
+            model(s.slot.x, s.slot.y, 0, s.model->facing, false, scale);
+            return;
+        }
         unsigned l = t.w, r = 0, top = t.h, bottom = 0;
         for (unsigned y = 0; y < t.h; ++y)
             for (unsigned x = 0; x < t.w; ++x)
@@ -2389,37 +2629,6 @@ static void sprite(Batch &batch, const Sprite &s, const Camera &camera) {
         quad(batch, point(l, top), point(r, top), point(r, bottom), point(l, bottom));
         return;
     }
-    auto model = [&](float cx, float cy, float z, unsigned facing, bool halfGrid = false) {
-        // DMI direction order: S N E W SE SW NE NW. Local front is +Y.
-        constexpr float d = .70710678f;
-        constexpr float forward[][2] = {{0,1},{0,1},{0,-1},{1,0},{-1,0},{d,d},{-d,d},{d,-d},{-d,-d}};
-        auto &hint = *s.model;
-        if (hint.turnable && ModelsFacePlayer())
-            facing = cardinalFacing(camera.playerX - cx, camera.playerY - cy, facing);
-        float fx = forward[facing][0], fy = forward[facing][1];
-        auto faces = StructureModels::library().faces + hint.first;
-        float vertical = s.kind == 7 && s.axis >= 3 ? 48.f / 25.f : s.stairScale;
-        float su = hint.width / (65535.f * w), sv = hint.height / (65535.f * h);
-        float u = s.modelX / w, v = s.modelY / h;
-        for (unsigned i = 0; i < hint.count; ++i) {
-            auto &f = faces[i];
-            if (halfGrid && f.corners[1][0] <= 0)
-                continue;
-            auto corner = [&](unsigned j) {
-                auto point = f.corners[j];
-                float x = point[0] / 64.f, y = point[1] / 64.f;
-                if (halfGrid)
-                    x = std::max(0.f, x);
-                auto vertex = p(cx + fy*x + fx*y, cy - fx*x + fy*y, z + vertical * point[2] / 64.f,
-                                u + su * (j == 1 || j == 2 ? f.u1 : f.u0),
-                                v + sv * (j >= 2 ? f.v1 : f.v0), f.shade / 255.f);
-                if (f.opacity != 255)
-                    vertex.color = withOpacity(vertex.color, f.opacity / 255.f);
-                return vertex;
-            };
-            quad(batch, corner(0), corner(1), corner(2), corner(3));
-        }
-    };
     if (s.kind == StructureModels::stairs && s.plane == -6 && !s.flight && camera.view.enabled) {
         // The original plan artwork already depicts the treads.
         quad(batch, p(s.x, s.y, .15f, 0, 0), p(s.x + w, s.y, .15f, 1, 0), p(s.x + w, s.y + h, .15f, 1, 1),
@@ -3757,6 +3966,7 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
                     s.kind = 30;
                 }
                 if (useModels && t->model && !s.mech && !s.barSign &&
+                    portableItemCandidate(s, sprites, *t->model) &&
                     (StructureModels::object(field<uint8_t>(s.data, 0xc), s.plane, t->model->kind) ||
                      (s.level > currentLevel && s.plane == -6 && t->model->kind == StructureModels::stairs) ||
                      (s.plane == -4 && t->model->kind == plasticFlaps))) {
@@ -3843,7 +4053,7 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
                 s.kind = sprites[s.parent].kind;
                 s.axis = sprites[s.parent].axis;
             }
-            if (t && (s.kind || s.plane == -5))
+            if (t && ((s.kind && s.kind != StructureModels::portableItem) || s.plane == -5))
                 footprints.push_back(
                     {s.x, s.y, s.kind ? s.kind : static_cast<unsigned char>(5), s.axis, s.level});
         }
@@ -3976,7 +4186,7 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
         if ((s.color >> 24) != 0) {
             if (s.lava)
                 footprints.push_back({s.x, s.y, 47, 0, s.level});
-            if (s.kind || s.plane == -5) {
+            if ((s.kind && s.kind != StructureModels::portableItem) || s.plane == -5) {
                 auto t =
                     s.appearance ? s.appearance : texture(device, icons, pixels, field<unsigned>(s.data, 0));
                 footprints.push_back({s.doorW ? s.doorX : s.x, s.doorW ? s.doorY : s.y,
@@ -4323,7 +4533,9 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
                      leg(-8, 0, .25f, 1));
             } else
                 sprite(batch, s, camera);
-            if (s.model && batch.vertices.size() > firstVertex) {
+            bool portableSprite = s.kind == StructureModels::portableItem &&
+                                  (s.cookingSize > 0 || (s.slot.size > 0 && !s.slot.modelAllowed));
+            if (s.model && !portableSprite && batch.vertices.size() > firstVertex) {
                 ++drawnModels;
                 drawnMachines += (s.model->flags & StructureModels::machine) != 0;
             }
@@ -4738,6 +4950,7 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
     elapsedMs += 1000.0 * (renderEnded.QuadPart - renderStarted.QuadPart) / frequency.QuadPart;
     ++samples;
     if (++frames == 1 || frames % 120 == 0) {
+        characterReport().flush();
         if (diagnostic == INVALID_HANDLE_VALUE) {
             wchar_t path[MAX_PATH] = {};
             ModEnvironmentVariable(L"PRIMERA_VOLUME_LOG", path, MAX_PATH);

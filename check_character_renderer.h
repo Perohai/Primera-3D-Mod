@@ -114,6 +114,127 @@ static void checkLocalViewerTie() {
     assert(locateViewer(cam,pair,0,true,&ambiguous)==a&&!ambiguous);
     puts("Local viewer overlap: ambiguity, stable prior visible id and speech-only exclusion OK");
 }
+
+static void checkCharacterCameraOctants() {
+    using namespace CharacterLayers;
+    const auto* oldCamera=activeCamera;
+    auto lw=lightWidth,lh=lightHeight;lightWidth=lightHeight=512;
+    unsigned char raw[stride]{};
+    const uint64_t id=0x731200000001ull;memcpy(raw+0xc,&id,sizeof(id));
+    Sprite actor{raw,-16,-16,-4,0,~0u,-1};
+    actor.anchor={raw,-16,-16};actor.level=currentLevel;
+    CharacterAppearance model{};
+    model.roles=bit(Role::Body);model.regions=bit(Region::Chest);model.ready=true;
+    Texture native;native.w=native.h=32;native.alpha.assign(1024,255);
+    actor.character=&model;actor.appearance=&native;
+    auto &tex=model.texture;tex.w=width;tex.h=height;tex.alpha.assign(size_t(width)*height,255);
+    Camera cam{640,480};cam.view={true,0,0};cam.eyeZ=17;activeCamera=&cam;
+    constexpr float q=.70710678118f;
+    constexpr float xs[]={0,q,1,q,0,-q,-1,-q},ys[]={1,q,0,-q,-1,-q,0,q};
+    constexpr unsigned expect[]={1,1|8,8,2|8,2,2|4,4,1|4};
+    constexpr float fx[]={0,0,1,-1},fy[]={1,-1,0,0};
+    for(unsigned facing=0;facing<4;++facing) {
+        model.facing=facing;
+        for(unsigned view=0;view<8;++view) {
+            cam.eyeX=64.f*(xs[view]*fy[facing]+ys[view]*fx[facing]);
+            cam.eyeY=64.f*(-xs[view]*fx[facing]+ys[view]*fy[facing]);
+            cam.view.yaw=std::atan2(-cam.eyeX,cam.eyeY);
+            Batch batch{&tex,{}};drawCharacter(batch,actor,cam,false);
+            assert(!batch.vertices.empty());
+            unsigned columns=0;
+            for(const auto& vertex:batch.vertices) columns|=1u<<std::min(3u,unsigned(vertex.u*4));
+            assert((columns&expect[view])==expect[view]);
+            for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width;++x)
+                tex.alpha[size_t(y)*width+x]=(expect[view]&(1u<<(x/32)))?uint8_t(255):uint8_t(0);
+            float dist=1e30f;AimHit hit{};
+            pickTriangles(batch,0,actor,cam,hit,dist);
+            assert(hit.cid==id);
+            assert(model.facing==facing);
+        }
+    }
+    activeCamera=oldCamera;lightWidth=lw;lightHeight=lh;
+    puts("3D camera: eight observer octants for all delivered cardinal body facings OK");
+}
+
+static void checkPortableModels() {
+    const auto& lib=StructureModels::library();
+    const auto* wrench=lib.find(0x065f7f4c2f161a10ull,32,32);
+    const auto* pack=lib.find(0x94808f4655b0b38dull,32,32);
+    const auto* cola=lib.find(0xea897c14c3f39a92ull,32,32);
+    assert(wrench && pack && cola);
+    for(auto hint:{wrench,pack,cola}) {
+        assert(hint->kind==StructureModels::portableItem && !hint->flags && !hint->turnable);
+        assert(hint->count>6 && hint->count<=500);
+        float radius=0,z0=1e10f,z1=-1e10f;
+        auto faces=lib.faces+hint->first;
+        for(unsigned i=0;i<hint->count;++i)for(const auto& point:faces[i].corners) {
+            radius=std::max(radius,std::hypot(point[0]/64.f,point[1]/64.f));
+            z0=std::min(z0,point[2]/64.f);z1=std::max(z1,point[2]/64.f);
+        }
+        for(float slot:{3.f,6.f,12.f,100.f}) {
+            float scale=portableSlotScale(*hint,slot);
+            assert(scale>0&&scale<=1);
+            assert(2*radius*scale<=slot+.001f && (z1-z0)*scale<=slot+.001f);
+        }
+    }
+    unsigned char raw[4][stride]{};
+    auto make=[&](unsigned index,unsigned type,int plane=-4) {
+        auto* a=raw[index];a[12]=uint8_t(type);a[16]=uint8_t(index+1);
+        float layer=index?3.f:2.8f;memcpy(a+0x14,&layer,sizeof(layer));
+        a[4]=a[6]=32;
+        Sprite s{a,-16,-80,plane,0,~0u,-1};
+        s.anchor={a,s.x,s.y};s.level=currentLevel;return s;
+    };
+    auto loose=make(1,2);
+    std::vector<Sprite> none;
+    assert(portableItemCandidate(loose,none,*wrench));
+    auto actor=make(0,1);assert(!portableItemCandidate(actor,none,*wrench));
+    auto hud=loose;hud.plane=40;assert(!portableItemCandidate(hud,none,*wrench));
+    auto faded=loose;faded.color=0x80ffffff;assert(!portableItemCandidate(faded,none,*wrench));
+    auto rotated=loose;rotated.quarterTurn=true;assert(!portableItemCandidate(rotated,none,*wrench));
+    auto held=loose;held.parent=0;std::vector<Sprite> hierarchy{actor};
+    assert(!portableItemCandidate(held,hierarchy,*wrench));
+    hierarchy[0]=make(0,2);assert(!portableItemCandidate(held,hierarchy,*wrench));
+
+    const auto* oldCamera=activeCamera;
+    const auto lw=lightWidth,lh=lightHeight;lightWidth=lightHeight=512;
+    Texture art;art.w=art.h=32;art.alpha.assign(1024,255);
+    Camera cam{640,480};cam.view={true,0,0};cam.eyeZ=24;activeCamera=&cam;
+    TileOrigins origins={{currentLevel,{-16,-80}}};
+    loose.model=wrench;loose.kind=wrench->kind;loose.appearance=&art;
+    auto drink=make(2,2);drink.model=cola;drink.kind=cola->kind;drink.appearance=&art;
+    std::vector<Sprite> scene{loose,drink};
+    placeLooseItems(scene,origins,cam);
+    assert(scene[0].slot.modelAllowed && scene[1].slot.modelAllowed);
+    assert(std::abs(scene[0].supportZ-scene[1].supportZ)<.01f);
+    assert(scene[0].slot.x!=scene[1].slot.x || scene[0].slot.y!=scene[1].slot.y);
+    const float flatSupport=scene[0].supportZ;
+    auto table=make(0,2);table.kind=3;
+    scene={table,loose,drink};placeOnTables(scene,origins,cam,0);placeLooseItems(scene,origins,cam);
+    assert(scene[1].slot.modelAllowed && scene[2].slot.modelAllowed);
+    assert(std::abs(scene[1].supportZ-12.25f)<.01f && scene[1].supportZ>flatSupport);
+    assert(std::abs(scene[2].supportZ-scene[1].supportZ)<.01f);
+    auto &item=scene[1];
+    cam.view.yaw=std::atan2(item.slot.x-cam.eyeX,cam.eyeY-item.slot.y);
+    cam.view.pitch=std::atan2(item.supportZ+item.slot.size*.15f-cam.eyeZ,
+                             std::hypot(item.slot.x-cam.eyeX,item.slot.y-cam.eyeY));
+    Batch batch{&art,{}};::sprite(batch,item,cam);assert(!batch.vertices.empty());
+    // Aim is constrained to the visible mesh, not its entire native 32px tile.
+    for(const auto& vertex:batch.vertices)assert(std::isfinite(vertex.x)&&std::isfinite(vertex.y));
+    auto stove=make(0,2);stove.stove=true;stove.kind=15;stove.appearance=&art;
+    scene={stove,loose};placeLooseItems(scene,origins,cam);
+    assert(!scene[1].slot.modelAllowed);
+    auto locker=make(0,2);locker.kind=21;locker.appearance=&art;
+    auto lockerModel=lib.find(0x4cef21844267a5c6ull,32,32);
+    assert(lockerModel);
+    locker.model=lockerModel; // actual library faces rather than malformed synthetic count
+    scene={locker,loose};placeLooseItems(scene,origins,cam);
+    assert(!scene[1].slot.modelAllowed);
+    activeCamera=oldCamera;lightWidth=lw;lightHeight=lh;
+    puts("Portable world mesh admission, floor/table grouping and storage/stove fallback OK");
+}
+
+
 static bool characterTestOption(const wchar_t* key) {
     wchar_t val[4]{}; return GetEnvironmentVariableW(key,val,4)==1 && val[0]==L'1';
 }
@@ -122,14 +243,18 @@ static bool characterTestOption(const wchar_t* key) {
 // renderer's own pre-transformed vertices, alpha test and atlas textures feed
 // Direct3D. This is not a DreamSeeker screen or a full map/lighting pass.
 static std::vector<unsigned char> captureCharacterTarget(IDirect3DDevice9* device,
-        Sprite actor, unsigned facing, bool local, const wchar_t* name, float localPitch=-1.19f) {
+        Sprite actor, unsigned facing, bool local, const wchar_t* name, float localPitch=-1.19f, const Camera* supplied=nullptr,
+        const std::vector<Sprite>* world=nullptr) {
     const unsigned w=480,h=420;
     const Camera* oldCamera=activeCamera;
     const auto sw=lightWidth,sh=lightHeight;lightWidth=lightHeight=512;
     Camera cam={float(w),float(h)};cam.view={true,0,local?localPitch:0.f};cam.eyeZ=local?24.f:17.f;
-    cam.eyeX=cam.eyeY=0;activeCamera=&cam;
+    cam.eyeX=cam.eyeY=0;if(supplied)cam=*supplied;activeCamera=&cam;
     if(actor.character) actor.character->facing=facing;
-    if(!local) { actor.x=actor.anchor.x=-16;actor.y=actor.anchor.y=-64; }
+    if(!local&&!supplied) {
+        const float ox=actor.x-actor.anchor.x,oy=actor.y-actor.anchor.y;
+        actor.anchor.x=-16;actor.anchor.y=-64;actor.x=-16+ox;actor.y=-64+oy;
+    }
     actor.level=currentLevel;actor.color=~0u;
     Texture* tex=actor.character?&actor.character->texture:(actor.viewAppearance?actor.viewAppearance:actor.appearance);
     assert(tex&&tex->gpu);
@@ -176,6 +301,23 @@ static std::vector<unsigned char> captureCharacterTarget(IDirect3DDevice9* devic
     assert(SUCCEEDED(device->BeginScene()));
     assert(SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLELIST,UINT(batch.vertices.size()/3),
                               batch.vertices.data(),sizeof(Vertex))));
+    if(actor.character&&actor.character->hasExtras&&!local){
+        Batch extras{&actor.character->extras,{}};drawCharacterExtras(extras,actor,cam);
+        assert(!extras.vertices.empty());device->SetTexture(0,extras.texture->gpu);
+        assert(SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLELIST,UINT(extras.vertices.size()/3),extras.vertices.data(),sizeof(Vertex))));
+    }
+    if(world) {
+        for(size_t i=1;i<world->size();++i) {
+            const auto& prop=(*world)[i];
+            Batch extra{prop.appearance,{}};
+            ::sprite(extra,prop,cam);
+            if(!extra.vertices.empty()){
+                device->SetTexture(0,extra.texture->gpu);
+                assert(SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLELIST,UINT(extra.vertices.size()/3),
+                          extra.vertices.data(),sizeof(Vertex))));
+            }
+        }
+    }
     assert(SUCCEEDED(device->EndScene()));
     device->SetTexture(0,nullptr);
     assert(SUCCEEDED(device->CreateOffscreenPlainSurface(w,h,D3DFMT_A8R8G8B8,D3DPOOL_SYSTEMMEM,&readback,nullptr)));
@@ -222,6 +364,92 @@ static std::vector<unsigned char> captureCharacterTarget(IDirect3DDevice9* devic
     return bytes;
 }
 
+
+static void checkPortableDevice(IDirect3DDevice9* device) {
+    wchar_t directory[MAX_PATH]{};
+    DWORD n=GetEnvironmentVariableW(L"PRIMERA_PORTABLE_QA_DIR",directory,MAX_PATH);
+    if(!n||n>=MAX_PATH)return; // Optional pinned input; no fake replacement textures.
+    const wchar_t* names[]={L"wrench",L"backpack",L"cola",L"table"};
+    const uint64_t hashes[]={0x065f7f4c2f161a10ull,0x94808f4655b0b38dull,0xea897c14c3f39a92ull,0xce02fff5ed0ca811ull};
+    Texture texturesForTest[4];
+    unsigned char raw[4][stride]{};
+    std::vector<Sprite> objects;
+    for(unsigned i=0;i<4;++i) {
+        auto& t=texturesForTest[i];t.w=t.h=32;t.rgba.resize(4096);t.alpha.resize(1024);
+        std::wstring path=std::wstring(directory)+L"\\"+names[i]+L".rgba";
+        HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
+        assert(file!=INVALID_HANDLE_VALUE);
+        DWORD bytes=0;
+        assert(ReadFile(file,t.rgba.data(),4096,&bytes,nullptr)&&bytes==4096);
+        CloseHandle(file);
+        assert(CharacterLayers::fingerprint32(t.rgba.data())==hashes[i]);
+        assert(SUCCEEDED(device->CreateTexture(32,32,1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,&t.gpu,nullptr)));
+        D3DLOCKED_RECT lock{};assert(SUCCEEDED(t.gpu->LockRect(0,&lock,nullptr,0)));
+        for(unsigned y=0;y<32;++y)for(unsigned x=0;x<32;++x){
+            const auto* a=t.rgba.data()+(size_t(y)*32+x)*4;
+            auto* b=static_cast<unsigned char*>(lock.pBits)+y*lock.Pitch+x*4;
+            b[0]=a[2];b[1]=a[1];b[2]=a[0];t.alpha[y*32+x]=b[3]=a[3];
+        }
+        t.gpu->UnlockRect(0);
+        auto* icon=raw[i];icon[12]=2;icon[16]=uint8_t(i+1);icon[4]=icon[6]=32;
+        float layer=i==3?2.8f:3.f;memcpy(icon+0x14,&layer,4);
+        Sprite obj{icon,-16,-48,-4,0,~0u,-1};
+        obj.anchor={icon,obj.x,obj.y};obj.level=currentLevel;obj.appearance=&t;
+        obj.model=StructureModels::library().find(hashes[i],32,32);assert(obj.model);
+        obj.kind=obj.model->kind;assert(obj.kind==(i==3?3:StructureModels::portableItem));
+        objects.push_back(obj);
+    }
+    const auto* oldCamera=activeCamera;
+    const auto lw=lightWidth,lh=lightHeight;lightWidth=lightHeight=512;
+    for(bool table:{false,true}) {
+        Camera camera{480,420};camera.eyeX=-19;camera.eyeY=5;camera.eyeZ=24;
+        camera.view={true,std::atan2(-camera.eyeX,camera.eyeY+32.f),table?-.27f:-.55f};
+        activeCamera=&camera;
+        TileOrigins origins={{currentLevel,{-16,-48}}};
+        auto scene=objects;if(!table)scene.pop_back();
+        if(table)placeOnTables(scene,origins,camera,0);
+        placeLooseItems(scene,origins,camera);
+        for(unsigned i=0;i<3;++i) {
+            auto &obj=scene[i];
+            assert(obj.slot.modelAllowed && std::abs(obj.supportZ-(table?12.25f:0.f))<.1f);
+            // Seek a centre ray that hits actual opaque source material; a
+            // thin diagonal tool may legitimately miss its nominal centre.
+            Camera probe=camera;
+            // Invert the camera transform of each visible triangle centroid,
+            // so even a thin wrench/table slot is tested at its actual mesh,
+            // not an guessed fraction of the visual allocation.
+            bool picked=false;activeCamera=&camera;
+            Batch projected{obj.appearance,{}};::sprite(projected,obj,camera);
+            const float sy=std::sin(camera.view.yaw),cy=std::cos(camera.view.yaw);
+            const float sp=std::sin(camera.view.pitch),cp=std::cos(camera.view.pitch);
+            for(const auto& v:projected.vertices){
+                const float worldZ=camera.eyeZ+v.cy*cp+v.cz*sp;
+                assert(worldZ>=obj.supportZ-.02f && worldZ<=obj.supportZ+obj.slot.size+.02f);
+            }
+            for(size_t tri=0;tri+2<projected.vertices.size()&&!picked;tri+=3) {
+                const auto &a=projected.vertices[tri],&b=projected.vertices[tri+1],&c=projected.vertices[tri+2];
+                float x=(a.cx+b.cx+c.cx)/3.f,y=(a.cy+b.cy+c.cy)/3.f,z=(a.cz+b.cz+c.cz)/3.f;
+                float ahead=z*cp-y*sp, dz=y*cp+z*sp;
+                float dx=x*cy+ahead*sy,dy=x*sy-ahead*cy;
+                probe.view.yaw=std::atan2(dx,-dy);
+                probe.view.pitch=std::atan2(dz,std::hypot(dx,dy));
+                activeCamera=&probe;
+                Batch b2{obj.appearance,{}};::sprite(b2,obj,probe);
+                AimHit hit{};float depth=1e30f;pickTriangles(b2,0,obj,probe,hit,depth);
+                if(hit.cid){assert(hit.cid==field<uint64_t>(obj.data,0xc));picked=true;}
+            }
+            if(!picked){fprintf(stderr,"Portable pick failed: item %u, table=%d, vertices=%zu\n",i,int(table),projected.vertices.size());}
+            assert(picked);
+        }
+        activeCamera=&camera;
+        captureCharacterTarget(device,scene.front(),0,false,table?L"stage3-portable-table":L"stage3-portable-floor",
+            -1.19f,&camera,&scene);
+    }
+    activeCamera=oldCamera;lightWidth=lw;lightHeight=lh;
+    for(auto& t:texturesForTest)t.gpu->Release();
+    puts("D3D9 controlled world props: real wrench/backpack/can floor+table geometry and opaque native picking OK");
+}
+
 // Optional isolated Windows D3D9 upload/readback from the actual DMI resources.
 // No hooks, live DreamSeeker, accounts or network. A never-shown test window.
 static void checkCharacterDevice() {
@@ -232,15 +460,19 @@ static void checkCharacterDevice() {
     const uint64_t hashes[] = {
       0xcf28781e655e5327ull,0xe3c3c3a1f50de8aeull,0xe0b18ce02b4b9173ull,0x49cc97970089504full,
       0x6583569726dfd9ccull,0x5cec33eb8eb21ef0ull,0x4f7e1544dfc1c0e4ull,0xfb004caec09c50ccull,
-      0xfb07ee2cedbbf641ull,0x9319dbbe7287177eull,0x3c6ce093c12aa075ull,0x55fe4796c6011484ull,
+      0xfb07ee2cedbbf641ull,0x9319dbbe7287177eull,0xa4ae14a1eaa5aeacull,0x55fe4796c6011484ull,
       0xf4621b245fe60d71ull,0x70c39fb21436d9f4ull,0x7e7d3045ace43115ull,0x6619607dbdba00f9ull,
-      0xd55fafa1c52ffbe1ull,0xc85bebe72dfed2b9ull};
+      0xd55fafa1c52ffbe1ull,0xc85bebe72dfed2b9ull,
+      0xe56056e7861cae2aull,0xeecfc1c62a987bcdull,0xf5cd7dbdc5394106ull,0x9e8c020b8ead5e41ull,
+      0xd61c1ce575eb9384ull,0xdb7f16e14e6dc476ull,0xcd1efbd8834a07dfull,0x3c6ce093c12aa075ull};
     constexpr unsigned layerCount=unsigned(std::size(hashes));
     const R expected[]={R::Body,R::Body,R::Body,R::Body,R::Body,R::Body,R::Body,R::Body,
-        R::Eyes,R::FacialHair,R::Hair,R::Uniform,R::Shoes,R::Outer,R::Gloves,R::Headwear,R::Headwear,R::Headwear};
+        R::Eyes,R::FacialHair,R::Hair,R::Uniform,R::Shoes,R::Outer,R::Gloves,R::Headwear,R::Headwear,R::Headwear,
+        R::Detail,R::Detail,R::Detail,R::Overlay,R::Overlay,R::Detail,R::Unknown,R::Detail};
     const unsigned skin=0xff8ac5e8u;
     const unsigned colours[]={skin,skin,skin,skin,skin,skin,skin,skin,
-        0xffe0a050u,0xff254373u,0xff254373u,~0u,~0u,~0u,~0u,~0u,~0u,~0u};
+        0xffe0a050u,0xff254373u,0xff254373u,~0u,~0u,~0u,~0u,~0u,~0u,~0u,
+        ~0u,~0u,~0u,~0u,~0u,~0u,~0u,0xff254373u};
     auto d3d=Direct3DCreate9(D3D_SDK_VERSION); assert(d3d);
     HWND window=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,48,48,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     assert(window);
@@ -262,26 +494,32 @@ static void checkCharacterDevice() {
         unsigned image=55000+i; memcpy(icons[i],&image,4);
         memcpy(icons[i]+0xc,&id,sizeof(id));
         assert(!textures.count(image));
-        auto &t=textures[image]; t.w=t.h=32;t.checked=frames;t.hash=hashes[i];
-        t.characterHint=CharacterLayers::classify(t.hash,32,32);
+        auto &t=textures[image]; t.w=t.h=i==22?64u:32u;t.checked=frames;t.hash=hashes[i];
+        t.characterHint=CharacterLayers::classify(t.hash,t.w,t.h);
         if(t.characterHint.role!=expected[i]) printf("Layer %u: actual %u, expected %u\n",i,unsigned(t.characterHint.role),unsigned(expected[i]));
         assert(t.characterHint.role==expected[i]);
-        t.directions=views.find(t.hash,32,32); assert(t.directions);
+        t.directions=views.find(t.hash,t.w,t.h); assert(t.directions);
         bool decoded=false;
         for(unsigned d=0;d<t.directions->dirs && !decoded;++d)
             if(t.directions->mask&(1u<<d))
-                decoded=views.decode(views.offset(*t.directions,d),1024,t.rgba)
-                       && CharacterLayers::fingerprint32(t.rgba.data())==t.hash;
-        assert(decoded && t.rgba.size()==4096); t.hasSourceAlpha=true;
-        t.alpha.resize(1024);for(unsigned j=0;j<1024;++j)t.alpha[j]=t.rgba[j*4+3];
-        assert(SUCCEEDED(device->CreateTexture(32,32,1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,&t.gpu,nullptr)));
+                decoded=views.decode(views.offset(*t.directions,d),t.w*t.h,t.rgba);
+        assert(decoded && t.rgba.size()==size_t(t.w)*t.h*4);
+        uint64_t actualHash=14695981039346656037ull;
+        for(size_t j=0;j<t.rgba.size();++j)actualHash=(actualHash^(t.rgba[j|3]?t.rgba[j]:uint8_t(0)))*1099511628211ull;
+        assert(t.hash==actualHash);t.hasSourceAlpha=true;
+        t.alpha.resize(size_t(t.w)*t.h);for(unsigned j=0;j<t.w*t.h;++j)t.alpha[j]=t.rgba[j*4+3];
+        assert(SUCCEEDED(device->CreateTexture(t.w,t.h,1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,&t.gpu,nullptr)));
     }
-    auto scene=[&](unsigned count,bool self,bool wantModel=true,unsigned alpha=255,bool prone=false,int replacementHat=-1) {
+    auto scene=[&](unsigned count,bool self,bool wantModel=true,unsigned alpha=255,bool prone=false,int replacementHat=-1,const std::vector<unsigned>& additions={}) {
         std::vector<Sprite> sprites;
-        for(unsigned i=0;i<count;++i) {
-            const unsigned source=i==15&&replacementHat>=0?unsigned(replacementHat):i;
+        std::vector<unsigned> indexes;
+        for(unsigned i=0;i<count;++i) indexes.push_back(i==15&&replacementHat>=0?unsigned(replacementHat):i);
+        indexes.insert(indexes.end(),additions.begin(),additions.end());
+        for(unsigned i=0;i<indexes.size();++i) {
+            const unsigned source=indexes[i];
             Sprite s{icons[source], -16, -64, -4, i, (colours[source]&0xffffffu) | (alpha<<24), -1};
-            s.anchor={icons[0],s.x,s.y};s.level=currentLevel;
+            s.anchor={icons[0],-16,-64};s.level=currentLevel;
+            if(source==22){s.x-=16;s.y-=16;}
             s.lying=prone;
             sprites.push_back(s);
         }
@@ -341,6 +579,27 @@ static void checkCharacterDevice() {
     assert(memcmp(bareHead.data()+eyeOffset,closedAtlas.data()+eyeOffset,4));
     assert(!memcmp(bareHead.data()+eyeOffset,openAtlas.data()+eyeOffset,4));
     assert(closed!=open);
+    // Representative actual character who wore a common uniform, a gas mask,
+    // backpack, PDA and a normal/oversized held item. Only observed layers are
+    // used; the held art stays a native extra, not an invented ground model.
+    auto ordinary=scene(13,false,true,255,false,-1,{18,19,20,21});
+    assert(ordinary.character && ordinary.character->hasExtras);
+    captureCharacterTarget(device,ordinary,0,false,L"ordinary-mask-pack-pda-held");
+    auto ordinaryWithoutHeld=scene(13,false,true,255,false,-1,{18,19,20});
+    assert(ordinaryWithoutHeld.character && !ordinaryWithoutHeld.character->hasExtras);
+    auto oversized=scene(13,false,true,255,false,-1,{18,19,20,22});
+    assert(oversized.character && oversized.character->hasExtras && oversized.character->extras.w>=64);
+    captureCharacterTarget(device,oversized,0,false,L"ordinary-large-held");
+    auto complexHair=scene(10,false,true,255,false,-1,{25});
+    assert(complexHair.character && !(complexHair.character->roles & CharacterLayers::bit(R::Hair)) && !complexHair.character->hairProfile.valid());
+    captureCharacterTarget(device,complexHair,5,false,L"complex-hair-flat");
+    auto ghost=scene(0,false,false,255,false,-1,{24});
+    assert(!ghost.character);
+    // The pickaxe overlay is genuine SE art with only five nonblank native
+    // directions. A dirs4 torso remains cardinal; its detail is not evidence
+    // to rotate the whole mannequin diagonally.
+    auto diagonalDetail=scene(13,false,true,255,false,-1,{23});
+    assert(diagonalDetail.character && diagonalDetail.character->facing==0);
     auto reused=scene(16,false);
     assert(reused.character==capped.character);
     // Recompose after visible gear changes; zero alpha and transformed images
@@ -363,6 +622,7 @@ static void checkCharacterDevice() {
         }
     }
     trimCharacters(true);
+    checkPortableDevice(device);
     device->Release();d3d->Release();DestroyWindow(window);
     puts("D3D9 controlled actor: real body/garments/face/hair, culling/depth/alpha, native click, local and F9, translucent/unknown/prone fallback OK");
 }

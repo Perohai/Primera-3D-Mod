@@ -34,6 +34,48 @@ _FACE_ROLES = {'Detail', 'Hair', 'FacialHair', 'Eyes', 'Lips'}
 # not every hairstyle with 'braid'/'dread' in its name.
 _FLAT_STOCK_HAIR = re.compile(r'hair_(?:dreads|braid|braid2|shortbraid)(?:_a\d+o?)?$')
 _EFFECTS = {'icons/mob/human/emote_visuals.dmi', 'icons/mob/effects/talk.dmi'}
+_DETAIL_SHEETS = {
+    'icons/mob/human/bandage.dmi',
+    'modular_bandastation/aesthetics/radio/icons/mob/ears.dmi',
+    'modular_bandastation/martial_arts/icons/mob/belt.dmi',
+    'modular_bandastation/explorers/icons/accessories_worn.dmi',
+}
+_WORN_BLOOD = {
+    'itemblood', 'handblood', 'uniformblood', 'armorblood', 'helmetblood',
+    'suitblood', 'maskblood', 'shoeblood', 'coatblood', 'gloveblood',
+    'bloodyhands_right', 'bloodyhands_left',
+}
+_WORN_EXACT = {
+    'modular_bandastation/aesthetics/bedsheet/icons/mob/bedsheet.dmi': 'Outer',
+    'modular_bandastation/explorers/icons/gloves_worn.dmi': 'Gloves',
+    'modular_bandastation/explorers/icons/head_worn.dmi': 'Headwear',
+    'modular_bandastation/explorers/icons/shoes_worn.dmi': 'Shoes',
+    'modular_bandastation/explorers/icons/suits_worn.dmi': 'Outer',
+    'modular_bandastation/explorers/icons/uniforms_worn.dmi': 'Uniform',
+    'modular_bandastation/prime_only/icons/mob/midnight_cloak.dmi': 'Outer',
+    # Keep bulky on-body equipment as the actual native overlay; it is not
+    # part of the humanoid's anatomy nor inferred from an inventory slot.
+    'modular_bandastation/weapon/icons/guncases_worn.dmi': 'Overlay',
+    'modular_bandastation/weapon/icons/melee/sheath_onmob.dmi': 'Overlay',
+    'modular_bandastation/weapon/icons/melee/sword_onmob.dmi': 'Overlay',
+    'modular_bandastation/weapon/icons/melee/wornicon/worn_electrostaff.dmi': 'Overlay',
+    'modular_bandastation/xenoarchaeology/icons/resonator_worn.dmi': 'Overlay',
+    'icons/obj/antags/ninja/katana_worn.dmi': 'Overlay',
+    'icons/obj/weapons/guns/ninemmsmg/napad_worn.dmi': 'Overlay',
+    'icons/mob/clothing/modsuit/mod_modules.dmi': 'Overlay',
+    'icons/mob/human/species/misc/bodypart_overlay_augmentations.dmi': 'Overlay',
+}
+_MOD_SHEETS = {
+    'icons/mob/clothing/modsuit/mod_clothing.dmi',
+    'modular_bandastation/objects/icons/mob/clothing/modsuit/mod_clothing.dmi',
+    'modular_bandastation/explorers/icons/mod_worn.dmi',
+    'modular_bandastation/overmap/icons/corsair_worn.dmi',
+    'modular_bandastation/prime_only/icons/mob/mod_midnight.dmi',
+    'icons/obj/antags/ninja/mod_worn.dmi',
+}
+_MOD_PART = re.compile(r'.+-(helmet|chestplate|gauntlets|boots|control)(?:-(?:sealed|visor|unsealed))?$')
+_MOD_ROLES = {'helmet':'Headwear', 'chestplate':'Outer', 'gauntlets':'Gloves',
+              'boots':'Shoes', 'control':'Overlay'}
 
 
 def family(name):
@@ -46,11 +88,31 @@ def family(name):
         return 'hair-sheet'
     if name in _EYES:
         return 'eyes-sheet'
+    if name in _DETAIL_SHEETS:
+        return 'Detail'
+    if name == 'icons/mob/effects/dam_mob.dmi':
+        return 'damage-sheet'
+    if name == 'icons/effects/blood.dmi':
+        return 'blood-sheet'
+    if name in _MOD_SHEETS:
+        return 'mod-sheet'
+    if name == 'modular_bandastation/explorers/icons/gear_worn.dmi':
+        return 'explorer-gear'
+    if name == 'modular_bandastation/overmap/icons/comet_clothing_worn.dmi':
+        return 'comet-wear'
+    if name == 'modular_bandastation/overmap/icons/diner_clothing_worn.dmi':
+        return 'diner-wear'
+    if name == 'modular_bandastation/overmap/icons/diner_enviro_worn.dmi':
+        return 'diner-enviro'
+    if name in _WORN_EXACT:
+        return _WORN_EXACT[name]
+    if '/large-worn-icons/' in name:
+        return 'veto'
     if name in ('icons/mob/human/hair_masks.dmi', 'icons/mob/human/species/hair_gradients.dmi'):
         # Alpha/cutout masks are not worn hair art. Their matching pixels cannot
         # establish a hair mesh; veto the key if also used in a positive source.
         return 'veto'
-    if name in _EFFECTS or '/mob/inhands/' in name:
+    if name in _EFFECTS or '/inhands/' in name:
         return 'Overlay'
     if name.startswith('modular_bandastation/objects/icons/onbody/'):
         return 'Detail' if name.rsplit('/', 1)[-1] in ('id.dmi', 'webbings.dmi') else None
@@ -93,9 +155,43 @@ def tag(kind, state):
             return ('Lips', 'None')
         return ('Detail', 'None')
     if kind == 'hair-sheet':
+        # The actual hardware D3D9 45-degree capture of this specific modular
+        # state had a detached floating rear crescent. It remains visible as
+        # native flat detail until a separate strand geometry is validated.
+        if state == 'hair_rockstar':
+            return ('Detail', 'None')
         return ('Hair', 'None') if state and state != 'bald' else ('Detail', 'None')
     if kind == 'eyes-sheet':
         return ('Eyes', 'None') if state else ('Detail', 'None')
+    if kind == 'damage-sheet':
+        # Human/carbon limb overlays only, not unrelated creature artwork.
+        return ('Detail', 'None') if re.fullmatch(
+            r'(?:human|synth)_(?:head|chest|[lr]_(?:arm|leg))_\d\d(?:_overlay)?', state) else None
+    if kind == 'blood-sheet':
+        # Never promote floor splatter, gib, footprints or spilled liquid.
+        return ('Detail', 'None') if state in _WORN_BLOOD else None
+    if kind == 'mod-sheet':
+        match = _MOD_PART.fullmatch(state)
+        return (_MOD_ROLES[match[1]], 'None') if match else None
+    if kind == 'explorer-gear':
+        role = {'bio_anom':'Outer', 'bio_anom_hood':'Headwear', 'pilot_headphones':'Detail'}.get(state)
+        return (role, 'None') if role else None
+    if kind == 'comet-wear':
+        role = {'comet_driver':'Uniform', 'comet_engineer':'Uniform', 'comet_cap':'Headwear'}.get(state)
+        return (role, 'None') if role else None
+    if kind == 'diner-wear':
+        if state.startswith('diner_chef_coat'):
+            return ('Outer', 'None')
+        if state == 'diner_chef_hat':
+            return ('Headwear', 'None')
+        return ('Uniform', 'None') if re.fullmatch(
+            r'diner_(?:manager|chef|waiter|musician|janitor)(?:_d)?', state) else None
+    if kind == 'diner-enviro':
+        if re.fullmatch(r'diner_enviro_(?:manager|chef|waiter|musician|janitor)', state):
+            return ('Uniform', 'None')
+        if state in ('diner_envirohelm','diner_envirohelm-light','envisor','envirohelm_smile'):
+            return ('Headwear', 'None')
+        return None
     return (kind, 'None') if kind and kind != 'veto' else None
 
 
@@ -212,12 +308,66 @@ def write_table(table, output):
         stream.write('};\n')
 
 
+def collect_large_overlays(root):
+    """Exactly matched oversized 64px *held* art is kept in the native overlay pass.
+
+    Do not infer oversized body parts/garments. A shared key from another known
+    on-mob family is rejected. Width and height are explicitly part of the table.
+    """
+    table = {}
+    for folder in ('icons', 'modular_bandastation'):
+        for path in sorted((root / folder).rglob('*.dmi')):
+            relative = path.relative_to(root).as_posix().lower()
+            kind = family(relative)
+            if not kind:
+                continue
+            with Image.open(path) as im:
+                meta = im.info.get('Description', '')
+                if not meta or prop(meta, 'width', SIZE) != 64 or prop(meta, 'height', SIZE) != 64:
+                    continue
+                sheet = im.convert('RGBA')
+            cols, rows = sheet.width // 64, sheet.height // 64
+            if not cols or not rows:
+                continue
+            cursor = 0
+            for block in re.split(r'^state\s*=', meta, flags=re.M)[1:]:
+                name = block.splitlines()[0].strip().strip('"')
+                dirs, count = prop(block, 'dirs', 1), prop(block, 'frames', 1)
+                if dirs not in (1, 4, 8) or count < 1 or cursor + dirs * count > rows * cols:
+                    raise ValueError(f'Malformed 64px DMI state in {path}: {name}')
+                approved = kind == 'Overlay' and '/inhands/' in relative
+                for _ in range(dirs * count):
+                    x,y = cursor % cols * 64, cursor // cols * 64
+                    cursor += 1
+                    tile = sheet.crop((x,y,x+64,y+64))
+                    if not tile.getchannel('A').getbbox():
+                        continue
+                    h = fingerprint(tile)
+                    table[h] = table.get(h, True) and approved
+    return sorted(h for h, known in table.items() if known)
+
+
+def write_large_overlays(output, hashes):
+    with output.open('a', encoding='ascii', newline='\n') as stream:
+        stream.write('// 64x64 exact native held overlay fingerprints. No other dimensions.\n')
+        stream.write('inline constexpr uint64_t largeOverlay64[] = {0,\n')
+        for h in hashes:
+            stream.write(f'0x{h:016x}ull,\n')
+        stream.write('};\n')
+
+
 def compile_character_layers(root, output):
     table = collect(root)
     if not any(x[0] == ('Body', 'Chest') for x in table.values()):
         raise ValueError(f'No unambiguous human torso frames in {root}')
-    write_table(table, output)
-    print(f'{len(table):,} character layer fingerprints -> {output}')
+    large = collect_large_overlays(root)
+    # Write into a sibling then replace. A partial catalogue cannot be read
+    # by the C++ compiler if another local tool starts a build concurrently.
+    pending = output.with_suffix(output.suffix + '.tmp')
+    write_table(table, pending)
+    write_large_overlays(pending, large)
+    pending.replace(output)
+    print(f'{len(table):,} character layer fingerprints, {len(large):,} large held overlays -> {output}')
 
 
 if __name__ == '__main__':

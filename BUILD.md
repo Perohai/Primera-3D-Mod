@@ -36,6 +36,9 @@ $env:PRIMERA_BENCH_CHARACTERS = "1"      # Опционально: время п
 .\build-launcher.cmd --test
 & $env:PRIMERA_PYTHON .\test_tools.py
 & $env:PRIMERA_PYTHON .\test_character_layers.py
+& $env:PRIMERA_PYTHON .\test_utility_meshes.py
+& $env:PRIMERA_PYTHON .\test_equipment_meshes.py --assets-root $env:PRIMERA_ROOT
+& $env:PRIMERA_PYTHON .\test_additional_model_audit.py
 & $env:PRIMERA_PYTHON .\check_asset_geometry.py
 & $env:PRIMERA_PYTHON .\package_release.py
 ```
@@ -43,6 +46,8 @@ $env:PRIMERA_BENCH_CHARACTERS = "1"      # Опционально: время п
 Результаты — `bin\Primera-3D.exe`, `bin\scene_probe.dll`, `bin\launch.exe` и архив `package\Primera-3D.zip`. Запуск описан в [README](README.md). Программа проверяет хеши установленного BYOND по файлу [compatibility.json](compatibility.json). В архив не входят BYOND, сервер, пользовательские настройки и журналы.
 
 Проверки развёртки одежды, геометрии и собственной модели, а также сценарий для настоящего DreamSeeker описаны в [памятке по персонажам](docs/CHARACTER_3D.md).
+
+Визуальные проверки переносимых предметов, точный охват и следующие задачи перечислены в [очереди моделей](docs/MODEL_BACKLOG.md). Для просмотра всех выбранных пищевых состояний можно запустить `preview_consumables.py --assets-root <путь-к-Primera> --output <новая-папка>` через Python с установленным NumPy. Это отдельная офлайн-проверка GLB, не запуск игры.
 
 ### Установщик Windows
 

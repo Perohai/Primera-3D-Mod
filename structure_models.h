@@ -25,7 +25,7 @@ static_assert(sizeof(Hint) == 24 && sizeof(Face) == 34);
 constexpr unsigned wall = 1, open = 2, glazing = 4, tall = 8, machine = 16;
 constexpr unsigned door = 32, windoor = 64, firelock = 128;
 constexpr unsigned counterMachine = 56, floorDevice = 57, mounted = 58, stairs = 38;
-constexpr unsigned colouredMachine = 59, decoration = 67;
+constexpr unsigned colouredMachine = 59, decoration = 67, portableItem = 68;
 
 struct Library {
     const Hint *hints = nullptr;

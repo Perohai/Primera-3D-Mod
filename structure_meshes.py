@@ -6,6 +6,7 @@ import struct
 from structure_parts import furniture
 import flora_meshes
 import flag_meshes
+import additional_models
 
 WALL, OPEN, GLAZING, TALL = 1, 2, 4, 8
 # x/y/z at four corners (1/64 of a world pixel), UV rectangle, light, opacity.
@@ -150,6 +151,9 @@ class Mesh:
 
 
 def recipe(path, icon, state):
+    extra = additional_models.recipe(path, icon, state)
+    if extra:
+        return extra
     parts = path.split('/')[3:]
     root = parts[0] if parts else ''
     if root == 'kirbyplants': return 'potted'
@@ -265,6 +269,8 @@ def build_mesh(style, image, state, opened=False, direction=0):
     l,t,r,b = m.bounds
     w, h = r-l, b-t
     flags = OPEN if opened else 0
+    if style in additional_models.owners():
+        return m, flags | additional_models.build(m, style, state, direction)
     if style=='potted':
         flora_meshes.potted(m,state)
     elif style=='wall_flag':

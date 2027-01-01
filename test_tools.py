@@ -2,6 +2,7 @@
 # Copyright (C) 2026 TheSameEli
 """Regressions for portable asset tooling and source-only publication boundaries."""
 import hashlib
+import csv
 import json
 import os
 from pathlib import Path
@@ -32,6 +33,33 @@ ROOT = Path(__file__).resolve().parent
 
 
 class ToolTests(unittest.TestCase):
+    def test_model_coverage_matches_registered_paths_and_styles(self):
+        import additional_models as added
+        original=json.loads((ROOT/'models/primera.json').read_text(encoding='utf8'))['structures']
+        expected=set()
+        for group, rows in (('new_portable',added.items()),('upgraded_structure',original)):
+            for path,(icon,state,*_) in rows.items():
+                style=added.recipe(path,icon,state)
+                if style:
+                    expected.add((group,path,icon,state,style))
+        with (ROOT/'docs/MODEL_COVERAGE.csv').open(encoding='utf-8-sig',newline='') as f:
+            table=list(csv.DictReader(f))
+        actual={(r['change'],r['dm_type'],r['dmi_path'],r['initial_icon_state'],r['shape_family']) for r in table}
+        self.assertEqual(len(table),len(actual))
+        self.assertEqual(actual,expected)
+        self.assertTrue(all(r['index_status']=='bound' for r in table))
+
+    def test_additional_portable_conflict_preserves_existing_model(self):
+        from compile_structures import remove_portable_conflicts
+        structure, machine, ambiguous, shared, safe = [(i, 32, 32) for i in range(1, 6)]
+        established = {structure: 'chair', machine: 'machine'}
+        portable = {key: 'new prop' for key in (structure, machine, ambiguous, shared, safe)}
+        conflicts = {shared}
+        remove_portable_conflicts(portable, conflicts, established.keys() | {ambiguous})
+        self.assertEqual(portable, {safe: 'new prop'})
+        self.assertEqual(conflicts, {structure, machine, ambiguous, shared})
+        self.assertEqual(established, {structure: 'chair', machine: 'machine'})
+
     def test_character_fixture_preparation_is_source_only_and_non_overwriting(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / 'assets'
@@ -388,6 +416,10 @@ class ToolTests(unittest.TestCase):
                          'compile_character_layers.py', 'check_character3d.cpp',
                          'check_character_atlas.h', 'check_character_renderer.h', 'check_character_hair.h', 'test_character_layers.py',
                          'tests/character_fixture.dm', 'create_character_fixture.py',
+                         'additional_models.py', 'portable_item_meshes.py', 'equipment_meshes.py',
+                         'consumable_meshes.py', 'utility_meshes.py', 'test_utility_meshes.py', 'test_equipment_meshes.py',
+                         'test_additional_model_audit.py', 'docs/MODEL_BACKLOG.md', 'docs/CHARACTER_COVERAGE.md',
+                         'preview_consumables.py', 'prepare_portable_qa.py', 'docs/VISUAL_QA.md', 'docs/MODEL_COVERAGE.csv',
                          'preview_character3d.py', 'docs/CHARACTER_3D.md', 'docs/character-turnaround.png'):
                 self.assertIn(name, manifest)
             self.assertNotIn('servers.txt', manifest)

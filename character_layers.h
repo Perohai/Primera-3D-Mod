@@ -37,11 +37,17 @@ struct Entry {
 #else
 inline constexpr uint64_t viewHashes[][4] = {{0,0,0,0}};
 inline constexpr Entry entries[] = {{0,{}}};
+inline constexpr uint64_t largeOverlay64[] = {0};
 #endif
 } // namespace Catalog
 
 inline Hint classify(uint64_t hash, unsigned w, unsigned h) {
-    if (w != 32 || h != 32 || !hash)
+    if (!hash)
+        return {};
+    if (w == 64 && h == 64 && std::binary_search(std::begin(Catalog::largeOverlay64),
+                                                std::end(Catalog::largeOverlay64), hash))
+        return {Role::Overlay, Region::None, 0xff, 0};
+    if (w != 32 || h != 32)
         return {};
     auto end = std::end(Catalog::entries);
     auto it = std::lower_bound(std::begin(Catalog::entries), end, hash,
