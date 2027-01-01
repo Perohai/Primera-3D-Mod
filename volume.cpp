@@ -952,6 +952,43 @@ static bool extraFaceClear(const Sprite &s,const Texture &t,const AtomAnchor &an
     return true;
 }
 
+// The compact contour is a narrow geometry improvement, not a new admission
+// rule. Separate extras can occult the hair without ever touching its atlas
+// row. Require actual disjoint canvas or exact clear art in the full scalp
+// band, including the crown ABOVE the facial coverage test. An uncertain
+// extra simply retains the old hair mesh; its own rendering is unchanged.
+static bool extraHairClear(const Sprite &s,const Texture &t,const AtomAnchor &anchor,const float *matrix) {
+    using namespace CharacterLayers;
+    const float dx=s.x-anchor.x,dy=s.y-anchor.y;
+    if(!std::isfinite(dx)||!std::isfinite(dy))return false;
+    if(dx+t.w<=0.f||dx>=32.f||dy+t.h<=0.f||dy>=14.f)return true;
+    if(dx!=std::floor(dx)||dy!=std::floor(dy)||!identityEyeMatrix(matrix)||
+            std::abs(dx)>1024.f||std::abs(dy)>1024.f||t.w>512||t.h>512||
+            t.rgba.size()!=size_t(t.w)*t.h*4)return false;
+    auto clear=[&](const unsigned char *rgba) {
+        for(int y=0;y<14;++y)for(int x=0;x<32;++x) {
+            int px=x-int(dx),py=y-int(dy);
+            if(px>=0&&py>=0&&px<int(t.w)&&py<int(t.h)&&rgba[(size_t(py)*t.w+px)*4+3])
+                return false;
+        }
+        return true;
+    };
+    if(!clear(t.rgba.data()))return false;
+    if(t.singleDirectionArt)return true;
+    if(t.characterHint.role!=Role::Overlay||t.w!=32||t.h!=32||!t.directions||t.directions->dirs!=4)
+        return false;
+    const auto &views=DirectionalViews::index();
+    std::vector<unsigned char> decoded;
+    for(unsigned side=0;side<4;++side) {
+        const auto want=expectedViewHash(t.characterHint,side);
+        const auto at=views.offset(*t.directions,side);
+        if(!at) {if(want!=0)return false;continue;}
+        if(!want||want==ambiguousView||!views.decode(at,1024,decoded)||
+                fingerprint32(decoded.data())!=want||!clear(decoded.data()))return false;
+    }
+    return true;
+}
+
 // Only the visible, already-decoded MapIcon layers are inputs. Type 1 alone
 // also includes animals, vehicles' occupants, ghosts and disguises and is not
 // evidence of a human. A real body atlas must contain a recognised torso.
@@ -1011,6 +1048,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.detailedEyeSides={};
     cache.noseSides=cache.mouthSides=0;
     bool faceExtrasUncertain=false;
+    std::array<const Texture*,96> extraSources{};
     unsigned facingMask = 0xff, garmentMask = 0xff;
     std::vector<Input> layers;
     std::vector<const Texture *> sources;
@@ -1047,6 +1085,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         const bool provenEye = nativeCharacterEye(s,*t,base.anchor,nativeBodyFacing);
         if (extraCharacterLayer(s,*t,base.anchor,nativeBodyFacing)) {
             cache.hasExtras = true;
+            extraSources[ordinal]=t;
             // Ordinary visible held art away from the face need not erase
             // its base nose/mouth. A potential head cover or unreliable
             // extra transform cannot prove an uncovered synthetic feature.
@@ -1390,10 +1429,13 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         garmentFailure = neutralColor && !exactAlternate;
         return !strictShellFailure && !garmentFailure;
     };
-    // The reviewed coffeehouse contour is tied to one exact aligned
-    // source and its complete four native frames, never a color/bbox
-    // resemblance. Retain the generic shell if any source/cover is unknown.
-    size_t coffeeLayer=layers.size(),hairLayers=0;
+    // Reviewed contours are tied to exact aligned source families and
+    // their complete four native frames, never a colour/bbox resemblance.
+    // Retain the generic shell if any source, transform or cover is unknown.
+    size_t contourLayer=layers.size(),hairLayers=0;
+    const std::array<uint64_t,4> *contourFrames=nullptr;
+    bool coffeehouse=false;
+    uint8_t compactCut=0;
     if(cardinalBody&&nativeBodyFacing==(1u<<nativeSide)) {
         for(size_t n=0;n<layers.size();++n) {
             if(layers[n].hint.role!=Role::Hair)continue;
@@ -1401,24 +1443,42 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             const auto &l=layers[n];
             const auto &t=*sources[n];
             const auto &received=sprites[entries[nativeOrder[n]]];
-            if(t.characterHint.role!=Role::Hair||!CharacterHair::coffeehouseSource(t.hash,t.w,t.h,nativeSide)||
+            if(t.characterHint.role!=Role::Hair||
                     l.x||l.y||received.x!=base.anchor.x||received.y!=base.anchor.y||
                     !identityEyeMatrix(l.matrix)||(l.tint>>24)!=255)continue;
+            const bool candidateCoffee=CharacterHair::coffeehouseSource(t.hash,t.w,t.h,nativeSide);
+            const auto candidateCut=CharacterHair::compactCutSource(t.hash,t.w,t.h,nativeSide);
+            const auto *frames=candidateCoffee?&CharacterHair::coffeehouseFrames:
+                               candidateCut?CharacterHair::compactCutFrames(candidateCut):nullptr;
+            if(!frames)continue;
             bool exact=true;
             for(unsigned side=0;side<4;++side)
-                exact &= expectedViewHash(t.characterHint,side)==CharacterHair::coffeehouseFrames[side];
-            if(exact)coffeeLayer=n;
+                exact &= expectedViewHash(t.characterHint,side)==(*frames)[side];
+            if(exact) {
+                contourLayer=n;
+                contourFrames=frames;
+                coffeehouse=candidateCoffee;
+                compactCut=candidateCoffee?0:candidateCut;
+            }
         }
     }
-    if(hairLayers!=1)coffeeLayer=layers.size();
-    std::vector<unsigned char> coffeeAlpha;
-    unsigned coffeeSides=0;
-    if(coffeeLayer<layers.size())coffeeAlpha.resize(4*32*32);
+    if(hairLayers!=1) {contourLayer=layers.size();contourFrames=nullptr;}
+    // Decode the scalp-band proof only for an otherwise admissible contour.
+    // Non-candidate actors and the warm cache never do this additional work.
+    for(size_t n=0;contourFrames&&n<entries.size();++n) {
+        if(!extraSources[n])continue;
+        const auto &extra=sprites[entries[n]];
+        const auto *matrix=field<const float *>(extra.data,0xa4);
+        if(!extraHairClear(extra,*extraSources[n],base.anchor,matrix))contourFrames=nullptr;
+    }
+    std::vector<unsigned char> contourAlpha;
+    unsigned contourSides=0;
+    if(contourFrames)contourAlpha.resize(4*32*32);
     auto resolveHair=[&](size_t n,unsigned side,const unsigned char *&out) {
         if(!resolve(n,side,out))return false;
-        if(n==coffeeLayer&&out&&fingerprint32(out)==CharacterHair::coffeehouseFrames[side]) {
-            coffeeSides|=1u<<side;
-            for(unsigned j=0;j<32*32;++j)coffeeAlpha[side*32*32+j]=out[j*4+3];
+        if(contourFrames&&n==contourLayer&&out&&fingerprint32(out)==(*contourFrames)[side]) {
+            contourSides|=1u<<side;
+            for(unsigned j=0;j<32*32;++j)contourAlpha[side*32*32+j]=out[j*4+3];
         }
         return true;
     };
@@ -1561,15 +1621,18 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     // Do not fit a full source contour to a hair row changed by an opaque
     // later overlay. All four final alpha planes must be byte-identical to
     // the actual resolved source. RGB tint remains the existing live art.
-    if(coffeeSides==15u&&hair.sides==15u&&!(atlas.roles&bit(Role::Headwear))) {
-        const auto &l=layers[coffeeLayer];
+    if(contourFrames&&contourSides==15u&&hair.sides==15u&&!(atlas.roles&bit(Role::Headwear))) {
+        const auto &l=layers[contourLayer];
         bool exact=!l.unresolvedAlternateSides&&!l.approximateSides&&!l.approximateColorSides;
         for(unsigned side=0;exact&&side<4;++side)
             for(unsigned y=0;exact&&y<32;++y)
                 for(unsigned x=0;x<32;++x)
                     if(atlas.rgba[(size_t(row(Role::Hair)*cell+y)*width+side*cell+x)*4+3]!=
-                            coffeeAlpha[side*32*32+y*32+x]) {exact=false;break;}
-        cache.hairProfile.coffeehouse=exact;
+                            contourAlpha[side*32*32+y*32+x]) {exact=false;break;}
+        if(exact) {
+            cache.hairProfile.coffeehouse=coffeehouse;
+            cache.hairProfile.compactCut=compactCut;
+        }
     }
     cache.roles = atlas.roles;
     cache.regions = atlas.regions;
