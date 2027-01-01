@@ -21,7 +21,15 @@ ANGLES = ('S 0 deg','SE 45 deg','E 90 deg','NE 135 deg','N 180 deg','NW 225 deg'
 NATIVE_ORDER = {'s':0,'n':4,'e':2,'w':6}
 REASONS = ['Model','Disabled','ViewerAmbiguous','OtherPlane','NoChest','Anchor','Pose','LayerLimit',
            'MissingTexture','Matrix','Structural','Dimensions','Alpha','Offset','UnknownArt','Facing','Atlas',
-           'Upload','CacheLimit','Bounds','ExactShell','PresetProof']
+           'Upload','CacheLimit','Bounds','ExactShell','PresetProof','GarmentView']
+
+def rendered_sheet(results,case):
+    """QA storage can archive a completed actual BMP as lossless PNG.
+    The manifest still requires the same case and original dimensions.
+    """
+    path=results/(case+'.bmp')
+    if not path.is_file():path=results/'lossless-archive'/(case+'.png')
+    return path
 
 def load_results(manifest, results):
     data=manifest.parent/'mannequin-input.bin'
@@ -44,7 +52,7 @@ def load_results(manifest, results):
         raise ValueError(f'Missing/extra camera samples: {len(keys-set(rows))}/{len(set(rows)-keys)}')
     if len(keys)!=config['view_count']:raise ValueError('Manifest camera count inconsistent')
     for case,desc in expected.items():
-        raw=results/(case+'.bmp')
+        raw=rendered_sheet(results,case)
         if not raw.is_file():raise ValueError('Missing actual rendered sheet: '+case)
         with Image.open(raw) as pic:
             if pic.size!=(CELL_W*8,CELL_H*desc['elevations']):raise ValueError('Invalid sheet dimensions: '+case)
@@ -195,8 +203,8 @@ def view_tile(im,e,side):
     return im.crop((x+30,y+30,x+130,y+174)).resize((160,230),Image.Resampling.NEAREST)
 
 def sheet(case,desc,rows,results,output,old=None,old_rows=None):
-    after=Image.open(results/(case+'.bmp')).convert('RGB')
-    before=Image.open(old/(case+'.bmp')).convert('RGB') if old else None
+    after=Image.open(rendered_sheet(results,case)).convert('RGB')
+    before=Image.open(rendered_sheet(old,case)).convert('RGB') if old else None
     elev=desc['elevations']; step=250; count=elev*(2 if before else 1)
     canvas=Image.new('RGB',(1330,98+count*step+26),'#17212a');draw=ImageDraw.Draw(canvas)
     draw.text((20,12),f"{desc['fixture']} | native {desc['native_direction'].upper()}",font=font(25,True),fill='white')

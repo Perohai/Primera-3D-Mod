@@ -10,6 +10,8 @@ struct MannequinPixels {
 };
 static std::vector<MannequinPixels> mannequinPixels;
 #include "check_gags_renderer.h"
+#include "check_eye_qa.h"
+#include "check_wardrobe_qa.h"
 static const void* __fastcall mannequinProvider(void*,void*,uint32_t image) {
     constexpr unsigned start=57000;
     if(image<start || image-start>=mannequinPixels.size())return nullptr;
@@ -149,7 +151,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
     assert(_wfopen_s(&report,reportPath.c_str(),L"wb")==0&&report);
     fprintf(report,"case\tnative\televation\toctant\tmodel\treason\tactual_facing\tregions\troles\trequire_model\tpick\tvisible\t"
                    "red\tred_largest\tblue\tblue_largest\tgreen\tgreen_largest\tgreen_top\tgreen_bottom\tcyan\tcyan_top\tcyan_bottom\tbbox_top\tbbox_bottom\n");
-    FILE* perf=nullptr; FILE* gags=nullptr;
+    FILE* perf=nullptr; FILE* gags=nullptr; FILE* eyes=nullptr; FILE* wardrobe=nullptr;
 #ifndef PRIMERA_GAGS_LEGACY_QA
     bool testedGagsTransitions=false;
 #endif
@@ -164,6 +166,15 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
     const bool oldFace=modelPreference().facePlayer;modelPreference().facePlayer=false;
     const auto oldWidth=lightWidth,oldHeight=lightHeight;lightWidth=lightHeight=512;
     const auto* oldCamera=activeCamera;
+    wchar_t radiusOption[16]{};
+    float eyeRadius=62.f;
+    if(GetEnvironmentVariableW(L"PRIMERA_EYE_QA_RADIUS",radiusOption,16)){
+        const float requested=float(_wtof(radiusOption));
+        assert(requested>=30.f&&requested<=150.f);eyeRadius=requested;
+    }
+    const bool wardrobeFast=characterTestOption(L"PRIMERA_WARDROBE_FAST");
+    const bool wardrobeSave=characterTestOption(L"PRIMERA_WARDROBE_SAVE");
+    unsigned wardrobeSaved=0;
     constexpr unsigned start=57000,cellW=160,cellH=204,sheetW=cellW*8;
     unsigned rendered=0,models=0,fallbacks=0;
     for(unsigned test=0;test<total;++test) {
@@ -175,8 +186,30 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         for(unsigned char c:name)assert((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_');
         const std::wstring wide(name.begin(),name.end());
         const bool isGags=gagsCase(name);
-        const unsigned targetIndex=isGags?gagsTarget(name):0;
-        assert(!isGags||targetIndex<layers);
+        const bool isEye=eyeQaCase(name);
+        const bool isWardrobe=wardrobeQaCase(name);
+        const bool projectionOnly=isWardrobe&&wardrobeFast;
+        if(isWardrobe&&!wardrobe){
+            const auto path=outputDir+L"\\wardrobe.tsv";
+            assert(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES);
+            assert(_wfopen_s(&wardrobe,path.c_str(),L"wb")==0&&wardrobe);
+            fprintf(wardrobe,"case\tnative\tmodel\treason\tfacing\tregions\troles\texact_role\traw_hash\tw\th\trow_valid\tnative_mismatch\t"
+                "atlas_s\tatlas_n\tatlas_e\tatlas_w\tfaces\tgeometry_hash\teye_sl\teye_sr\teye_el\teye_wr\teye_other\tbacking_pixels\tbacking_mismatch\tapprox_color_s\tapprox_color_n\tapprox_color_e\tapprox_color_w\tborrowed_garment_s\tborrowed_garment_n\tborrowed_garment_e\tborrowed_garment_w\n");
+            FILE* mode=nullptr;const auto note=outputDir+L"\\wardrobe-mode.txt";
+            assert(_wfopen_s(&mode,note.c_str(),L"wb")==0&&mode);
+            fputs(wardrobeFast?"projection-only: visible=triangle count; no framebuffer raster/readback\n":
+                "full-D3D9: visible=rendered foreground pixels; selected captures\n",mode);fclose(mode);
+        }
+
+        if(isEye&&!eyes){
+            const auto path=outputDir+L"\\eyes.tsv";
+            assert(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES);
+            assert(_wfopen_s(&eyes,path.c_str(),L"wb")==0&&eyes);
+            fprintf(eyes,"case\tnative\tmodel\tleft_flags\tright_flags\ts_left\ts_right\te_left\tw_right\tother_alpha\n");
+        }
+
+        const unsigned targetIndex=isGags||isWardrobe?gagsTarget(name):0;
+        assert(!isGags||targetIndex<layers);assert(!isWardrobe||targetIndex<layers||targetIndex==99);
         if(isGags&&!gags){
             const std::wstring path=outputDir+L"\\gags.tsv";
             assert(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES);
@@ -207,7 +240,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             if(isGags&&i==targetIndex&&name.find("-negative-shift-")!=std::string::npos)s.x+=1.f;
             scene.push_back(s);
         }
-        const Texture* targetTexture=isGags?texture(device,nullptr,provider,start+targetIndex):nullptr;
+        const Texture* targetTexture=(isGags||isWardrobe)&&targetIndex<layers?texture(device,nullptr,provider,start+targetIndex):nullptr;
         // All visible source layers are delivered in the exact received native
         // actor direction. Never add an art layer for an entirely blank side.
         const auto received=scene;
@@ -221,6 +254,9 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         const bool exactFallback=result==CharacterResult::ExactShell
 #ifndef PRIMERA_GAGS_LEGACY_QA
             || result==CharacterResult::PresetProof
+#ifndef PRIMERA_WARDROBE_LEGACY_QA
+            || result==CharacterResult::GarmentView
+#endif
 #endif
             ;
 #endif
@@ -232,6 +268,9 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         printf("Mannequin %u/%u %s native=%u model=%u reason=%u facing=%u\n",
                test+1,total,name.c_str(),native,unsigned(model),unsigned(result),facing);
         fflush(stdout);
+        bool wardrobeOk=true;
+        if(isWardrobe)wardrobeOk=writeWardrobeQa(wardrobe,name,native,result,actor,received,targetIndex,targetTexture);
+        if(isEye)writeEyeQa(eyes,name,native,actor);
         if(isGags){
             assert(targetTexture);
             writeGagsEvidence(gags,name,native,actor,received[targetIndex],*targetTexture);
@@ -242,15 +281,18 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         if(perf&&(name=="bare-m-s"||name=="labcoat-s"||name=="security-mod-sealed-e"||
                    (isGags&&name.find("-bench-")!=std::string::npos)))
             timeMannequin(perf,name,actor);
-        std::vector<unsigned char> sheet(size_t(sheetW)*cellH*elevations*4);
+        const bool saveSheet=!projectionOnly&&(!isWardrobe||wardrobeSave||(!wardrobeOk&&wardrobeSaved<24));
+        if(isWardrobe&&saveSheet)++wardrobeSaved;
+        std::vector<unsigned char> sheet(saveSheet?size_t(sheetW)*cellH*elevations*4:0);
         for(unsigned elevation=0;elevation<elevations;++elevation)
             for(unsigned side=0;side<8;++side) {
                 const float angle=side*0.7853981634f;
-                Camera cam{480,420};cam.eyeX=std::sin(angle)*62;cam.eyeY=-48+std::cos(angle)*62;cam.eyeZ=16;
+                const float radius=isEye?eyeRadius:62.f;
+                Camera cam{480,420};cam.eyeX=std::sin(angle)*radius;cam.eyeY=-48+std::cos(angle)*radius;cam.eyeZ=16;
                 if(elevation==1)cam.eyeZ=39;
                 if(elevation==2)cam.eyeZ=6;
                 cam.playerX=cam.eyeX;cam.playerY=cam.eyeY;
-                cam.view={true,std::atan2(-cam.eyeX,cam.eyeY+48),std::atan2(16.f-cam.eyeZ,62.f)};
+                cam.view={true,std::atan2(-cam.eyeX,cam.eyeY+48),std::atan2(16.f-cam.eyeZ,radius)};
                 const std::wstring label=wide+L"-"+std::to_wstring(elevation)+L"-"+std::to_wstring(side);
                 auto observerScene=received;
                 assembleAppearances(device,nullptr,provider,observerScene,cam.eyeX,cam.eyeY,0);
@@ -261,17 +303,20 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
                     if(isGags)assert(observed.character==actor.character);
                 }
                 if(exactFallback)assert(!observed.viewAppearance && observed.appearance->hash==observedHash);
-                bool pick=false;
-                auto pixels=captureCharacterTarget(device,observed,model?facing:0,false,label.c_str(),0,&cam,nullptr,
-                                                    false,&pick,false);
-                const auto m=mannequinMasks(pixels,name.rfind("diagnostic-",0)==0||
-                    name.rfind("missing-",0)==0||name.rfind("hand-only",0)==0);
-                // Fixed camera framing and fixed nearest-neighbour crop; no
-                // per-view zoom or proportional resizing can conceal a hole.
-                for(unsigned y=0;y<cellH;++y)for(unsigned x=0;x<cellW;++x){
-                    const unsigned sx=130+x*220/cellW,sy=70+y*280/cellH;
-                    auto* dst=sheet.data()+((size_t(elevation)*cellH+y)*sheetW+side*cellW+x)*4;
-                    memcpy(dst,pixels.data()+(size_t(sy)*480+sx)*4,4);
+                bool pick=false;std::array<MannequinMask,5> m{};
+                if(projectionOnly){
+                    m[0].count=projectWardrobeActor(observed,cam,pick);
+                } else {
+                    auto pixels=captureCharacterTarget(device,observed,model?facing:0,false,label.c_str(),0,&cam,nullptr,
+                                                        false,&pick,false);
+                    m=mannequinMasks(pixels,name.rfind("diagnostic-",0)==0||
+                        name.rfind("missing-",0)==0||name.rfind("hand-only",0)==0);
+                    // Fixed framing, no per-silhouette zoom or crop.
+                    if(saveSheet)for(unsigned y=0;y<cellH;++y)for(unsigned x=0;x<cellW;++x){
+                        const unsigned sx=130+x*220/cellW,sy=70+y*280/cellH;
+                        auto* dst=sheet.data()+((size_t(elevation)*cellH+y)*sheetW+side*cellW+x)*4;
+                        memcpy(dst,pixels.data()+(size_t(sy)*480+sx)*4,4);
+                    }
                 }
                 fprintf(report,"%s\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t"
                                "%u\t%u\t%u\t%u\t%u\t%u\t%d\t%d\t%u\t%d\t%d\t%d\t%d\n",
@@ -280,7 +325,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
                         m[3].largest,m[3].top,m[3].bottom,m[4].count,m[4].top,m[4].bottom,m[0].top,m[0].bottom);
                 ++rendered;
             }
-        saveMannequinSheet(outputDir+L"\\"+wide+L".bmp",sheet,sheetW,cellH*elevations);
+        if(saveSheet)saveMannequinSheet(outputDir+L"\\"+wide+L".bmp",sheet,sheetW,cellH*elevations);
         fflush(report);
 #ifndef PRIMERA_GAGS_LEGACY_QA
         if(isGags&&!testedGagsTransitions&&actor.character&&
@@ -303,7 +348,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             }
         }
     }
-    assert(reader.pos==bytes.size());fclose(report);if(perf)fclose(perf);if(gags)fclose(gags);
+    assert(reader.pos==bytes.size());fclose(report);if(perf)fclose(perf);if(gags)fclose(gags);if(eyes)fclose(eyes);if(wardrobe)fclose(wardrobe);
     mannequinPixels.clear();activeCamera=oldCamera;lightWidth=oldWidth;lightHeight=oldHeight;
     enabled=oldEnabled;modelPreference().active=oldActive;modelPreference().facePlayer=oldFace;
     printf("Mannequin QA rendered %u cases (%u 3D, %u native fallback), %u actual camera samples\n",

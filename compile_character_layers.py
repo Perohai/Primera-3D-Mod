@@ -15,7 +15,8 @@ from PIL import Image
 
 from asset_utils import default_assets_root, fingerprint
 from compile_views import _sheet_description
-from compile_vest_consensus import collect_vest_consensus, write_vest_consensus
+from compile_vest_consensus import (collect_vest_consensus, write_vest_consensus,
+                                    collect_glove_consensus, write_glove_consensus)
 
 
 UNKNOWN_VIEW = 0xFFFFFFFFFFFFFFFF
@@ -577,22 +578,153 @@ def write_large_overlays(output, hashes):
         stream.write('};\n')
 
 
+# Standard worn base mutable_appearance inherits the actor's dir (the pinned
+# human_update_icons.dm build_worn_icon path and mutable_appearance.dm helper).
+# A raw frame shared by different states can therefore have an exact complete
+# group *at one positively proved body cardinal*, even when its unrestricted
+# group is ambiguous. Keep this a separate lookup, never rewrite the general
+# expected views: independent/diagonal direction does not prove this group.
+_CARDINAL_GARMENT_ROLES = {'Uniform','Outer','Shoes','Gloves','Headwear'}
+
+
+def _cardinal_art_groups(path):
+    with Image.open(path) as im:
+        meta=im.info.get('Description','')
+        w,h,cols,layout=_sheet_description(meta,im.size)
+        if (w,h)!=(SIZE,SIZE):return
+        sheet=im.convert('RGBA')
+    index=0
+    for block,(dirs,count) in zip(re.split(r'^state\s*=',meta,flags=re.M)[1:],layout):
+        state=block.splitlines()[0].strip().strip('"')
+        for _ in range(count):
+            arts=[]
+            for i in range(dirs):
+                x,y=index%cols*SIZE,index//cols*SIZE
+                arts.append(sheet.crop((x,y,x+SIZE,y+SIZE)))
+                index+=1
+            yield state,dirs,arts
+
+
+def _normal_cardinal_rgba(tile):
+    data=bytearray(tile.tobytes())
+    for i in range(0,len(data),4):
+        if not data[i+3]:data[i:i+3]=b'\0\0\0'
+    return bytes(data)
+
+
+def collect_cardinal_garment_views(root, table):
+    """Exact complete directional groups conditional on *known inherited* dir.
+
+    Only currently ambiguous positive worn keys; all same-cardinal candidates
+    must agree on all four normalized RGBA frames. No dirs8 key, unknown or
+    cross-role source alias, no silhouette-only equality, no hidden palette.
+    This doesn't establish that an arbitrary custom overlay inherits dir; the
+    runtime additionally needs a positively proven cardinal body and worn
+    layer identity/transform gates. Unrestricted view metadata stays unchanged.
+    """
+    folders=('icons','modular_bandastation')
+    if not all((root/folder).is_dir() for folder in folders):return ()
+    keys={key:entry for key,entry in table.items() if entry and
+          entry[0][0] in _CARDINAL_GARMENT_ROLES and UNKNOWN_VIEW in entry[2]}
+    if not keys:return ()
+    candidates={}
+    targets={}
+    bad=set()
+    # First collect exact direction groups and masks for a small shortlist of
+    # already-positive ambiguous garment keys. No alpha-only admission.
+    paths=[path for folder in folders for path in sorted((root/folder).rglob('*.dmi'))]
+    try:
+        for path in paths:
+            source=path.relative_to(root).as_posix().lower()
+            kind=family(source)
+            if kind not in _CARDINAL_GARMENT_ROLES|{'mod-sheet','explorer-gear','comet-wear','diner-wear','diner-enviro'}:
+                continue
+            for state,dirs,arts in _cardinal_art_groups(path):
+                label=tag(kind,state,source)
+                if not label or label[0] not in _CARDINAL_GARMENT_ROLES:continue
+                hashes=tuple(pixel_key(tile.tobytes()) if tile.getchannel('A').getbbox() else 0 for tile in arts)
+                selected=[i for i,key in enumerate(hashes) if key in keys and keys[key][0]==label]
+                if not selected:continue
+                if dirs not in (1,4):
+                    bad.update(hashes[i] for i in selected);continue
+                raw=tuple(_normal_cardinal_rgba(tile) for tile in arts)
+                views=hashes if dirs==4 else hashes*4
+                rgba=raw if dirs==4 else raw*4
+                for i in selected:
+                    key=hashes[i]
+                    target=(raw[i],arts[i].getchannel('A').tobytes())
+                    if key in targets and targets[key]!=target:
+                        bad.add(key);continue
+                    targets[key]=target
+                    for side in ((i,) if dirs==4 else range(4)):
+                        k=(key,side)
+                        value=(views,rgba)
+                        if k not in candidates:candidates[k]=value
+                        elif candidates[k]!=value:candidates[k]=None
+        # Veto any unrelated art alias (even sheets the ordinary classifier
+        # does not index), any dirs8 occurrence, and any raw-hash/RGBA collision
+        # among same-alpha candidates. Masks only speed up this global scan.
+        possible={k[0] for k,value in candidates.items() if value is not None and k[0] not in bad}
+        possible&=set(targets)
+        masks={}
+        for key in possible:masks.setdefault(targets[key][1],set()).add(key)
+        seen=set()
+        if not masks:return ()
+        for path in paths:
+            source=path.relative_to(root).as_posix().lower()
+            kind=family(source)
+            for state,dirs,arts in _cardinal_art_groups(path):
+                label=tag(kind,state,source) if kind else None
+                for tile in arts:
+                    shortlist=masks.get(tile.getchannel('A').tobytes())
+                    if not shortlist:continue
+                    key=pixel_key(tile.tobytes())
+                    if key not in shortlist:continue
+                    if dirs not in (1,4) or label!=keys[key][0] or _normal_cardinal_rgba(tile)!=targets[key][0]:
+                        bad.add(key)
+                    else:seen.add(key)
+    except (OSError,ValueError,ZeroDivisionError):
+        return ()
+    pixel_key.cache_clear()
+    result=[]
+    for (key,side),value in sorted(candidates.items()):
+        if value is None or key in bad or key not in seen:continue
+        views,_=value
+        known=keys[key][2]
+        if views[side]!=key or any(old!=UNKNOWN_VIEW and old!=new for old,new in zip(known,views)):continue
+        result.append((key,side,*views))
+    return tuple(result)
+
+
+def write_cardinal_garment_views(output, records=()):
+    with output.open('a',encoding='utf-8',newline='\n') as out:
+        out.write('\ninline constexpr uint64_t cardinalGarmentViews[][6] = {\n{0,0,0,0,0,0},\n')
+        for key,side,*views in records:
+            out.write('{'+','.join([f'0x{key:016x}ull',str(side),*(f'0x{v:016x}ull' for v in views)])+'},\n')
+        out.write('};\n')
+
+
 def compile_character_layers(root, output):
     table, native_only = collect(root, with_native_only=True)
     if not any(x[0] == ('Body', 'Chest') for x in table.values()):
         raise ValueError(f'No unambiguous human torso frames in {root}')
     large = collect_large_overlays(root)
     neutral_vest = collect_vest_consensus(root, table)
+    neutral_glove = collect_glove_consensus(root, table)
+    cardinal_garments = collect_cardinal_garment_views(root, table)
     # Write into a sibling then replace. A partial catalogue cannot be read
     # by the C++ compiler if another local tool starts a build concurrently.
     pending = output.with_suffix(output.suffix + '.tmp')
     write_table(table, pending, native_only)
     write_large_overlays(pending, large)
     write_vest_consensus(pending, neutral_vest)
+    write_glove_consensus(pending, neutral_glove)
+    write_cardinal_garment_views(pending, cardinal_garments)
     pending.replace(output)
     print(f'{len(table):,} character layer fingerprints, {len(large):,} large held overlays, '
           f'{len(native_only):,} native-only control aliases, '
-          f'{len(neutral_vest):,} neutral vest aliases -> {output}')
+          f'{len(neutral_vest):,} neutral vest aliases, {len(neutral_glove):,} neutral glove aliases, '
+          f'{len(cardinal_garments):,} exact cardinal garment groups -> {output}')
 
 
 if __name__ == '__main__':

@@ -214,7 +214,7 @@ struct AtomAnchor {
 enum class CharacterResult : unsigned {
     Model, Disabled, ViewerAmbiguous, OtherPlane, NoChest, Anchor, Pose, LayerLimit,
     MissingTexture, Matrix, Structural, Dimensions, Alpha, Offset, UnknownArt, Facing, Atlas, Upload, CacheLimit,
-    Bounds, ExactShell, PresetProof, Count
+    Bounds, ExactShell, PresetProof, GarmentView, Count
 };
 struct CharacterAppearance {
     Texture texture, extras;
@@ -223,6 +223,7 @@ struct CharacterAppearance {
     CharacterModel::EyeSource eyeNegative = CharacterModel::EyeSource::None,
                               eyePositive = CharacterModel::EyeSource::None;
     unsigned roles = 0, regions = 0, checked = 0, presetRoles = 0;
+    std::array<unsigned,4> approximateColorRoles{}, borrowedGarmentRoles{};
     uint64_t sourceHash = 0;
     bool ready = false, tested = false, hasExtras = false;
     CharacterResult result = CharacterResult::Atlas;
@@ -777,11 +778,13 @@ struct CharacterReport {
         enabled = type == DRIVE_FIXED || type == DRIVE_REMOVABLE;
     }
     unsigned counts[unsigned(CharacterResult::Count)]{};
-    unsigned lines = 0, presetModels = 0;
-    void record(CharacterResult result,bool preset = false) {
+    unsigned lines = 0, presetModels = 0, approximateColorModels = 0, borrowedGarmentModels = 0;
+    void record(CharacterResult result,bool preset = false,bool approximateColor = false,bool borrowedGarment = false) {
         if (enabled) {
             ++counts[unsigned(result)];
             if (result == CharacterResult::Model && preset) ++presetModels;
+            if (result == CharacterResult::Model && approximateColor) ++approximateColorModels;
+            if (result == CharacterResult::Model && borrowedGarment) ++borrowedGarmentModels;
         }
     }
     void flush() {
@@ -806,14 +809,15 @@ struct CharacterReport {
         constexpr const char *names[] = {
             "model","disabled","viewer_ambiguous","other_plane","no_known_torso","anchor","pose","layer_limit",
             "missing_pixels","matrix","structural","dimensions","alpha","offset","unknown_art","facing",
-            "atlas","upload","cache_limit","bounds","exact_shell","preset_proof"
+            "atlas","upload","cache_limit","bounds","exact_shell","preset_proof","garment_view"
         };
         static_assert(std::size(names) == unsigned(CharacterResult::Count));
         char line[1024]{};
         size_t used = size_t(sprintf_s(line, "character_group_samples frame=%u", frames));
         for (unsigned j = 0; j < unsigned(CharacterResult::Count); ++j)
             used += size_t(sprintf_s(line + used, sizeof(line)-used, " %s=%u", names[j], counts[j]));
-        used += size_t(sprintf_s(line + used,sizeof(line)-used," preset_models=%u",presetModels));
+        used += size_t(sprintf_s(line + used,sizeof(line)-used," preset_models=%u approximate_color_models=%u borrowed_garment_models=%u",
+                                 presetModels,approximateColorModels,borrowedGarmentModels));
         DWORD written = 0;
         line[used++] = '\r';
         line[used++] = '\n';
@@ -821,7 +825,7 @@ struct CharacterReport {
         CloseHandle(file);
         enabled = ok && written == used;
         ++lines;
-        presetModels = 0;
+        presetModels = approximateColorModels = borrowedGarmentModels = 0;
         std::fill(std::begin(counts), std::end(counts), 0u);
     }
 };
@@ -869,6 +873,25 @@ static bool extraCharacterLayer(const Sprite &s,const Texture &t,const AtomAncho
     return !nativeCharacterEye(s,t,anchor,bodyFacing) &&
            (t.characterHint.role == CharacterLayers::Role::Overlay ||
            (s.kind == 30 && t.kind == 30 && t.characterHint.role == CharacterLayers::Role::Unknown));
+}
+
+// A missing alternate on-mob layer is not proof of an open eye socket.
+// Check exact native head-area evidence for generic marks/gear; known hair,
+// face and head layers are always potentially covering. This only governs
+// additional eye projection, never garment/body visibility or pose.
+static bool potentialIrisCover(const CharacterLayers::Input &l,const Texture &t) {
+    using namespace CharacterLayers;
+    if (l.eyePatch) return false;
+    if (l.hint.role == Role::Headwear || l.hint.role == Role::Hair ||
+            isFaceDetail(l.hint.role) ||
+            (l.hint.role == Role::Body && l.hint.region == Region::Head)) return true;
+    if (t.rgba.size() != size_t(t.w)*t.h*4) return false;
+    for (int y=3;y<=9;++y) for (int x=7;x<=24;++x) {
+        int px=x-l.x,py=y-l.y;
+        if(px>=0&&py>=0&&px<int(t.w)&&py<int(t.h)&&t.rgba[(size_t(py)*t.w+px)*4+3])
+            return true;
+    }
+    return false;
 }
 
 // Only the visible, already-decoded MapIcon layers are inputs. Type 1 alone
@@ -925,6 +948,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.tested = true;
     cache.ready = cache.hasExtras = false;
     cache.presetRoles = 0;
+    cache.approximateColorRoles = cache.borrowedGarmentRoles = {};
     unsigned facingMask = 0xff, garmentMask = 0xff;
     std::vector<Input> layers;
     std::vector<const Texture *> sources;
@@ -933,10 +957,12 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     // any palette solve.
     std::vector<CharacterPresets::Match> presetMatches;
     std::array<uint8_t,96> presetSlot{}; // zero=exact art; otherwise one-based match index
+    std::array<unsigned,96> nativeOrder{};
+    std::array<bool,96> eyeReplay{}, eyeSuppressed{};
     layers.reserve(entries.size());
     sources.reserve(entries.size());
-    for (auto i : entries) {
-        const auto &s = sprites[i];
+    for (size_t ordinal=0;ordinal<entries.size();++ordinal) {
+        const auto &s = sprites[entries[ordinal]];
         if (!(s.color >> 24))
             continue;
         auto image = field<unsigned>(s.data, 0);
@@ -1033,6 +1059,8 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             hint.region = Region::None;
         }
         layers.push_back({hint, int(dx), int(dy), uint32_t(s.color), matrix, eyePatch});
+        nativeOrder[layers.size()-1] = static_cast<unsigned>(ordinal);
+        eyeReplay[layers.size()-1] = provenEye && eyePatch;
         if (preset) {
             layers.back().presetCut = preset->cut;
             presetMatches.push_back(std::move(*preset));
@@ -1047,6 +1075,11 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     }
     if (!facingMask || layers.empty())
         return refuse(Result::Facing);
+    const unsigned bodyOrientation=facingMask;
+    const bool cardinalBody=bodyOrientation==1||bodyOrientation==2||bodyOrientation==4||bodyOrientation==8;
+    auto ordinaryGarment = [](Role r) {
+        return r==Role::Uniform||r==Role::Outer||r==Role::Shoes||r==Role::Gloves;
+    };
     if (facingMask & garmentMask)
         facingMask &= garmentMask;
     unsigned facing = 0;
@@ -1055,6 +1088,68 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     constexpr unsigned cardinalFor[] = {0, 1, 2, 3, 0, 0, 1, 1};
     const unsigned nativeSide = cardinalFor[facing];
     std::array<bool,96> eyeLiveOnly{};
+    enum class IrisVisibility { Visible, Hidden, Uncertain };
+    auto nativeIrisVisibility = [&](size_t n) {
+        const int x=irisX(nativeIris(sources[n]->hash),nativeSide);
+        if (x<0 || !exactObservedIris(sources[n]->rgba.data(),sources[n]->hash,nativeSide))
+            return IrisVisibility::Uncertain;
+        // Sound anatomical evidence at this received texel: the last
+        // actual opaque native body layer under the mark is the head.
+        Region owner=Region::None;
+        for(size_t m=0;m<n;++m) {
+            const auto &l=layers[m];
+            if(l.hint.role!=Role::Body) continue;
+            int px=x-l.x,py=6-l.y;
+            if(px>=0&&py>=0&&px<32&&py<32&&sources[m]->rgba[(py*32+px)*4+3]==255)
+                owner=l.hint.region;
+        }
+        if(owner!=Region::Head) return IrisVisibility::Uncertain;
+        // Do not reconstruct an alternate from a colour only supplied
+        // beneath an opaque native visor, eyelid or other later layer.
+        // Check actual received source order (also separately drawn extras),
+        // not inferred equipment or camera-facing replacement textures.
+        float transmission=1.f;
+        bool uncertain=false;
+        for(size_t j=nativeOrder[n]+1;j<entries.size();++j) {
+            const auto &s=sprites[entries[j]];
+            if(!(s.color>>24))continue;
+            auto t=texture(device,icons,pixels,field<unsigned>(s.data,0));
+            if(!t)continue; // missing visible drawable already rejected above
+            float dx=s.x-base.anchor.x,dy=s.y-base.anchor.y;
+            float px=x-dx,py=6-dy;
+            if(!std::isfinite(px)||!std::isfinite(py)) {uncertain=true;continue;}
+            if(px>=0&&py>=0&&px<float(t->w)&&py<float(t->h)) {
+                if(px!=std::floor(px)||py!=std::floor(py)||
+                        t->rgba.size()!=size_t(t->w)*t->h*4) {
+                    uncertain=true;continue;
+                }
+                const auto *src=t->rgba.data()+(size_t(py)*t->w+size_t(px))*4;
+                const float *m=field<const float *>(s.data,0xa4);
+                float alpha=src[3]/255.f;
+                if(m) {
+                    alpha=m[19];
+                    for(unsigned k=0;k<4;++k)alpha+=src[k]/255.f*m[k*4+3];
+                }
+                if(!std::isfinite(alpha)) {uncertain=true;continue;}
+                alpha=std::clamp(alpha,0.f,1.f)*float(s.color>>24)/255.f;
+                transmission*=1.f-alpha;
+                if(alpha==1.f)return IrisVisibility::Hidden;
+                // Preserve a partially visible native iris and its lens
+                // blend even at very low transmission. The colour is too
+                // weak to authorize an additional unobserved view.
+                if(transmission*255.f<=8.f)uncertain=true;
+            }
+            // Other independently drawn extras have no verified eye cover
+            // atlas. A directional extra occupying the native head band
+            // cannot prove its alternate leaves the iris exposed.
+            if(extraCharacterLayer(s,*t,base.anchor,nativeBodyFacing)&&t->directions &&
+                    dx>=-32&&dx<=32&&dy>=-32&&dy<=32) {
+                Input area{t->characterHint,int(dx),int(dy),uint32_t(s.color),nullptr};
+                if(potentialIrisCover(area,*t))uncertain=true;
+            }
+        }
+        return uncertain?IrisVisibility::Uncertain:IrisVisibility::Visible;
+    };
     // Do not enroll a canonical iris if its observed x/y art and the
     // confirmed body facing disagree (e.g. its tiny hash was an unrelated
     // mark). Adaptive helmet/control meshes require exact native sides.
@@ -1064,6 +1159,15 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             layer.eyePatch = false;
             layer.hint.role = Role::Detail;
             eyeLiveOnly[n] = true;
+            eyeReplay[n] = false;
+        }
+        if (layer.eyePatch) {
+            const auto visibility=eyeReplay[n]?nativeIrisVisibility(n):IrisVisibility::Uncertain;
+            eyeReplay[n]=visibility==IrisVisibility::Visible;
+            eyeSuppressed[n]=visibility==IrisVisibility::Hidden;
+            // Even the old optional DMI frame must not reveal a hidden or
+            // unproved iris when its current native contribution is absent.
+            eyeLiveOnly[n]=!eyeReplay[n];
         }
         if ((layer.hint.role == Role::Headwear || layer.hint.role == Role::Control) &&
                 !(layer.hint.mask & (1u << nativeSide)))
@@ -1071,12 +1175,22 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     }
     std::vector<unsigned char> decoded;
     const auto &views = DirectionalViews::index();
-    bool strictShellFailure = false, presetFailure = false;
+    bool strictShellFailure = false, presetFailure = false, garmentFailure = false;
     auto resolve = [&](size_t n, unsigned side, const unsigned char *&out) {
         const auto &t = *sources[n];
         out = nullptr;
+        if (eyeSuppressed[n]) return true;
         if (side == nativeSide) {
             out = t.rgba.data(); // Always retain the actual received frame, even at a diagonal.
+            return true;
+        }
+        if (eyeReplay[n]) {
+            const auto iris=nativeIris(t.hash);
+            const int from=irisX(iris,nativeSide), to=irisX(iris,side);
+            if(from<0||to<0)return true; // Opposite/rear eye is not inferred.
+            decoded.assign(32*32*4,0);
+            std::copy_n(t.rgba.data()+(6*32+from)*4,4,decoded.data()+(6*32+to)*4);
+            out=decoded.data(); // Same exact observed iris, existing tint/matrix once.
             return true;
         }
         if (presetSlot[n]) {
@@ -1089,31 +1203,72 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             return true;
         }
         const auto role = t.characterHint.role;
-        if (role == Role::Unknown || eyeLiveOnly[n])
+        auto unprovedCover = [&] {
+            if (potentialIrisCover(layers[n],t))
+                layers[n].unprovenEyeSides |= uint8_t(1u<<side);
+        };
+        if (role == Role::Unknown || eyeLiveOnly[n]) {
+            unprovedCover();
             return true; // A tiny unmatched mark is not new back/side art.
+        }
+        const bool worn = ordinaryGarment(role);
         auto want = expectedViewHash(t.characterHint, side);
+        bool neutralColor = false;
+        const auto &receivedSprite=sprites[entries[nativeOrder[n]]];
+        const bool exactAnchor=receivedSprite.x==base.anchor.x&&receivedSprite.y==base.anchor.y;
+        if (want==ambiguousView && cardinalBody && exactAnchor &&
+                (worn||role==Role::Headwear)) {
+            // Standard pinned worn mutable appearances inherit the actor's
+            // direction. When the verified Body native cardinal excludes
+            // other source occurrences of an identical raw frame, only
+            // unanimous exact same-cardinal alternatives can be admitted.
+            // No inferred state, dirs8 or unrelated layer can use this.
+            const auto consensus=cardinalGarmentView(t.hash,t.w,t.h,nativeSide,side);
+            if(consensus!=ambiguousView)want=consensus;
+        }
+        if (cardinalBody && exactAnchor && role == Role::Outer && nativeSide==2 && want == ambiguousView) {
+            // Specific proven common vest silhouette: actual stock base
+            // directional art, no guessed unseen red accent. Its alpha is
+            // exact for all source aliases; colour remains explicitly marked
+            // approximate. Never apply this exception to other garments.
+            const auto neutral = neutralVestView(t.hash,t.w,t.h,side);
+            if (neutral) {want=neutral;neutralColor=true;}
+        }
+        if(cardinalBody&&exactAnchor&&role==Role::Gloves&&nativeSide==1&&want==ambiguousView) {
+            // Actual yellow/CE rear aliases have identical directional
+            // alpha. Use only the approved source's observed neutral
+            // colours, omitting the unknowable dark-grey accent.
+            const auto neutral=neutralGloveView(t.hash,t.w,t.h,nativeSide,side);
+            if(neutral!=ambiguousView) {want=neutral;neutralColor=true;}
+        }
         if (!want)
             return true; // Intentionally blank on this side.
-        // A face detail / hairstyle must never become a duplicate decoration
-        // on an unverified side. Base skin and covering garments retain the
-        // already received art if an optional alternate cannot be decoded.
-        if (want == t.hash) {
+        if (want == t.hash ||
+                (worn && want == ambiguousView && !t.characterHint.group && t.singleDirectionArt)) {
             out = t.rgba.data();
+            if(neutralColor)layers[n].approximateColorSides|=uint8_t(1u<<side);
             return true;
         }
+        // Preserve the legacy ordinary garment model when a more specific
+        // alternative is not proven. Borrowed art is explicitly audited and
+        // cannot authorize exact coverage/skin backing. The approved neutral
+        // corrections must decode, rather than silently reintroducing the
+        // known wrong-side vest/glove projection. Strict shells remain exact.
         const bool exactShell = role == Role::Headwear || role == Role::Control;
-        if (!isFlatDetail(role) && role != Role::Hair && !exactShell) {
+        if (!isFlatDetail(role) && role != Role::Hair && !exactShell && !neutralColor) {
             out = t.rgba.data();
             layers[n].approximateSides |= uint8_t(1u << side);
         }
         if (want == ambiguousView) {
+            unprovedCover();
             strictShellFailure = exactShell;
-            return !exactShell; // An unknown shell silhouette is not a verified visor/strap.
+            return !exactShell; // An unknown visor is not a verified shell.
         }
 
         // The same facing is sometimes shared by several item states but
         // their other sides differ. Resolve the exact other frame by its own
         // fingerprint, not by the first directional family with the same face.
+        bool exactAlternate=false;
         auto h = views.find(want, 32, 32);
         if (h) {
             for (unsigned d = 0; d < h->dirs; ++d) {
@@ -1122,7 +1277,9 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                 if (views.decode(views.offset(*h, d), 32 * 32, decoded) &&
                         fingerprint32(decoded.data()) == want) {
                     out = decoded.data();
+                    exactAlternate=true;
                     layers[n].approximateSides &= uint8_t(~(1u << side));
+                    if(neutralColor)layers[n].approximateColorSides|=uint8_t(1u<<side);
                 }
                 break;
             }
@@ -1130,13 +1287,15 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         // Unresolved flat detail contains no guessed pixels. For adaptive
         // headwear/control the exact missing nonblank side means the complete
         // native appearance is the only faithful fallback.
+        if(!exactAlternate)unprovedCover();
         strictShellFailure = exactShell && !out;
-        return !strictShellFailure;
+        garmentFailure = neutralColor && !exactAlternate;
+        return !strictShellFailure && !garmentFailure;
     };
     Atlas atlas;
     if (!buildAtlas(layers, resolve, atlas) ||
             atlas.rgba.size() != size_t(characterAtlasWidth) * characterAtlasHeight * 4)
-        return refuse(strictShellFailure ? Result::ExactShell :
+        return refuse(strictShellFailure ? Result::ExactShell : garmentFailure ? Result::GarmentView :
                       (presetFailure || cache.presetRoles ? Result::PresetProof : Result::Atlas));
     // The new recolour preset path is deliberately limited to a complete,
     // positively proven regular human. A missing native region might still
@@ -1198,6 +1357,10 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         cache.tested = false;
         return refuse(Result::Upload);
     }
+    cache.approximateColorRoles = atlas.approximateColorRoles;
+    constexpr unsigned wornRoles = bit(Role::Uniform)|bit(Role::Outer)|bit(Role::Shoes)|bit(Role::Gloves);
+    for (unsigned side=0;side<4;++side)
+        cache.borrowedGarmentRoles[side] = atlas.approximateRoles[side] & wornRoles;
     const auto hair = hairExtent(atlas);
     cache.hairProfile = {hair.sides, hair.top, hair.bottom, hair.left, hair.right,
                          hair.leftBySide, hair.rightBySide, hair.topBySide, hair.bottomBySide};
@@ -1594,13 +1757,17 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             }
         }
         if (actorGroup)
-            characterReport().record(result,base.character && base.character->presetRoles != 0);
+            characterReport().record(result,base.character && base.character->presetRoles != 0,
+                base.character && std::any_of(base.character->approximateColorRoles.begin(),
+                    base.character->approximateColorRoles.end(),[](unsigned roles){return roles!=0;}),
+                base.character && std::any_of(base.character->borrowedGarmentRoles.begin(),
+                    base.character->borrowedGarmentRoles.end(),[](unsigned roles){return roles!=0;}));
         // A strict adaptive shell or palette recipe refused ambiguous art.
         // Keep the received full native sprite, not an arbitrary alternate
         // chosen by the legacy camera-facing DMI selector. F9-off and other
         // native billboard cases retain their existing rendering path.
         if (changed && !base.character && result != CharacterResult::ExactShell &&
-                result != CharacterResult::PresetProof) {
+                result != CharacterResult::PresetProof && result != CharacterResult::GarmentView) {
             auto &view = viewAppearances[group.first];
             compose(view, viewHash, true);
             if (view.gpu)

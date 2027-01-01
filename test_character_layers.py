@@ -270,6 +270,36 @@ class SourceHints(unittest.TestCase):
             reduced=guard_global_aliases(root,tiles,proof)
             self.assertEqual(set(reduced),set(proof)-{fingerprint(base[2])})
 
+    def test_known_native_cardinal_resolves_only_same_direction_alias(self):
+        from compile_character_layers import collect_cardinal_garment_views, write_cardinal_garment_views
+        yellow=[tile(n) for n in (60,60,61,62)]
+        ce=[tile(n) for n in (63,60,64,65)]
+        shared=fingerprint(yellow[0]); expected=tuple(fingerprint(a) for a in yellow)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); (root/'modular_bandastation').mkdir()
+            fixture(root,'icons/mob/clothing/hands.dmi',[('yellow',yellow),('ce_insuls',ce)])
+            table=collect(root)
+            self.assertIn(UNKNOWN_VIEW,table[shared][2])
+            exact=collect_cardinal_garment_views(root,table)
+            self.assertEqual(exact,((shared,0,*expected),))
+            output=root/'test.generated.h';write_cardinal_garment_views(output,exact)
+            source=output.read_text()
+            self.assertIn('cardinalGarmentViews[][6]',source)
+            self.assertIn(f'{{0x{shared:016x}ull,0,',source)
+            self.assertNotIn('namespace',source) # included inside Catalog
+            # A dirs8 candidate anywhere makes the received logical cardinal
+            # uncertain, even if the ordinary classifier ignores that sheet.
+            fixture(root,'modular_bandastation/diag.dmi',[('diagonal',[yellow[0]]+[tile(n) for n in range(75,82)])])
+            self.assertEqual(collect_cardinal_garment_views(root,table),())
+            (root/'modular_bandastation/diag.dmi').unlink()
+            fixture(root,'modular_bandastation/unknown.dmi',[('not-worn',[yellow[0]])])
+            self.assertEqual(collect_cardinal_garment_views(root,table),())
+            (root/'modular_bandastation/unknown.dmi').unlink()
+            # Same-cardinal other authored RGB/alpha must remain unresolved.
+            third=[yellow[0],tile(84),tile(85),tile(86)]
+            fixture(root,'icons/mob/clothing/hands.dmi',[('yellow',yellow),('ce_insuls',ce),('third',third)])
+            self.assertEqual(collect_cardinal_garment_views(root,collect(root)),())
+
     def test_large_held_exact_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -350,6 +380,20 @@ class PinnedSources(unittest.TestCase):
         guard=dict(frames(root/'icons/mob/clothing/head/helmet.dmi'))
         self.assertEqual(guard['helmet'][1],guard['helmet-novisor'][1])
         self.assertIn(UNKNOWN_VIEW,groups[by_key[guard['helmet'][1]]])
+        def directional_rows(name):
+            block=generated.split(name+'[][6] = {',1)[1].split('};',1)[0]
+            return { (int(k,16),int(d[:-3],16) if d.startswith('0x') else int(d)):tuple(int(x,16) for x in views)
+                     for k,d,*views in re.findall(
+                         r'\{0x([0-9a-f]+)ull,(0x[0-9a-f]+ull|\d+),0x([0-9a-f]+)ull,0x([0-9a-f]+)ull,0x([0-9a-f]+)ull,0x([0-9a-f]+)ull\}',block)}
+        exact=directional_rows('cardinalGarmentViews')
+        gloves=dict(frames(root/'icons/mob/clothing/hands.dmi'))
+        yellow=tuple(gloves['yellow']);ce=tuple(gloves['ce_insuls'])
+        self.assertEqual(yellow[0],yellow[1]); self.assertEqual(yellow[1],ce[1])
+        self.assertEqual(exact[(yellow[0],0)],yellow)
+        self.assertNotIn((yellow[1],1),exact)
+        self.assertNotIn((guard['helmet'][1],1),exact)
+        self.assertNotIn((0x1d443435701c1a04,2),exact)
+        self.assertEqual(directional_rows('neutralGloveViews')[(yellow[1],1)],yellow)
         # Detached initial-state icons are not the worn humanoid body parts.
         for rel in ('icons/mob/human/bodyparts.dmi','icons/mob/human/bodyparts_greyscale.dmi'):
             for state, art in frames(root/rel):

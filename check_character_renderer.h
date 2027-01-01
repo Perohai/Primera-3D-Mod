@@ -525,6 +525,13 @@ static void checkCharacterDevice() {
     if(FAILED(result)) result=d3d->CreateDevice(D3DADAPTER_DEFAULT,D3DDEVTYPE_REF,window,
                                   D3DCREATE_SOFTWARE_VERTEXPROCESSING,&pp,&device);
     assert(SUCCEEDED(result)&&device);
+    // Run an independently prepared source-driven mannequin batch on the
+    // same offscreen device without the older embedded synthetic outfit.
+    // The default canonical suite still exercises every existing assertion.
+    if(characterTestOption(L"PRIMERA_MANNEQUIN_ONLY")) {
+        checkMannequinDevice(device);
+        device->Release();d3d->Release();DestroyWindow(window);return;
+    }
     const bool savedEnabled=enabled.exchange(true);
     const bool savedModels=modelPreference().active.exchange(true);
     const auto& views=DirectionalViews::index();
@@ -566,6 +573,12 @@ static void checkCharacterDevice() {
         assembleAppearances(device,nullptr,nullptr,sprites,0,0,self?id:0);
         const auto& root=sprites.front();
         assert(root.appearance && root.appearance->gpu);
+        if(bool(root.character)!=wantModel){
+            const unsigned reason=characterAppearances.empty()?255u:unsigned(characterAppearances.begin()->second.result);
+            fprintf(stderr,"Embedded outfit mismatch count=%u hat=%d extras=%zu alpha=%u prone=%u expected=%u actual=%u reason=%u\n",
+                    count,replacementHat,additions.size(),alpha,unsigned(prone),unsigned(wantModel),unsigned(root.character!=nullptr),reason);
+            fflush(stderr);
+        }
         assert(bool(root.character)==wantModel);
         return root;
     };

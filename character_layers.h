@@ -40,6 +40,9 @@ inline constexpr uint64_t viewHashes[][4] = {{0,0,0,0}};
 inline constexpr Entry entries[] = {{0,{}}};
 inline constexpr uint64_t largeOverlay64[] = {0};
 inline constexpr uint64_t nativeOnlyOverlay[] = {0};
+inline constexpr uint64_t neutralVestViews[][5] = {{0,0,0,0,0}};
+inline constexpr uint64_t neutralGloveViews[][6] = {{0,0,0,0,0,0}};
+inline constexpr uint64_t cardinalGarmentViews[][6] = {{0,0,0,0,0,0}};
 #endif
 } // namespace Catalog
 
@@ -62,6 +65,38 @@ inline bool nativeOnlyOverlay(uint64_t hash,unsigned w,unsigned h) {
     return hash && w == 32 && h == 32 &&
            std::binary_search(std::begin(Catalog::nativeOnlyOverlay),
                               std::end(Catalog::nativeOnlyOverlay),hash);
+}
+// Exact, separately audited neutral vest directional source. Its alternative
+// alpha masks agree across all aliases; uncertain unseen accent colours are
+// omitted in favor of the observed neutral palette, never a sideways bitmap.
+// A zero result grants no alternative proof for other garments.
+inline uint64_t neutralVestView(uint64_t hash,unsigned w,unsigned h,unsigned side) {
+    if(!hash||w!=32||h!=32||side>=4)return 0;
+    auto end=std::end(Catalog::neutralVestViews);
+    auto it=std::lower_bound(std::begin(Catalog::neutralVestViews),end,hash,
+        [](const auto &entry,uint64_t key){return entry[0]<key;});
+    return it!=end&&(*it)[0]==hash?(*it)[side+1]:0;
+}
+// Exact same-native-cardinal consensus on ordinary inherited-direction
+// worn sprites. No row is emitted unless every source family compatible
+// with this actual cardinal agrees on every alternative; a dirs8 or
+// unknown-role alias vetoes it. Return Ambiguous for absence, not blank.
+template<size_t N> inline uint64_t conditionedView(const uint64_t (&table)[N][6],
+        uint64_t hash,unsigned w,unsigned h,unsigned nativeSide,unsigned side) {
+    if(!hash||w!=32||h!=32||nativeSide>=4||side>=4)return ambiguousView;
+    const auto key=std::make_pair(hash,uint64_t(nativeSide));
+    auto end=std::end(table);
+    auto it=std::lower_bound(std::begin(table),end,key,
+        [](const auto &entry,const auto &k){return std::make_pair(entry[0],entry[1])<k;});
+    return it!=end&&(*it)[0]==hash&&(*it)[1]==nativeSide?(*it)[2+side]:ambiguousView;
+}
+inline uint64_t cardinalGarmentView(uint64_t hash,unsigned w,unsigned h,unsigned nativeSide,unsigned side) {
+    return conditionedView(Catalog::cardinalGarmentViews,hash,w,h,nativeSide,side);
+}
+// Separately approved observed-palette neutral glove: exact alpha,
+// only uncertain unseen accents omitted, not an exact directional claim.
+inline uint64_t neutralGloveView(uint64_t hash,unsigned w,unsigned h,unsigned nativeSide,unsigned side) {
+    return conditionedView(Catalog::neutralGloveViews,hash,w,h,nativeSide,side);
 }
 // 0 = deliberately empty in that direction. Ambiguous = keep only the *observed* live art,
 // e.g. the same front image belongs to two hairstyles with different side views.
@@ -138,9 +173,36 @@ inline constexpr unsigned nativeEyeMask(uint64_t hash) {
     default: return 0u;
     }
 }
+enum class NativeIris : uint8_t { None, Left, Right };
+// These pairs are exact pinned one-texel white source states. Only the
+// same already observed anatomical iris may be projected into its other
+// canonical view; the opposite/missing iris and rear remain absent.
+inline constexpr NativeIris nativeIris(uint64_t hash) {
+    switch (hash) {
+    case 0xfb07ee2cedbbf641ull: case 0x985521013b55bb41ull: return NativeIris::Left;
+    case 0xe03dcbb8d56064c1ull: case 0x7566310d65346a01ull: return NativeIris::Right;
+    default: return NativeIris::None;
+    }
+}
+inline constexpr int irisX(NativeIris iris,unsigned side) {
+    return iris == NativeIris::Left ? (side == 0 ? 14 : side == 2 ? 18 : -1) :
+           iris == NativeIris::Right ? (side == 0 ? 16 : side == 3 ? 13 : -1) : -1;
+}
+inline bool exactObservedIris(const unsigned char *rgba,uint64_t hash,unsigned nativeSide) {
+    const int x = irisX(nativeIris(hash),nativeSide);
+    if (!rgba || x < 0 || !(nativeEyeMask(hash)&(1u<<nativeSide))) return false;
+    const unsigned at = 6*32+unsigned(x);
+    for (unsigned i=0;i<1024;++i) {
+        const auto *p=rgba+4*i;
+        if (i == at) {
+            if (p[0]!=255 || p[1]!=255 || p[2]!=255 || p[3]!=255) return false;
+        } else if (p[3]) return false;
+    }
+    return true;
+}
 inline constexpr bool eyeTexel(unsigned side,int x,int y) {
-    return y == 6 && (side == 0 ? (x == 14 || x == 16) :
-        side == 2 ? x == 18 : side == 3 ? x == 13 : false);
+    return y == 6 && (x == irisX(NativeIris::Left,side) ||
+                     x == irisX(NativeIris::Right,side)) && x >= 0;
 }
 inline constexpr bool isFaceDetail(Role r) {
     return r == Role::FacialHair || r == Role::Eyes || r == Role::Lips;
@@ -196,8 +258,10 @@ struct Input {
     uint32_t tint = 0xffffffffu; // Native RGBA, R in low byte, not D3DCOLOR.
     const float *matrix = nullptr; // Optional 4x5 BYOND colour transform in column order.
     bool eyePatch = false; // exact standard one-texel iris; dedicated anatomical patch, not stretched skin
-    uint8_t approximateSides = 0; // optional alternate skin reused solely as colour backing
+    uint8_t approximateSides = 0; // optional native art reuse; does not prove directional coverage
     CharacterPresets::Cut presetCut = CharacterPresets::Cut::None;
+    uint8_t unprovenEyeSides = 0; // a later potential face cover lacks exact alternate art
+    uint8_t approximateColorSides = 0; // separately audited neutral accent omission, exact alpha
 };
 struct Atlas {
     std::vector<unsigned char> rgba; // top-down, straight alpha, not BGRA or premultiplied
@@ -207,6 +271,7 @@ struct Atlas {
     // coverage (or a reused ambiguous alternate) as native garment pixels.
     std::array<std::array<std::array<uint32_t,cell>,4>,regionCount> bodySupport{};
     std::array<unsigned,4> approximateRoles{}; // per-side material rows with borrowed, not exact art
+    std::array<unsigned,4> approximateColorRoles{}; // proven mask, neutral unseen accents
     // A generic cut is allowed only when all visible sources in that slot
     // independently agree. Exact old layers and conflicting cuts keep the
     // pre-existing generic geometry, never grant a new material or region.
@@ -362,10 +427,24 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
             const unsigned char *image = nullptr;
             if (!resolve(i, side, image))
                 return false;
+            // A real head-area covering layer whose alternate is unknown
+            // cannot prove the iris is exposed on that side. Suppress only
+            // the already enrolled eye texels for that alternate, never
+            // manufacture an opaque cover or remove the actual native eye.
+            if (l.unprovenEyeSides & (1u<<side)) {
+                for (auto iris : {NativeIris::Left,NativeIris::Right}) {
+                    const int x=irisX(iris,side);
+                    if (x>=0)
+                        std::fill_n(result.rgba.data()+
+                            (size_t(eyeRow*cell+6)*width+side*cell+unsigned(x))*4,4,uint8_t(0));
+                }
+            }
             if (!image)
                 continue;
             if (l.approximateSides & (1u << side))
                 result.approximateRoles[side] |= bit(l.hint.role);
+            if (l.approximateColorSides & (1u << side))
+                result.approximateColorRoles[side] |= bit(l.hint.role);
             for (int y = 0; y < int(cell); ++y)
                 for (int x = 0; x < int(cell); ++x) {
                     const unsigned char *src = image + (cell * y + x) * 4;
@@ -409,6 +488,16 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                         std::fill_n(markPixel(l.hint.region,offset),4,uint8_t(0));
                     }
                     auto eye = result.rgba.data() + (size_t(eyeRow)*cell*width+offset)*4;
+                    // A later exact flat lens/mask blends over an existing
+                    // iris exactly as in the native sprite. Flat detail is
+                    // part of the underlying material, not a second mesh:
+                    // leaving a bright raw iris on top would ignore the
+                    // observed translucent glass. Never mint an absent iris,
+                    // and do not double-blend separate hair/helmet shells.
+                    if (!l.eyePatch && isFlatDetail(l.hint.role) &&
+                            !(l.unprovenEyeSides & (1u<<side)) &&
+                            eye[3] > 8 && alpha*255.f < 254.5f)
+                        blend(eye,color);
                     // Hair is now on a separate enlarged shell. A later
                     // opaque native overlay (e.g. helmet) must occlude it at
                     // exactly the corresponding cardinal texel, rather than

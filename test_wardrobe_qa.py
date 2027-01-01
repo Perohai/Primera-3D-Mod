@@ -50,6 +50,16 @@ class WardrobeAuditTests(unittest.TestCase):
             with path.open('a') as f:f.write('wardrobe-outer-0-l08-s\t0\t7\t1\n')
             with self.assertRaises(ValueError):qa.read_table(path,{'wardrobe-outer-0-l08-s':{}},True)
 
+    def test_baseline_delta_distinguishes_fallback_from_issue_fix(self):
+        def row(case,model,issues):
+            return {'case':case,'icon':'x','state':'x','phase':0,'direction':'e','role':'Outer',
+                    'model':model,'reason':'Model' if model else 'ExactShell','issues':issues}
+        before=[row('x',1,'s:side'),row('y',0,''),row('z',1,'')]
+        after=[row('x',1,''),row('y',1,''),row('z',0,'')]
+        _,stats=qa.compare_findings(before,after)
+        self.assertEqual(dict(stats),{'matched_cases':3,'gained_model_cases':1,'lost_model_cases':1,
+            'cleared_issue_cases':1,'new_issue_cases':0})
+
     def test_paired_source_consensus_exact_and_common(self):
         class Source:
             # Two four-direction states, E exact aliases and distinct S/N.

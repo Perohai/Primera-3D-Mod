@@ -64,7 +64,7 @@ def derive_neutral(a,b,observed):
     return raw if raw in (a,b) else None
 
 
-def read_states(path):
+def read_states(path, wanted=STATES):
     with Image.open(path) as im:
         meta=im.info.get('Description','')
         w,h,cols,layout=_sheet_description(meta,im.size)
@@ -75,7 +75,7 @@ def read_states(path):
     index=0
     for block,(dirs,count) in zip(re.split(r'^state\s*=',meta,flags=re.M)[1:],layout):
         name=block.splitlines()[0].strip().strip('"')
-        if name in STATES:
+        if name in wanted:
             if name in states or dirs!=4 or count!=1:
                 return {}
             raw=[]
@@ -87,7 +87,7 @@ def read_states(path):
     return states
 
 
-def all_received_aliases(root,observed):
+def all_received_aliases(root,observed,received=RECEIVED):
     """Check the complete current DMI corpus, not only worn sources."""
     alpha=observed[3::4]
     actual=set()
@@ -110,7 +110,7 @@ def all_received_aliases(root,observed):
                     scanned+=1
                     if a.crop(box).tobytes()!=alpha: continue
                     raw=normalized(sheet.crop(box).tobytes())
-                    if raw==observed or fingerprint(Image.frombytes('RGBA',(32,32),raw))==RECEIVED:
+                    if raw==observed or fingerprint(Image.frombytes('RGBA',(32,32),raw))==received:
                         actual.add((source,name,j%dirs,j//dirs))
                 index+=dirs*count
     return actual,scanned
@@ -163,4 +163,87 @@ def write_vest_consensus(output,records=()):
         stream.write('inline constexpr uint64_t neutralVestViews[][5] = {{0,0,0,0,0},\n')
         for source,views in sorted(records):
             stream.write('{'+','.join(f'0x{h:016x}ull' for h in (source,*views))+'},\n')
+        stream.write('};\n')
+
+
+# Pinned ordinary insulated gloves and CE variant share N exact art; the
+# inherited S native cardinal disambiguates ordinary yellow (separate
+# exact cardinal table), but N does not. Only N takes this neutral path.
+GLOVE_SOURCE = 'icons/mob/clothing/hands.dmi'
+GLOVE_SHA256 = '385616de73284b6c6837a557161d0debcfcee072117f623c5ea895dbae8044d4'
+GLOVE_STATES = ('yellow', 'ce_insuls')
+GLOVE_RECEIVED = 0x7e7d3045ace43115
+
+
+def derive_neutral_glove(a,b,observed):
+    """Choose a whole authored pattern, never splice ambiguous texels.
+
+    The yellow/CE alternatives differ in shading as well as optional grey
+    markings. Where multiple choices share an observed yellow, a single
+    texel cannot prove the pattern. Require exactly one whole candidate
+    using only observed RGB at all differing positions; preserve common
+    pixels and alpha, and refuse if both whole patterns are plausible.
+    """
+    if any(len(raw)!=4096 for raw in (a,b,observed)):
+        return None
+    a,b,observed=map(normalized,(a,b,observed))
+    if a[3::4]!=b[3::4] or any(x not in (0,255) for x in a[3::4]+observed[3::4]):
+        return None
+    palette={observed[i:i+3] for i in range(0,4096,4) if observed[i+3]==255}
+    if not palette:
+        return None
+    if a==b:
+        return a
+    choices=[]
+    for candidate in (a,b):
+        if all(candidate[i:i+3] in palette for i in range(0,4096,4)
+               if a[i:i+4]!=b[i:i+4]):
+            choices.append(candidate)
+    return choices[0] if len(choices)==1 else None
+
+
+def collect_glove_consensus(root,table):
+    if not (root/'icons').is_dir() or not (root/'modular_bandastation').is_dir():
+        return ()
+    path=root/GLOVE_SOURCE
+    if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=GLOVE_SHA256:
+        return ()
+    if table.get(GLOVE_RECEIVED)!=(('Gloves','None'),3,(UNKNOWN,GLOVE_RECEIVED,UNKNOWN,UNKNOWN)):
+        return ()
+    try:
+        states=read_states(path,GLOVE_STATES)
+        if set(states)!=set(GLOVE_STATES): return ()
+        a,b=(states[name] for name in GLOVE_STATES)
+        observed=a[1]
+        if (observed!=a[0] or observed!=b[1] or observed in (a[2],a[3],b[0],b[2],b[3])
+                or fingerprint(Image.frombytes('RGBA',(32,32),observed))!=GLOVE_RECEIVED):
+            return ()
+        neutral=[]
+        for side,(aa,bb) in enumerate(zip(a,b)):
+            raw=derive_neutral_glove(aa,bb,observed)
+            # Do not select independent guesses. Each neutral alternate
+            # must be the same actually authored ordinary yellow frame.
+            if raw!=aa: return ()
+            h=fingerprint(Image.frombytes('RGBA',(32,32),raw))
+            record=table.get(h)
+            if not record or record[0]!=('Gloves','None') or not (record[1] & (1<<side)):
+                return ()
+            neutral.append(h)
+        aliases,count=all_received_aliases(root,observed,GLOVE_RECEIVED)
+        if aliases!={(GLOVE_SOURCE,'yellow',0,0),(GLOVE_SOURCE,'yellow',1,0),
+                    (GLOVE_SOURCE,'ce_insuls',1,0)}:
+            print('Glove neutral consensus declined: unverified source alias')
+            return ()
+        print('Glove neutral consensus: exact alpha, ambiguous accent only;',count,'32px native frames checked')
+        return ((GLOVE_RECEIVED,1,tuple(neutral)),)
+    except (OSError,ValueError):
+        return ()
+
+
+def write_glove_consensus(output,records=()):
+    with output.open('a',encoding='ascii',newline='\n') as stream:
+        stream.write('// Reviewed neutral glove consensus: native N only; exact alpha, unknown alternate accent omitted.\n')
+        stream.write('inline constexpr uint64_t neutralGloveViews[][6] = {{0,0,0,0,0,0},\n')
+        for source,side,views in sorted(records):
+            stream.write('{'+','.join(f'0x{h:016x}ull' for h in (source,side,*views))+'},\n')
         stream.write('};\n')

@@ -412,7 +412,7 @@ constexpr bool has(EyeSource a, EyeSource b) {
 template<class Emit> inline void emitEyes(Mask parts, EyeSource negativeX,
                                          EyeSource positiveX, Emit &&emit) {
     if (!(parts & bit(Part::Head))) return;
-    constexpr float bottom = 26.43f, top = 27.21f;
+    constexpr float bottom = 26.30f, top = 27.34f;
     // Both z values lie between the same two head rings. Match that
     // actual tapered front face rather than a free-floating rectangle.
     auto surface = [](float z) {
@@ -432,8 +432,14 @@ template<class Emit> inline void emitEyes(Mask parts, EyeSource negativeX,
     };
     // Vertices wind outward (+Y on the front, +/-X on the outer
     // bevel). No eye geometry on the back, crown, or skin cap.
-    constexpr float inner=.62f, outer=1.46f, bevel=1.67f;
-    constexpr float frontDepth=.22f, edgeDepth=.025f;
+    // Preserve the original eye centre and exact source texel, but give
+    // the visible iris roughly one native pixel of height. The old profile
+    // bevel projected to less than .2 pixels along the view, making a
+    // real eye almost disappear at gameplay distance. The broader bevel
+    // remains attached to the tapered face; its width exceeds its depth
+    // so the outward normal never exposes it at rear-quarter angles.
+    constexpr float inner=.54f, outer=1.49f, bevel=1.92f;
+    constexpr float frontDepth=.39f, edgeDepth=.025f;
     if (has(negativeX,EyeSource::Front))
         patch(Side::Front,14.5f,-inner,-outer,frontDepth,frontDepth);
     if (has(negativeX,EyeSource::Right))

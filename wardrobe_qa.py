@@ -402,13 +402,38 @@ def analyze_batch(folder,results):
                          'sheet':str((results/(case+'.bmp')).name) if (results/(case+'.bmp')).is_file() else ''})
     return findings
 
+def compare_findings(before,after):
+    prior={r['case']:r for r in before};rows=[];counts=Counter()
+    for final in after:
+        old=prior.get(final['case'])
+        if old is None:continue
+        old_issues=set(filter(None,old['issues'].split(';')))
+        final_issues=set(filter(None,final['issues'].split(';')))
+        row={'case':final['case'],'icon':final['icon'],'state':final['state'],'phase':final['phase'],
+             'direction':final['direction'],'role':final['role'],
+             'before_model':old['model'],'after_model':final['model'],
+             'before_reason':old['reason'],'after_reason':final['reason'],
+             'before_issues':old['issues'],'after_issues':final['issues'],
+             'cleared_issues':';'.join(sorted(old_issues-final_issues)),
+             'new_issues':';'.join(sorted(final_issues-old_issues))}
+        rows.append(row);counts['matched_cases']+=1
+        counts['gained_model_cases']+=not old['model'] and bool(final['model'])
+        counts['lost_model_cases']+=bool(old['model']) and not final['model']
+        counts['cleared_issue_cases']+=bool(old_issues) and not final_issues
+        counts['new_issue_cases']+=bool(final_issues-old_issues)
+    return rows,counts
+
 def audit(args):
-    plan=json.loads((args.plan/'plan.json').read_text(encoding='utf-8'));findings=[];unrun=[]
+    plan=json.loads((args.plan/'plan.json').read_text(encoding='utf-8'));findings=[];unrun=[];before=[]
     for batch in plan['batches']:
         folder=args.plan/batch['name'];result=args.results/batch['name']
         if not (result/'wardrobe.tsv').is_file() or not (result/'metrics.tsv').is_file():
             unrun.append(batch);continue
         findings+=analyze_batch(folder,result)
+        if args.baseline_results:
+            old=args.baseline_results/batch['name']
+            if (old/'wardrobe.tsv').is_file() and (old/'metrics.tsv').is_file():
+                before+=analyze_batch(folder,old)
     geometry=defaultdict(set)
     for r in findings:
         if r['model'] and r['fixture']=='isolated' and r['geometry_hash'] not in ('0','0000000000000000'):
@@ -433,6 +458,15 @@ def audit(args):
     report={'counts':dict(counts),'plan_counts':plan['counts'],'unrun_batches':unrun,'mode':mode,
             'fallback_reasons':dict(Counter(r['reason'] for r in findings if r['status']=='fallback')),
             'source_asset_commit':plan['pinned_asset_commit']}
+    if args.baseline_results:
+        comparison,delta=compare_findings(before,findings)
+        report['comparison']=dict(delta)
+        oldmode=args.baseline_results/'mode.json'
+        report['baseline_mode']=json.loads(oldmode.read_text(encoding='utf-8')) if oldmode.is_file() else {'mode':'unknown'}
+        fields=('case','icon','state','phase','direction','role','before_model','after_model','before_reason','after_reason',
+                'before_issues','after_issues','cleared_issues','new_issues')
+        with (args.output/'before-after.csv').open('w',encoding='utf-8-sig',newline='') as stream:
+            writer=csv.DictWriter(stream,fields);writer.writeheader();writer.writerows(comparison)
     (args.output/'report.json').write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     print(json.dumps(report,indent=2,ensure_ascii=False))
     return int(args.strict and (counts['automated_issue_cases'] or unrun))
@@ -479,7 +513,7 @@ def main():
     a.add_argument('--outfit',type=Path);a.add_argument('--priority-plan',type=Path);a.add_argument('--risk-json',type=Path,help='Optional external source-risk shortlist: path/state/current/target/hash; all phases/cardinals of each selected state are still tested')
     a=s.add_parser('run');a.add_argument('plan',type=Path);a.add_argument('harness',type=Path);a.add_argument('results',type=Path)
     a.add_argument('--max-batches',type=int,default=0);a.add_argument('--fast',action='store_true');a.add_argument('--save',action='store_true');a.add_argument('--resume',action='store_true');a.add_argument('--mannequin-only',action='store_true',help='Diagnostic isolation when default legacy suite is blocked; never sufficient for release')
-    a=s.add_parser('audit');a.add_argument('plan',type=Path);a.add_argument('results',type=Path);a.add_argument('output',type=Path);a.add_argument('--strict',action='store_true')
+    a=s.add_parser('audit');a.add_argument('plan',type=Path);a.add_argument('results',type=Path);a.add_argument('output',type=Path);a.add_argument('--strict',action='store_true');a.add_argument('--baseline-results',type=Path)
     args=p.parse_args()
     if args.command=='prepare':
         if not 1<=args.batch_size<=128 or args.max_states<0:raise ValueError('Batch size 1..128; nonnegative state limit')
