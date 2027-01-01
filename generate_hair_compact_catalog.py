@@ -19,7 +19,8 @@ STATES = {
             'hair_bowlcut_over_eyes','hair_d','hair_poofy','hair_bedheadv4',
             'hair_bigflattop','hair_crewcut','hair_bobcurl','hair_ombre',
             'hair_bob2','hair_lowfade','hair_nofade','hair_volaju'),
-    MODULAR: ('messy_chop','coffee_house','volaju','stride'),
+    # messy_chop kept generic: actual D3D native clear profile iris disappears.
+    MODULAR: ('coffee_house','volaju','stride'),
 }
 
 

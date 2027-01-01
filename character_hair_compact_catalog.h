@@ -189,20 +189,6 @@ inline constexpr CompactData compactCuts[] = {
         {{12,19},{0,0},{10,16},{16,22}},
         {{0,0},{0,0},{10,15},{17,22}},
      }},
-    // modular_bandastation/customization/icons/sprite_accessories/hair.dmi#messy_chop
-    {{{0x8d88e1087e9aedecull,0x55d09c48b11774fbull,0xc38358a0391cbc9dull,0x8324b231c972ce62ull}},
-     2,12,{
-        {{13,18},{13,18},{13,21},{11,19}},
-        {{12,19},{12,19},{12,21},{11,20}},
-        {{11,20},{11,20},{10,20},{12,22}},
-        {{10,20},{11,21},{11,21},{11,21}},
-        {{11,21},{10,20},{11,21},{11,21}},
-        {{11,20},{11,20},{11,18},{13,21}},
-        {{10,20},{11,21},{10,19},{14,22}},
-        {{11,20},{11,20},{12,21},{11,20}},
-        {{12,19},{12,20},{11,20},{12,21}},
-        {{13,18},{12,19},{13,17},{15,19}},
-     }},
     // modular_bandastation/customization/icons/sprite_accessories/hair.dmi#coffee_house
     {{{0x931f95ab59092aa1ull,0xa67fbfc020b15bf6ull,0x13eecffb0e951482ull,0xb6831b5395e78806ull}},
      1,10,{

@@ -25,7 +25,7 @@ static void equalFaces(const std::vector<Face> &a,const std::vector<Face> &b) {
 int main() {
     namespace D=CharacterHair::detail;
     constexpr auto count=std::size(D::compactCuts);
-    assert(count==20&&D::compactFaceLimit==107);
+    assert(count==19&&D::compactFaceLimit==107);
     assert(!compactCutFrames(0)&&!compactCutFrames(255));
     assert(!compactCutSource(0,32,32,0)&&!compactCutSource(0x1234,32,32,2));
     unsigned minFaces=D::compactFaceLimit,maxFaces=0;
@@ -84,7 +84,13 @@ int main() {
         p.sides=0;p.compactCut=cut;
         assert(capture(p).empty());
     }
-    for(unsigned s=0;s<4;++s)assert(!compactCutSource(coffeehouseFrames[s],32,32,s));
+    // Exact messy_chop formerly caused two actual clear profile iris losses.
+    // Keep all four native views on the unchanged generic path.
+    constexpr uint64_t rejectedMessyChop[] = {0x8d88e1087e9aedecull, 0x55d09c48b11774fbull, 0xc38358a0391cbc9dull, 0x8324b231c972ce62ull};
+    for(unsigned s=0;s<4;++s) {
+        assert(!compactCutSource(coffeehouseFrames[s],32,32,s));
+        assert(!compactCutSource(rejectedMessyChop[s],32,32,s));
+    }
     std::printf("Compact exact hair: %u source groups, %u..%u quads; %zu bytes shared fixed mesh cache. Partial/unknown/local fallback pass.\n",
                 unsigned(count),minFaces,maxFaces,sizeof(D::compactMeshes()));
 }
