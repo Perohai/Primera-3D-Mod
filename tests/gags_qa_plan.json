@@ -1,0 +1,3342 @@
+[
+  {
+    "key": "jumpsuit-jumpsuit",
+    "icon": "icons/mob/clothing/under/color.dmi",
+    "config": "jumpsuit_worn",
+    "state": "jumpsuit",
+    "cut": "Uniform",
+    "role": "Uniform",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "blue",
+        "colors": "#52aecc",
+        "dm_source": "code/modules/clothing/under/color.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      },
+      {
+        "name": "red",
+        "colors": "#eb0c07",
+        "dm_source": "code/modules/clothing/under/color.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      },
+      {
+        "name": "grey",
+        "colors": "#b3b3b3",
+        "dm_source": "code/modules/clothing/under/color.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      },
+      {
+        "name": "collapsed",
+        "colors": "#000000",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "incomplete",
+          "incomplete"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jumpsuit-jumpsuit-d",
+    "icon": "icons/mob/clothing/under/color.dmi",
+    "config": "jumpsuit_worn",
+    "state": "jumpsuit_d",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "blue",
+        "colors": "#52aecc",
+        "dm_source": "code/modules/clothing/under/color.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jumpsuit-jumpskirt",
+    "icon": "icons/mob/clothing/under/color.dmi",
+    "config": "jumpsuit_worn",
+    "state": "jumpskirt",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "blue",
+        "colors": "#52aecc",
+        "dm_source": "code/modules/clothing/under/color.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jumpsuit-jumpskirt-d",
+    "icon": "icons/mob/clothing/under/color.dmi",
+    "config": "jumpsuit_worn",
+    "state": "jumpskirt_d",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "blue",
+        "colors": "#52aecc",
+        "dm_source": "code/modules/clothing/under/color.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jumpsuit-prison-jumpsuit",
+    "icon": "icons/mob/clothing/under/color.dmi",
+    "config": "jumpsuit_prison_worn",
+    "state": "jumpsuit",
+    "cut": "Uniform",
+    "role": "Uniform",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "prison-orange",
+        "colors": "#ff8300",
+        "dm_source": "code/modules/clothing/under/jobs/security.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jumpsuit-prison-jumpsuit-d",
+    "icon": "icons/mob/clothing/under/color.dmi",
+    "config": "jumpsuit_prison_worn",
+    "state": "jumpsuit_d",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "prison-orange",
+        "colors": "#ff8300",
+        "dm_source": "code/modules/clothing/under/jobs/security.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jumpsuit-prison-jumpskirt",
+    "icon": "icons/mob/clothing/under/color.dmi",
+    "config": "jumpsuit_prison_worn",
+    "state": "jumpskirt",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "prison-orange",
+        "colors": "#ff8300",
+        "dm_source": "code/modules/clothing/under/jobs/security.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jumpsuit-prison-jumpskirt-d",
+    "icon": "icons/mob/clothing/under/color.dmi",
+    "config": "jumpsuit_prison_worn",
+    "state": "jumpskirt_d",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "prison-orange",
+        "colors": "#ff8300",
+        "dm_source": "code/modules/clothing/under/jobs/security.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jeans-jeans",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "jeans_worn",
+    "state": "jeans",
+    "cut": "Trousers",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91",
+    "palettes": [
+      {
+        "name": "native-denim",
+        "colors": "#787878#723E0E#4D7EAC",
+        "dm_source": "code/modules/clothing/under/pants.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-sand",
+        "colors": "#c3ccdf#553018#bfb982",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jeans-jeans-d",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "jeans_worn",
+    "state": "jeans_d",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91",
+    "palettes": [
+      {
+        "name": "native-denim",
+        "colors": "#787878#723E0E#4D7EAC",
+        "dm_source": "code/modules/clothing/under/pants.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "slacks-slacks",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "slacks_worn",
+    "state": "slacks",
+    "cut": "Trousers",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91",
+    "palettes": [
+      {
+        "name": "native-slacks",
+        "colors": "#575757#3E3E3E#75634F",
+        "dm_source": "code/modules/clothing/under/pants.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-teal",
+        "colors": "#e4b32a#242020#2a93a3",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "slacks-slacks-d",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "slacks_worn",
+    "state": "slacks_d",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91",
+    "palettes": [
+      {
+        "name": "native-slacks",
+        "colors": "#575757#3E3E3E#75634F",
+        "dm_source": "code/modules/clothing/under/pants.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "shorts-shorts",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "shorts",
+    "state": "shorts",
+    "cut": "Trousers",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91",
+    "palettes": [
+      {
+        "name": "red",
+        "colors": "#E43F3F#A81818#A81818",
+        "dm_source": "code/modules/clothing/under/shorts.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "blue",
+        "colors": "#3F68E4#183CA8#183CA8",
+        "dm_source": "code/modules/clothing/under/shorts.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom",
+        "colors": "#d4b15d#3a4148#80b669",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jeanshorts-jeanshorts",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "jeanshorts",
+    "state": "jeanshorts",
+    "cut": "Trousers",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91",
+    "palettes": [
+      {
+        "name": "native-denim",
+        "colors": "#787878#723E0E#4D7EAC",
+        "dm_source": "code/modules/clothing/under/shorts.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom",
+        "colors": "#c3ccdf#553018#bfb982",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "buttondown-slacks-buttondown-slacks",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "buttondown_slacks_worn",
+    "state": "buttondown_slacks",
+    "cut": "Uniform",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91#d6a245",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#EEEEEE#EE8E2E#222227#D8D39C",
+        "dm_source": "code/modules/clothing/under/costume.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "service",
+        "colors": "#EEEEEE#CBDBFC#17171B#222227",
+        "dm_source": "code/modules/clothing/under/costume.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "lawyer",
+        "colors": "#EEEEEE#CBDBFC#17171B#2B65A8",
+        "dm_source": "code/modules/clothing/under/jobs/civilian/civilian.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "buttondown-slacks-buttondown-slacks-d",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "buttondown_slacks_worn",
+    "state": "buttondown_slacks_d",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91#d6a245",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#EEEEEE#EE8E2E#222227#D8D39C",
+        "dm_source": "code/modules/clothing/under/costume.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "buttondown-shorts-buttondown-shorts",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "buttondown_shorts_worn",
+    "state": "buttondown_shorts",
+    "cut": "Uniform",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91#d6a245",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#EEEEEE#EE8E2E#222227#D8D39C",
+        "dm_source": "code/modules/clothing/under/costume.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      },
+      {
+        "name": "custom",
+        "colors": "#d3b8d5#6041f1#2b2a23#c8b86f",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "buttondown-shorts-buttondown-shorts-d",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "buttondown_shorts_worn",
+    "state": "buttondown_shorts_d",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91#d6a245",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#EEEEEE#EE8E2E#222227#D8D39C",
+        "dm_source": "code/modules/clothing/under/costume.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "buttondown-skirt-buttondown-skirt",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "buttondown_skirt_worn",
+    "state": "buttondown_skirt",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91#d6a245",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#EEEEEE#EE8E2E#222227#D8D39C",
+        "dm_source": "code/modules/clothing/under/costume.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "buttondown-skirt-buttondown-skirt-d",
+    "icon": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
+    "config": "buttondown_skirt_worn",
+    "state": "buttondown_skirt_d",
+    "cut": "None",
+    "role": "Uniform",
+    "reference_palette": "#b7e327#31a7eb#ef5c91#d6a245",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#EEEEEE#EE8E2E#222227#D8D39C",
+        "dm_source": "code/modules/clothing/under/costume.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "sweater-sweater",
+    "icon": "icons/mob/clothing/suits/jacket.dmi",
+    "config": "sweater",
+    "state": "sweater",
+    "cut": "Jacket",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#414344",
+        "dm_source": "code/modules/clothing/suits/jacket.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "unstable-direction",
+          "ambiguous-family",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      },
+      {
+        "name": "custom-blue",
+        "colors": "#318be8",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "unstable-direction",
+          "ambiguous-family",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "sweater-sweater-t",
+    "icon": "icons/mob/clothing/suits/jacket.dmi",
+    "config": "sweater",
+    "state": "sweater_t",
+    "cut": "Jacket",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#414344",
+        "dm_source": "code/modules/clothing/suits/jacket.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "unstable-direction",
+          "ambiguous-family",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      },
+      {
+        "name": "custom-blue",
+        "colors": "#318be8",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "unstable-direction",
+          "ambiguous-family",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jacket-lawyer-jacket-lawyer",
+    "icon": "icons/mob/clothing/suits/jacket.dmi",
+    "config": "jacket_lawyer",
+    "state": "jacket_lawyer",
+    "cut": "None",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "native",
+        "colors": "#ffffff",
+        "dm_source": "code/modules/clothing/suits/jobs.dm",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "known",
+          "known",
+          "known",
+          "known"
+        ]
+      },
+      {
+        "name": "custom",
+        "colors": "#318be8",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jacket-lawyer-jacket-lawyer-t",
+    "icon": "icons/mob/clothing/suits/jacket.dmi",
+    "config": "jacket_lawyer",
+    "state": "jacket_lawyer_t",
+    "cut": "None",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "native",
+        "colors": "#ffffff",
+        "dm_source": "code/modules/clothing/suits/jobs.dm",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "known",
+          "known",
+          "known",
+          "known"
+        ]
+      },
+      {
+        "name": "custom",
+        "colors": "#318be8",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "blazer-blazer",
+    "icon": "icons/mob/clothing/suits/jacket.dmi",
+    "config": "blazer",
+    "state": "blazer",
+    "cut": "Jacket",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#414344",
+        "dm_source": "code/modules/clothing/suits/jacket.dm",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "Jacket",
+          "Jacket",
+          "Jacket",
+          "Jacket"
+        ],
+        "proof_status": [
+          "valid",
+          "valid",
+          "valid",
+          "valid"
+        ],
+        "bench_side": 0
+      },
+      {
+        "name": "custom-bright",
+        "colors": "#efa34a",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "Jacket",
+          "Jacket",
+          "Jacket",
+          "Jacket"
+        ],
+        "proof_status": [
+          "valid",
+          "valid",
+          "valid",
+          "valid"
+        ]
+      },
+      {
+        "name": "white-exact",
+        "colors": "#ffffff",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "known",
+          "known",
+          "known",
+          "known"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "trenchcoat-trenchcoat",
+    "icon": "icons/mob/clothing/suits/jacket.dmi",
+    "config": "trenchcoat",
+    "state": "trenchcoat",
+    "cut": "Labcoat",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#414344",
+        "dm_source": "code/modules/clothing/suits/jacket.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "unstable-direction",
+          "ambiguous-family",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      },
+      {
+        "name": "custom-teal",
+        "colors": "#20af9c",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "unstable-direction",
+          "ambiguous-family",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "trenchcoat-trenchcoat-t",
+    "icon": "icons/mob/clothing/suits/jacket.dmi",
+    "config": "trenchcoat",
+    "state": "trenchcoat_t",
+    "cut": "Labcoat",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#414344",
+        "dm_source": "code/modules/clothing/suits/jacket.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "unstable-direction",
+          "ambiguous-family",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      },
+      {
+        "name": "custom-teal",
+        "colors": "#20af9c",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "unstable-direction",
+          "ambiguous-family",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jacket-oversized-jacket-oversized",
+    "icon": "icons/mob/clothing/suits/jacket.dmi",
+    "config": "jacket_oversized",
+    "state": "jacket_oversized",
+    "cut": "Jacket",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#414344",
+        "dm_source": "code/modules/clothing/suits/jacket.dm",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "Jacket",
+          "Jacket",
+          "Jacket",
+          "Jacket"
+        ],
+        "proof_status": [
+          "valid",
+          "valid",
+          "valid",
+          "valid"
+        ]
+      },
+      {
+        "name": "custom-violet",
+        "colors": "#ba63cc",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "Jacket",
+          "Jacket",
+          "Jacket",
+          "Jacket"
+        ],
+        "proof_status": [
+          "valid",
+          "valid",
+          "valid",
+          "valid"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "fancy-coat-fancy-coat",
+    "icon": "icons/mob/clothing/suits/jacket.dmi",
+    "config": "fancy_coat",
+    "state": "fancy_coat",
+    "cut": "Labcoat",
+    "role": "Outer",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "default",
+        "colors": "#EDE3DC#414344",
+        "dm_source": "code/modules/clothing/suits/jacket.dm",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "Labcoat",
+          "Labcoat",
+          "Labcoat",
+          "Labcoat"
+        ],
+        "proof_status": [
+          "valid",
+          "valid",
+          "valid",
+          "valid"
+        ],
+        "bench_side": 0
+      },
+      {
+        "name": "custom",
+        "colors": "#d4e4a8#7e486e",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "Labcoat",
+          "Labcoat",
+          "Labcoat",
+          "Labcoat"
+        ],
+        "proof_status": [
+          "valid",
+          "valid",
+          "valid",
+          "valid"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "labcoat-labcoat-job",
+    "icon": "icons/mob/clothing/suits/labcoat.dmi",
+    "config": "labcoat",
+    "state": "labcoat_job",
+    "cut": "Labcoat",
+    "role": "Outer",
+    "reference_palette": "#b7e327#31a7eb#ef5c91#d6a245",
+    "palettes": [
+      {
+        "name": "genetics",
+        "colors": "#EEEEEE#4A77A1#4A77A1#7095C2",
+        "dm_source": "code/modules/clothing/suits/labcoat.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "chemist",
+        "colors": "#EEEEEE#F17420#F17420#EB6F2C",
+        "dm_source": "code/modules/clothing/suits/labcoat.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "science",
+        "colors": "#EEEEEE#7E1980#7E1980#B347A1",
+        "dm_source": "code/modules/clothing/suits/labcoat.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom",
+        "colors": "#e8e1bd#2c83ac#aacf28#8146d9",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "labcoat-labcoat-job-t",
+    "icon": "icons/mob/clothing/suits/labcoat.dmi",
+    "config": "labcoat",
+    "state": "labcoat_job_t",
+    "cut": "Labcoat",
+    "role": "Outer",
+    "reference_palette": "#b7e327#31a7eb#ef5c91#d6a245",
+    "palettes": [
+      {
+        "name": "genetics",
+        "colors": "#EEEEEE#4A77A1#4A77A1#7095C2",
+        "dm_source": "code/modules/clothing/suits/labcoat.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "chemist",
+        "colors": "#EEEEEE#F17420#F17420#EB6F2C",
+        "dm_source": "code/modules/clothing/suits/labcoat.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "science",
+        "colors": "#EEEEEE#7E1980#7E1980#B347A1",
+        "dm_source": "code/modules/clothing/suits/labcoat.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom",
+        "colors": "#e8e1bd#2c83ac#aacf28#8146d9",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "sneakers-sneakers",
+    "icon": "icons/mob/clothing/feet.dmi",
+    "config": "sneakers",
+    "state": "sneakers",
+    "cut": "Boots",
+    "role": "Shoes",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "blue",
+        "colors": "#4f88df#ffffff",
+        "dm_source": "code/modules/clothing/shoes/sneakers.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "red",
+        "colors": "#a52f29#ffffff",
+        "dm_source": "code/modules/clothing/shoes/sneakers.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "white",
+        "colors": "#ffffff#ffffff",
+        "dm_source": "code/modules/clothing/shoes/sneakers.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "default",
+        "colors": "#2d2d33#ffffff",
+        "dm_source": "code/modules/clothing/shoes/sneakers.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "sneakers-orange-sneakers",
+    "icon": "icons/mob/clothing/feet.dmi",
+    "config": "sneakers_orange",
+    "state": "sneakers",
+    "cut": "Boots",
+    "role": "Shoes",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "orange",
+        "colors": "#d15b1b#ffffff",
+        "dm_source": "code/modules/clothing/shoes/sneakers.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "sneakers-orange-sneakers-chained",
+    "icon": "icons/mob/clothing/feet.dmi",
+    "config": "sneakers_orange",
+    "state": "sneakers_chained",
+    "cut": "Boots",
+    "role": "Shoes",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "orange",
+        "colors": "#d15b1b#ffffff",
+        "dm_source": "code/modules/clothing/shoes/sneakers.dm",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "Boots",
+          "Boots",
+          "Boots",
+          "Boots"
+        ],
+        "proof_status": [
+          "valid",
+          "valid",
+          "valid",
+          "valid"
+        ],
+        "bench_side": 0
+      }
+    ]
+  },
+  {
+    "key": "sneakers-marisa-sneakers",
+    "icon": "icons/mob/clothing/feet.dmi",
+    "config": "sneakers_marisa",
+    "state": "sneakers",
+    "cut": "Boots",
+    "role": "Shoes",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "native",
+        "colors": "#2d2d33#ffffff",
+        "dm_source": "code/modules/clothing/shoes/sneakers.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "lizard-shoes-lizardboots",
+    "icon": "icons/mob/clothing/feet.dmi",
+    "config": "lizard_shoes",
+    "state": "lizardboots",
+    "cut": "Boots",
+    "role": "Shoes",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "native",
+        "colors": "#859333",
+        "dm_source": "code/modules/clothing/shoes/cowboy.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "unstable-direction",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      },
+      {
+        "name": "masterwork",
+        "colors": "#3e76a7",
+        "dm_source": "code/modules/clothing/shoes/cowboy.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "unstable-direction",
+          "unstable-direction",
+          "unstable-direction"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "jester-shoes-jester-map",
+    "icon": "icons/mob/clothing/feet.dmi",
+    "config": "jester_shoes",
+    "state": "jester_map",
+    "cut": "None",
+    "role": "Shoes",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "custom",
+        "colors": "#e11522#3388df",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "wellworn-shirt-wellworn-shirt",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "wellworn_shirt",
+    "state": "wellworn_shirt",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "white-exact",
+        "colors": "#ffffff",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "known",
+          "known",
+          "known",
+          "known"
+        ]
+      },
+      {
+        "name": "custom-blue",
+        "colors": "#499cdf",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-red",
+        "colors": "#ce3434",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "wellworn-shirt-wornout-shirt",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "wellworn_shirt",
+    "state": "wornout_shirt",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "white-exact",
+        "colors": "#ffffff",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "known",
+          "known",
+          "known",
+          "known"
+        ]
+      },
+      {
+        "name": "custom-blue",
+        "colors": "#499cdf",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-red",
+        "colors": "#ce3434",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "wellworn-shirt-messyworn-shirt",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "wellworn_shirt",
+    "state": "messyworn_shirt",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "white-exact",
+        "colors": "#ffffff",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "known",
+          "known",
+          "known",
+          "known"
+        ]
+      },
+      {
+        "name": "custom-blue",
+        "colors": "#499cdf",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-red",
+        "colors": "#ce3434",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "wellworn-shirt-skub-wellworn-shirt-pro-skub",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "wellworn_shirt_skub",
+    "state": "wellworn_shirt_pro_skub",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "native",
+        "colors": "#FFFF4D",
+        "dm_source": "code/modules/clothing/suits/shirt.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-green",
+        "colors": "#81bf5e",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "wellworn-shirt-skub-wellworn-shirt-anti-skub",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "wellworn_shirt_skub",
+    "state": "wellworn_shirt_anti_skub",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "native",
+        "colors": "#FFFF4D",
+        "dm_source": "code/modules/clothing/suits/shirt.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-green",
+        "colors": "#81bf5e",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "wellworn-shirt-graphic-wellworn-shirt-gamer",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "wellworn_shirt_graphic",
+    "state": "wellworn_shirt_gamer",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "native-logo",
+        "colors": "#FFFFFF#46B45B",
+        "dm_source": "code/modules/clothing/suits/shirt.dm",
+        "expect": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "known",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-body-logo",
+        "colors": "#5555d0#46B45B",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "wellworn-shirt-graphic-wellworn-shirt-ian",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "wellworn_shirt_graphic",
+    "state": "wellworn_shirt_ian",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "native-logo",
+        "colors": "#FFFFFF#E1B26C",
+        "dm_source": "code/modules/clothing/suits/shirt.dm",
+        "expect": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "known",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-body-logo",
+        "colors": "#5555d0#E1B26C",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "wornout-shirt-graphic-wornout-shirt-gamer",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "wornout_shirt_graphic",
+    "state": "wornout_shirt_gamer",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "native-logo",
+        "colors": "#FFFFFF#46B45B",
+        "dm_source": "code/modules/clothing/suits/shirt.dm",
+        "expect": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "known",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-body-logo",
+        "colors": "#5555d0#46B45B",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "wornout-shirt-graphic-wornout-shirt-ian",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "wornout_shirt_graphic",
+    "state": "wornout_shirt_ian",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "native-logo",
+        "colors": "#FFFFFF#E1B26C",
+        "dm_source": "code/modules/clothing/suits/shirt.dm",
+        "expect": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "known",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-body-logo",
+        "colors": "#5555d0#E1B26C",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "messyworn-shirt-graphic-messyworn-shirt-gamer",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "messyworn_shirt_graphic",
+    "state": "messyworn_shirt_gamer",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "native-logo",
+        "colors": "#FFFFFF#46B45B",
+        "dm_source": "code/modules/clothing/suits/shirt.dm",
+        "expect": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "known",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-body-logo",
+        "colors": "#5555d0#46B45B",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "messyworn-shirt-graphic-messyworn-shirt-ian",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "messyworn_shirt_graphic",
+    "state": "messyworn_shirt_ian",
+    "cut": "Tee",
+    "role": "Outer",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "native-logo",
+        "colors": "#FFFFFF#E1B26C",
+        "dm_source": "code/modules/clothing/suits/shirt.dm",
+        "expect": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          true,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "known",
+          "veto",
+          "veto"
+        ]
+      },
+      {
+        "name": "custom-body-logo",
+        "colors": "#5555d0#E1B26C",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "veto",
+          "veto",
+          "veto",
+          "veto"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "hawaiian-shirt-hawaiian-shirt",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "hawaiian_shirt",
+    "state": "hawaiian_shirt",
+    "cut": "Shirt",
+    "role": "Outer",
+    "reference_palette": "#b7e327#31a7eb",
+    "palettes": [
+      {
+        "name": "native",
+        "colors": "#313B82#CCCFF0",
+        "dm_source": "code/modules/clothing/suits/costume.dm",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "Shirt",
+          "Shirt",
+          "Shirt",
+          "Shirt"
+        ],
+        "proof_status": [
+          "valid",
+          "valid",
+          "valid",
+          "valid"
+        ],
+        "bench_side": 0
+      },
+      {
+        "name": "custom",
+        "colors": "#D75935#B8E2EA",
+        "expect": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "Shirt",
+          "Shirt",
+          "Shirt",
+          "Shirt"
+        ],
+        "proof_status": [
+          "valid",
+          "valid",
+          "valid",
+          "valid"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "football-armor-football-armor",
+    "icon": "icons/mob/clothing/suits/costume.dmi",
+    "config": "football_armor",
+    "state": "football_armor",
+    "cut": "None",
+    "role": "Outer",
+    "reference_palette": "#b7e327",
+    "palettes": [
+      {
+        "name": "custom",
+        "colors": "#D74722",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "held-jumpsuit-negative",
+    "icon": "icons/mob/inhands/clothing/suits_lefthand.dmi",
+    "config": "jumpsuit_inhand",
+    "state": "jumpsuit",
+    "cut": "None",
+    "role": "Overlay",
+    "reference_palette": "#ffffff",
+    "palettes": [
+      {
+        "name": "held-blue",
+        "colors": "#52aecc",
+        "dm_source": "code/modules/clothing/under/color.dm",
+        "expect": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "known_exact": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "expected_cuts": [
+          "None",
+          "None",
+          "None",
+          "None"
+        ],
+        "proof_status": [
+          "none",
+          "none",
+          "none",
+          "none"
+        ]
+      }
+    ]
+  }
+]

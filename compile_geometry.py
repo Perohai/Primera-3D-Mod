@@ -10,6 +10,7 @@ from asset_utils import fingerprint, alpha_fingerprint, default_assets_root
 from compile_structures import compile_structures
 from compile_views import compile_views
 from compile_character_layers import compile_character_layers
+from compile_clothing_presets import compile_clothing_presets
 from PIL import Image, ImageChops
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -388,4 +389,5 @@ for block in re.split(r'^state\s*=', meta, flags=re.M)[1:]:
 
 compile_views(ROOT, OUTPUT / 'views.generated.bin')
 compile_character_layers(ROOT, OUTPUT / 'character_layers.generated.h')
+compile_clothing_presets(ROOT, OUTPUT / 'clothing_presets.generated.h')
 compile_structures(ROOT, OUTPUT)

@@ -21,7 +21,7 @@ ANGLES = ('S 0 deg','SE 45 deg','E 90 deg','NE 135 deg','N 180 deg','NW 225 deg'
 NATIVE_ORDER = {'s':0,'n':4,'e':2,'w':6}
 REASONS = ['Model','Disabled','ViewerAmbiguous','OtherPlane','NoChest','Anchor','Pose','LayerLimit',
            'MissingTexture','Matrix','Structural','Dimensions','Alpha','Offset','UnknownArt','Facing','Atlas',
-           'Upload','CacheLimit','Bounds','ExactShell']
+           'Upload','CacheLimit','Bounds','ExactShell','PresetProof']
 
 def load_results(manifest, results):
     data=manifest.parent/'mannequin-input.bin'

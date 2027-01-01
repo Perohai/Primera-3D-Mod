@@ -3,6 +3,8 @@
 
 #include "character_model.h"
 #include "character_layers.h"
+#include "character_preset_types.h"
+#include "character_preset_reference.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -38,6 +40,48 @@ constexpr CharacterModel::Mask coverage(Kind kind) {
         return bit(P::Torso);
     default:
         return 0;
+    }
+}
+
+// A positive source recipe chooses one common neutral cut; it never
+// authorizes garment RGB, visibility, or a hidden body region. Materials
+// remain the exact native atlas (including its existing shading, tint,
+// patterns and alpha). Unmatched/ambiguous recipes use the Stage5 path.
+inline constexpr bool compatiblePreset(Kind kind, CharacterPresets::Cut cut) {
+    using C=CharacterPresets::Cut;
+    switch(cut) {
+    case C::None:return true;
+    case C::Tee:case C::Shirt:return kind==Kind::Uniform||kind==Kind::Outer;
+    case C::Trousers:case C::Uniform:return kind==Kind::Uniform;
+    case C::Jacket:case C::Labcoat:return kind==Kind::Outer;
+    case C::Gloves:return kind==Kind::Gloves;
+    case C::Boots:return kind==Kind::Shoes;
+    }
+    return false;
+}
+
+inline constexpr CharacterModel::Mask presetCoverage(Kind kind,CharacterPresets::Cut cut,
+                                                     unsigned bottom=23) {
+    using P=CharacterModel::Part;
+    using C=CharacterPresets::Cut;
+    using CharacterModel::bit;
+    using CharacterModel::Mask;
+    constexpr Mask upper=bit(P::Torso)|bit(P::Pelvis)|bit(P::Neck)|
+        bit(P::UpperArmL)|bit(P::UpperArmR)|bit(P::ForearmL)|bit(P::ForearmR);
+    constexpr Mask trousers=bit(P::Torso)|bit(P::Pelvis)|
+        bit(P::ThighL)|bit(P::ThighR)|bit(P::ShinL)|bit(P::ShinR);
+    if(!compatiblePreset(kind,cut))return coverage(kind);
+    switch(cut) {
+    case C::Tee:case C::Shirt:
+        // Actual well-worn T-shirt art reaches source row 24. A long tee
+        // therefore needs the upper thigh hem, while a short Hawaiian
+        // shirt ends at row 22. The shin starts at native row 26.5.
+        return coverage(kind)&(upper|(bottom>23?(bit(P::ThighL)|bit(P::ThighR)):Mask(0)));
+    case C::Trousers:return coverage(kind)&trousers;
+    // Jackets/labcoats can extend below the waist, and glove/boot hem heights
+    // vary. Keep their shared topology; actual observed alpha decides which
+    // sleeve, hem, cuff and toe faces are visible. No guessed fixed length.
+    default:return coverage(kind);
     }
 }
 
@@ -149,12 +193,14 @@ struct Span {
 };
 struct Profile {
     bool valid = false, supported = false;
+    CharacterPresets::Cut cut = CharacterPresets::Cut::None;
     uint8_t sides = 0, top = 32, bottom = 0;
     std::array<std::array<Span,32>,4> spans{};
-    // Exact opaque garment texels at each source row and the region rows
-    // where every actually observed native skin pixel is already covered.
-    // No completed/borrowed skin participates in this proof.
-    std::array<std::array<uint32_t,32>,4> opaque{};
+    // Exact opaque garment texels at each source row. Region coverage for
+    // ordinary native clothes uses actual observed body support; positive
+    // neutral presets use the fixed canonical m/f geometry reference only.
+    // Neither completed skin nor a borrowed art frame grants coverage.
+    std::array<std::array<uint32_t,32>,4> opaque{}, visible{};
     std::array<std::array<uint32_t,4>,CharacterLayers::regionCount> covered{};
     // Geometry is built once on atlas cache miss; each camera frame merely
     // walks immutable faces and filters the positively known body part mask.
@@ -175,10 +221,15 @@ inline CharacterLayers::Role role(Kind k) {
     }
 }
 
-inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas) {
+inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
+                       CharacterPresets::Cut cut = CharacterPresets::Cut::None) {
     using namespace CharacterLayers;
     Profile p;
     const auto r = CharacterClothing::role(kind);
+    bool exact=true;
+    for(unsigned side=0;side<4;++side)
+        exact &= !(atlas.approximateRoles[side]&bit(r));
+    if(exact && compatiblePreset(kind,cut))p.cut=cut;
     const int rowIndex = row(r);
     if (rowIndex < 0 || !(atlas.roles & bit(r)) ||
         atlas.rgba.size() != size_t(width)*height*4)
@@ -194,6 +245,7 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas) {
                 s.left = std::min(s.left,uint8_t(x));
                 s.right = std::max(s.right,uint8_t(x+1));
                 ++s.count;
+                if(p.cut!=CharacterPresets::Cut::None)p.visible[side][y] |= uint32_t(1)<<x;
                 if (atlas.rgba[pos+3] == 255) p.opaque[side][y] |= uint32_t(1)<<x;
             }
             if (!s.visible()) continue;
@@ -201,11 +253,7 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas) {
             p.top = std::min(p.top,uint8_t(y));
             p.bottom = std::max(p.bottom,uint8_t(y+1));
             widest = std::max(widest,unsigned(s.right-s.left));
-            for(unsigned reg=0;reg<CharacterLayers::regionCount;++reg) {
-                const uint32_t body=atlas.bodySupport[reg][side][y];
-                if(!(atlas.approximateRoles[side]&bit(r)) && body && (body&p.opaque[side][y])==body)
-                    p.covered[reg][side] |= uint32_t(1)<<y;
-            }
+
         }
     }
     p.valid = p.sides && p.top < p.bottom;
@@ -220,6 +268,31 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas) {
         p.supported = p.valid && (p.sides&14u)==14u && p.top>=8 && p.bottom<=24 &&
                       widest<=13;
     } else p.supported = p.valid;
+    // A supposedly cropped upper garment with observed art below its cut
+    // is not safe to trim; retain the ordinary generic geometry instead.
+    using C=CharacterPresets::Cut;
+    if(((p.cut==C::Tee || p.cut==C::Shirt) && p.bottom>26) ||
+       (p.cut==C::Trousers && p.top<16))
+        p.cut=C::None;
+    // The dynamic proof supplied all four exact garment frames and already
+    // established a regular human rig. An E/W receipt may omit the far
+    // arm's native source pixels, so its actual bodySupport cannot define
+    // the same neutral garment mesh. The pinned union is ONLY a geometry
+    // fit reference. It never enters atlas composition, region detection,
+    // body skin completion, visibility, picking, or actual material backing.
+    static_assert(CharacterLayers::regionCount==6,"preset reference region order");
+    for(unsigned side=0;side<4;++side) {
+        if(atlas.approximateRoles[side]&bit(r))continue;
+        for(unsigned y=0;y<32;++y) {
+            if(!p.opaque[side][y])continue;
+            for(unsigned reg=0;reg<CharacterLayers::regionCount;++reg) {
+                const uint32_t support=p.cut==C::None ? atlas.bodySupport[reg][side][y] :
+                    CharacterPresets::referenceBodySupport[reg][side][y];
+                if(support && (support&p.opaque[side][y])==support)
+                    p.covered[reg][side] |= uint32_t(1)<<y;
+            }
+        }
+    }
     if(p.supported)prepare(p,kind);
     return p;
 }
@@ -491,9 +564,11 @@ inline bool coveredRow(const Profile&p,Part part,Side side,unsigned row) {
     const unsigned reg=unsigned(bodyRegion(part))-1;
     return p.covered[reg][CharacterModel::atlasColumn(side)]&(uint32_t(1)<<row);
 }
-// A complete native skin row grants permission to fit the existing opaque
-// garment pixels to that region's shell. Never extend a partially exposed
-// skin row (sleeveless shirts, fingerless gloves, open coat, high boots).
+// Exact opaque garment over a complete native skin row (ordinary clothes)
+// or a complete fixed regular-human reference row (proved neutral preset)
+// allows fitting those existing garment pixels to the region shell. The
+// fitted interval must remain opaque and contiguous; native alpha is never
+// changed, nor may a missing limb/unknown garment be established here.
 inline bool fittedRange(const Profile&p,Part part,Side side,unsigned row,Range &fit) {
     if(!coveredRow(p,part,side,row))return false;
     const auto r=nativeRange(part,side);
@@ -559,16 +634,51 @@ template<class Emit>void fitFace(const Profile&p,const Face&f,Emit&&out){
     }
 }
 
+
+// The mesh is neutral. Completely transparent native texture rectangles
+// cannot produce a visible face regardless of the actual recolour palette.
+// Use a conservative one-texel guard around the UV bounding rectangle so
+// even a sampler at cell edges cannot make a pruned triangle visible.
+inline bool visiblePresetFace(const Profile &p,const Face &f) {
+    const unsigned side=CharacterModel::atlasColumn(f.side);
+    float xmin=32.f,ymin=32.f,xmax=0.f,ymax=0.f;
+    for(const auto &uv:f.uv){
+        xmin=std::min(xmin,uv.u*32.f);xmax=std::max(xmax,uv.u*32.f);
+        ymin=std::min(ymin,uv.v*32.f);ymax=std::max(ymax,uv.v*32.f);
+    }
+    const unsigned x0=unsigned(bound(xmin-1.f,0.f,31.f)),x1=unsigned(bound(xmax+1.f,0.f,31.f));
+    const unsigned y0=unsigned(bound(ymin-1.f,0.f,31.f)),y1=unsigned(bound(ymax+1.f,0.f,31.f));
+    const uint32_t range=(~uint32_t(0)<<x0)&(~uint32_t(0)>>(31u-x1));
+    for(unsigned y=y0;y<=y1;++y)
+        if(p.visible[side][y]&range)return true;
+    return false;
+}
+
 } // namespace detail
 
 inline void prepare(Profile &p, Kind kind) {
     if(!p.supported)return;
-    auto push=[&](const CharacterModel::Face&f){p.faces.push_back(f);};
+    // Different accepted colours of the same cut share the same positions,
+    // UVs and neutral shade values. Keep palette data in the atlas; applying
+    // the recipe colours here would double-tint already composed art.
+    const bool preset=p.cut!=CharacterPresets::Cut::None;
+    auto push=[&](const CharacterModel::Face&f){
+        if(!preset || detail::visiblePresetFace(p,f))p.faces.push_back(f);
+    };
     if(kind==Kind::Headwear) detail::hat(p,push);
     else if(kind==Kind::Control) detail::control(p,push);
-    else emit(kind,CharacterModel::allParts,[&](const CharacterModel::Face&f){
+    else emit(kind,presetCoverage(kind,p.cut,p.bottom),[&](const CharacterModel::Face&f){
+        // The profile selected either the fixed preset reference coverage
+        // or the existing actual native support. UV fitting itself is
+        // identical and still samples only the exact garment atlas.
         detail::fitFace(p,f,push);
     });
+    if(preset && p.faces.empty()) {
+        // A registered recipe can still be completely outside this rig after
+        // native shifts or translucent composition. Refuse rather than make
+        // its garment disappear.
+        p.supported=false;
+    }
 }
 
 template<class Emit>

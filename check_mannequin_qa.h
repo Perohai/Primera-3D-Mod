@@ -9,6 +9,7 @@ struct MannequinPixels {
     uint32_t info[4]{};
 };
 static std::vector<MannequinPixels> mannequinPixels;
+#include "check_gags_renderer.h"
 static const void* __fastcall mannequinProvider(void*,void*,uint32_t image) {
     constexpr unsigned start=57000;
     if(image<start || image-start>=mannequinPixels.size())return nullptr;
@@ -97,12 +98,13 @@ static void saveMannequinSheet(const std::wstring& path,const std::vector<unsign
 // including actual observed extras. No GPU submission, cache rebuild, game
 // tick, IPC, FPS or server measurements. Matched old/new fixture source only.
 static void timeMannequin(FILE* report,const std::string& name,Sprite actor) {
-    if(!actor.character)return;
+    if(!actor.character&&!gagsCase(name))return;
     const auto* previous=activeCamera;
     Camera cam{480,420};cam.eyeX=43.84062f;cam.eyeY=-4.15938f;cam.eyeZ=16;
     cam.playerX=cam.eyeX;cam.playerY=cam.eyeY;cam.view={true,-.7853981634f,0};
     activeCamera=&cam;
-    Batch body{&actor.character->texture,{}},extras{&actor.character->extras,{}};
+    Batch body{actor.character?&actor.character->texture:(actor.viewAppearance?actor.viewAppearance:actor.appearance),{}};
+    Batch extras{actor.character?&actor.character->extras:nullptr,{}};
     LARGE_INTEGER freq{};QueryPerformanceFrequency(&freq);
     for(unsigned count:{1u,10u,30u}){
         std::vector<double> times;unsigned triangles=0;
@@ -111,10 +113,11 @@ static void timeMannequin(FILE* report,const std::string& name,Sprite actor) {
             unsigned submitted=0;
             for(unsigned i=0;i<count;++i){
                 body.vertices.clear();extras.vertices.clear();
-                drawCharacter(body,actor,cam,false);
+                if(actor.character)drawCharacter(body,actor,cam,false);
+                else ::sprite(body,actor,cam);
                 AimHit hit{};float depth=1e30f;pickTriangles(body,0,actor,cam,hit,depth);
                 submitted+=unsigned(body.vertices.size()/3);
-                if(actor.character->hasExtras) {
+                if(actor.character&&actor.character->hasExtras) {
                     drawCharacterExtras(extras,actor,cam);
                     pickTriangles(extras,0,actor,cam,hit,depth);
                     submitted+=unsigned(extras.vertices.size()/3);
@@ -146,7 +149,10 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
     assert(_wfopen_s(&report,reportPath.c_str(),L"wb")==0&&report);
     fprintf(report,"case\tnative\televation\toctant\tmodel\treason\tactual_facing\tregions\troles\trequire_model\tpick\tvisible\t"
                    "red\tred_largest\tblue\tblue_largest\tgreen\tgreen_largest\tgreen_top\tgreen_bottom\tcyan\tcyan_top\tcyan_bottom\tbbox_top\tbbox_bottom\n");
-    FILE* perf=nullptr;
+    FILE* perf=nullptr; FILE* gags=nullptr;
+#ifndef PRIMERA_GAGS_LEGACY_QA
+    bool testedGagsTransitions=false;
+#endif
     if(characterTestOption(L"PRIMERA_MANNEQUIN_BENCH")) {
         const auto perfPath=outputDir+L"\\bench.tsv";
         assert(GetFileAttributesW(perfPath.c_str())==INVALID_FILE_ATTRIBUTES);
@@ -168,6 +174,16 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         const std::string name(reinterpret_cast<const char*>(nameBytes),nameLength);
         for(unsigned char c:name)assert((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_');
         const std::wstring wide(name.begin(),name.end());
+        const bool isGags=gagsCase(name);
+        const unsigned targetIndex=isGags?gagsTarget(name):0;
+        assert(!isGags||targetIndex<layers);
+        if(isGags&&!gags){
+            const std::wstring path=outputDir+L"\\gags.tsv";
+            assert(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES);
+            assert(_wfopen_s(&gags,path.c_str(),L"wb")==0&&gags);
+            fprintf(gags,"case\tnative\texact_role\tmodel\tmatch_status\tcandidate\tmask\tmatch_role\tmatch_cut\tpreset_roles\tcut\traw_hash\tgeometry_hash\tfaces\tnative_mismatch\t"
+                         "proof_s\tproof_n\tproof_e\tproof_w\tatlas_s\tatlas_n\tatlas_e\tatlas_w\n");
+        }
         std::vector<std::array<unsigned char,stride>> raw(layers);
         std::vector<Sprite> scene;mannequinPixels.clear();mannequinPixels.resize(layers);
         const uint64_t cid=0x715300000001ull+(uint64_t(test)<<32);
@@ -188,8 +204,10 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             const auto* art=texture(device,nullptr,provider,image);assert(art&&art->hash==expected);
             Sprite s{icon.data(),-16.f-(float(w)-32)*.5f,-64.f-(float(h)-32)*.5f,-4,i,tint,-1};
             s.anchor={raw[0].data(),-16,-64};s.level=currentLevel;s.kind=art->kind;s.axis=art->axis;
+            if(isGags&&i==targetIndex&&name.find("-negative-shift-")!=std::string::npos)s.x+=1.f;
             scene.push_back(s);
         }
+        const Texture* targetTexture=isGags?texture(device,nullptr,provider,start+targetIndex):nullptr;
         // All visible source layers are delivered in the exact received native
         // actor direction. Never add an art layer for an entirely blank side.
         const auto received=scene;
@@ -200,7 +218,11 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
 #ifdef PRIMERA_MANNEQUIN_LEGACY_QA
         const bool exactFallback=false; // detached 85c39d4 has no new enum
 #else
-        const bool exactFallback=result==CharacterResult::ExactShell;
+        const bool exactFallback=result==CharacterResult::ExactShell
+#ifndef PRIMERA_GAGS_LEGACY_QA
+            || result==CharacterResult::PresetProof
+#endif
+            ;
 #endif
         if(exactFallback)assert(!actor.viewAppearance);
         const auto observedHash=actor.appearance->hash;
@@ -210,7 +232,15 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         printf("Mannequin %u/%u %s native=%u model=%u reason=%u facing=%u\n",
                test+1,total,name.c_str(),native,unsigned(model),unsigned(result),facing);
         fflush(stdout);
-        if(perf&&(name=="bare-m-s"||name=="labcoat-s"||name=="security-mod-sealed-e"))
+        if(isGags){
+            assert(targetTexture);
+            writeGagsEvidence(gags,name,native,actor,received[targetIndex],*targetTexture);
+#ifndef PRIMERA_GAGS_LEGACY_QA
+            if(actor.character)checkGagsOpaqueBacking(actor,received,targetIndex,native,gagsRole(name));
+#endif
+        }
+        if(perf&&(name=="bare-m-s"||name=="labcoat-s"||name=="security-mod-sealed-e"||
+                   (isGags&&name.find("-bench-")!=std::string::npos)))
             timeMannequin(perf,name,actor);
         std::vector<unsigned char> sheet(size_t(sheetW)*cellH*elevations*4);
         for(unsigned elevation=0;elevation<elevations;++elevation)
@@ -226,7 +256,10 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
                 assembleAppearances(device,nullptr,provider,observerScene,cam.eyeX,cam.eyeY,0);
                 auto observed=observerScene.front();
                 assert(bool(observed.character)==model);
-                if(model)assert(observed.character->facing==facing);
+                if(model) {
+                    assert(observed.character->facing==facing);
+                    if(isGags)assert(observed.character==actor.character);
+                }
                 if(exactFallback)assert(!observed.viewAppearance && observed.appearance->hash==observedHash);
                 bool pick=false;
                 auto pixels=captureCharacterTarget(device,observed,model?facing:0,false,label.c_str(),0,&cam,nullptr,
@@ -249,6 +282,13 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             }
         saveMannequinSheet(outputDir+L"\\"+wide+L".bmp",sheet,sheetW,cellH*elevations);
         fflush(report);
+#ifndef PRIMERA_GAGS_LEGACY_QA
+        if(isGags&&!testedGagsTransitions&&actor.character&&
+                (actor.character->presetRoles&CharacterLayers::bit(gagsRole(name)))) {
+            checkGagsModeTransitions(device,provider,received,targetIndex,native,gagsRole(name),actor,*targetTexture);
+            testedGagsTransitions=true;
+        }
+#endif
         trimCharacters(true);
         for(auto* dict:{&appearances,&viewAppearances})
             for(auto it=dict->begin();it!=dict->end();){
@@ -263,7 +303,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             }
         }
     }
-    assert(reader.pos==bytes.size());fclose(report);if(perf)fclose(perf);
+    assert(reader.pos==bytes.size());fclose(report);if(perf)fclose(perf);if(gags)fclose(gags);
     mannequinPixels.clear();activeCamera=oldCamera;lightWidth=oldWidth;lightHeight=oldHeight;
     enabled=oldEnabled;modelPreference().active=oldActive;modelPreference().facePlayer=oldFace;
     printf("Mannequin QA rendered %u cases (%u 3D, %u native fallback), %u actual camera samples\n",

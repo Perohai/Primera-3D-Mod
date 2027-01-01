@@ -176,4 +176,29 @@ static void checkActorAtlas() {
     require(buildAtlas(eyes,resolve,atlas) && !at(eyeRow,0,14,6,3) &&
             at(eyeRow,0,16,6,3)==255 && at(eyeRow,2,18,6,3)==255,
             "closed visor did not remove only the exact hidden iris");
+
+    // Same-role evidence must agree before choosing a new cut. A preset
+    // never trumps an already known native layer of different construction.
+    using C=CharacterPresets::Cut;
+    tex.resize(3);
+    for(auto& l:tex)for(auto& d:l)d.fill(uint8_t(0));
+    for(unsigned d=0;d<4;++d){
+        put(0,d,16,16,170,120,90,255);
+        put(1,d,15,16,12,34,56,255);
+        put(2,d,16,16,90,80,70,255);
+    }
+    std::vector<Input> cuts{
+        {{Role::Body,Region::Chest,15},0,0,~0u,nullptr},
+        {{Role::Uniform,Region::None,15},0,0,~0u,nullptr}};
+    cuts[1].presetCut=C::Uniform;
+    require(buildAtlas(cuts,resolve,atlas)&&atlas.presetCuts[unsigned(Role::Uniform)]==C::Uniform,
+            "single proven cut not retained");
+    cuts.push_back({{Role::Uniform,Region::None,15},0,0,~0u,nullptr});
+    require(buildAtlas(cuts,resolve,atlas)&&atlas.presetCuts[unsigned(Role::Uniform)]==C::None,
+            "preset displaced exact native garment");
+    cuts.back().presetCut=C::Trousers;
+    require(buildAtlas(cuts,resolve,atlas)&&atlas.presetCuts[unsigned(Role::Uniform)]==C::None,
+            "conflicting proven cuts were merged");
+    cuts.back().hint.role=Role::Shoes;cuts.back().presetCut=C::Jacket;
+    require(!buildAtlas(cuts,resolve,atlas),"incompatible worn role/cut accepted");
 }

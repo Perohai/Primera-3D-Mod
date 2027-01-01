@@ -8,6 +8,7 @@
 #include <iterator>
 #include <utility>
 #include <vector>
+#include "character_preset_types.h"
 
 namespace CharacterLayers {
 // Role and region come from the image that is already drawn, not from a mob type or inventory.
@@ -161,6 +162,18 @@ inline constexpr int row(Role role) {
     default: return -1;
     }
 }
+inline constexpr bool presetCompatible(Role role, CharacterPresets::Cut cut) {
+    using Cut = CharacterPresets::Cut;
+    switch (cut) {
+    case Cut::None: return true;
+    case Cut::Tee: case Cut::Shirt: return role == Role::Uniform || role == Role::Outer;
+    case Cut::Trousers: case Cut::Uniform: return role == Role::Uniform;
+    case Cut::Jacket: case Cut::Labcoat: return role == Role::Outer;
+    case Cut::Gloves: return role == Role::Gloves;
+    case Cut::Boots: return role == Role::Shoes;
+    default: return false;
+    }
+}
 inline constexpr unsigned bit(Role r) { return 1u << static_cast<unsigned>(r); }
 inline constexpr unsigned bit(Region r) { return 1u << static_cast<unsigned>(r); }
 inline constexpr bool eligible(unsigned regions) { return (regions & bit(Region::Chest)) != 0; }
@@ -184,6 +197,7 @@ struct Input {
     const float *matrix = nullptr; // Optional 4x5 BYOND colour transform in column order.
     bool eyePatch = false; // exact standard one-texel iris; dedicated anatomical patch, not stretched skin
     uint8_t approximateSides = 0; // optional alternate skin reused solely as colour backing
+    CharacterPresets::Cut presetCut = CharacterPresets::Cut::None;
 };
 struct Atlas {
     std::vector<unsigned char> rgba; // top-down, straight alpha, not BGRA or premultiplied
@@ -193,6 +207,10 @@ struct Atlas {
     // coverage (or a reused ambiguous alternate) as native garment pixels.
     std::array<std::array<std::array<uint32_t,cell>,4>,regionCount> bodySupport{};
     std::array<unsigned,4> approximateRoles{}; // per-side material rows with borrowed, not exact art
+    // A generic cut is allowed only when all visible sources in that slot
+    // independently agree. Exact old layers and conflicting cuts keep the
+    // pre-existing generic geometry, never grant a new material or region.
+    std::array<CharacterPresets::Cut,static_cast<unsigned>(Role::Control)+1> presetCuts{};
 };
 
 // Native top-down, 32x32 bounds of the assembled visible hair, not the
@@ -293,7 +311,8 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
         return false;
     unsigned candidates = 0;
     for (const Input &l : inputs) {
-        if (row(l.hint.role) < 0 || l.x < -31 || l.y < -31 || l.x > 31 || l.y > 31 ||
+        if (row(l.hint.role) < 0 || !presetCompatible(l.hint.role,l.presetCut) ||
+            l.x < -31 || l.y < -31 || l.x > 31 || l.y > 31 ||
             static_cast<unsigned>(l.hint.region) > static_cast<unsigned>(Region::RightLeg))
             return false;
         if (l.matrix)
@@ -311,6 +330,7 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
     // Unmodelled cosmetic details (shirt markings, IDs, earrings) stay on the nearest
     // surface *already drawn at this texel* rather than disappearing behind an opaque shirt.
     std::array<uint8_t, width * cell> surface{}, owner{};
+    std::array<bool,static_cast<unsigned>(Role::Control)+1> cutSeen{};
     // Keep marks separate until after skin completion. Only a true
     // source-space Body pixel grants a region; details never grant anatomy.
     std::vector<unsigned char> marks(size_t(width) * cell * regionCount * 4, 0);
@@ -465,6 +485,11 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
             result.roles |= bit(l.hint.role);
             if (l.hint.role == Role::Body)
                 result.regions |= bit(l.hint.region);
+            const auto role = static_cast<unsigned>(l.hint.role);
+            if (!cutSeen[role]) result.presetCuts[role] = l.presetCut;
+            else if (result.presetCuts[role] != l.presetCut)
+                result.presetCuts[role] = CharacterPresets::Cut::None;
+            cutSeen[role] = true;
         }
     }
     if (!eligible(result.regions))

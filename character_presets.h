@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#pragma once
+#include "character_preset_types.h"
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <iterator>
+
+// Exact positive proof for a small pinned set of simple worn GAGS recipes.
+// The received pixels, not the item's inventory, decide a match. A silhouette
+// is only a shortlist; every opaque pixel must satisfy the source expression
+// and same palette slot constraints. A competing source or an ambiguous
+// quantized alternate is a native fallback. No guessed colour or item state.
+namespace CharacterPresets {
+enum class Status : uint8_t { NoMatch, Ambiguous, Incomplete, Valid };
+inline constexpr unsigned maxExpressions=128;
+struct Match {
+    Cut cut=Cut::None;
+    uint8_t role=0, mask=0; // Stable CharacterLayers Role value; S/N/E/W bits.
+    uint16_t group=0;
+    std::array<uint32_t,maxExpressions> colors{};
+    Status status=Status::NoMatch;
+    bool candidate=false;
+    explicit operator bool() const { return status==Status::Valid && cut!=Cut::None && group && mask; }
+};
+namespace Catalog {
+struct Expr { uint8_t slot,r,g,b; };
+struct Pixel { uint16_t pos; uint8_t expr; };
+struct Frame { uint32_t offset; uint16_t count; };
+struct Group { Cut cut; uint8_t role; uint16_t offset; uint8_t count; Frame frame[4]; };
+struct Entry { uint64_t alpha; uint16_t group; uint8_t side; };
+#if __has_include("clothing_presets.generated.h")
+#include "clothing_presets.generated.h"
+#else
+inline constexpr Expr expressions[]={{0,0,0,0}};
+inline constexpr Pixel pixels[]={{0,0}};
+inline constexpr Group groups[]={{}};
+inline constexpr Entry entries[]={{0,0,0}};
+inline constexpr uint64_t rawVeto[]={0};
+inline constexpr uint64_t alphaVeto[]={0};
+#endif
+}
+namespace detail {
+inline uint64_t addHash(uint64_t h,unsigned char b) { return (h^b)*1099511628211ull; }
+inline uint64_t rawHash(const unsigned char *rgba) {
+    uint64_t h=14695981039346656037ull;
+    for(unsigned i=0;i<1024;++i,rgba+=4)
+        for(unsigned c=0;c<4;++c)
+            h=addHash(h,c==3 || rgba[3]?rgba[c]:uint8_t(0));
+    return h;
+}
+struct Range { unsigned lo=0,hi=255; };
+// Pinned rust-g 7.0.0 / iconforge 1.0.3 core/blending.rs is integer
+// floor(base*palette/255), not an approximate RGB/tolerance distance.
+// Intersection of the exact integer inequalities for every source pixel.
+inline bool constrain(Range &r,unsigned base,unsigned observed) {
+    if (!base) return !observed;
+    unsigned lo=(255u*observed+base-1)/base;
+    unsigned hi=(255u*(observed+1)+base-1)/base-1;
+    r.lo=std::max(r.lo,lo); r.hi=std::min(r.hi,hi);
+    return r.lo<=r.hi;
+}
+inline uint32_t pack(unsigned r,unsigned g,unsigned b) {
+    return r|(g<<8)|(b<<16);
+}
+enum class Fit { Reject, Incomplete, Complete };
+inline Fit fit(const Catalog::Group &g,unsigned side,const unsigned char *rgba,
+               unsigned opaque,std::array<uint32_t,maxExpressions> &colors) {
+    if (!g.count || g.count>maxExpressions || size_t(g.offset)+g.count>std::size(Catalog::expressions))
+        return Fit::Reject;
+    const auto frame=g.frame[side];
+    if (frame.count!=opaque || frame.offset+frame.count>std::size(Catalog::pixels))
+        return Fit::Reject;
+    std::array<std::array<Range,3>,9> ranges{};
+    bool haveColor=false,varied=false;
+    uint32_t firstColor=0;
+    for (unsigned i=0;i<frame.count;++i) {
+        const auto p=Catalog::pixels[frame.offset+i];
+        if(p.pos>=1024 || p.expr>=g.count) return Fit::Reject;
+        const auto *src=rgba+4*p.pos;
+        if(src[3]!=255) return Fit::Reject;
+        const auto e=Catalog::expressions[g.offset+p.expr];
+        if(e.slot>=ranges.size()) return Fit::Reject;
+        if(!e.slot) {
+            if(src[0]!=e.r || src[1]!=e.g || src[2]!=e.b) return Fit::Reject;
+            continue;
+        }
+        const auto rgb=pack(src[0],src[1],src[2]);
+        if(!haveColor) { firstColor=rgb; haveColor=true; }
+        else varied|=rgb!=firstColor;
+        auto &r=ranges[e.slot];
+        if(!constrain(r[0],e.r,src[0]) || !constrain(r[1],e.g,src[1]) ||
+           !constrain(r[2],e.b,src[2])) return Fit::Reject;
+    }
+    // A fully collapsed single-colour image has lost its palette partition;
+    // it is not a proof of this specific template rather than a silhouette.
+    if(!haveColor || !varied) return Fit::Incomplete;
+    // Even an unobserved source shade may be used if *every* feasible input
+    // value yields exactly the same native output byte. An absent palette
+    // slot or quantization ambiguity otherwise prevents reconstructing views.
+    for(unsigned i=0;i<g.count;++i) {
+        const auto e=Catalog::expressions[g.offset+i];
+        if(e.slot>=ranges.size()) return Fit::Reject;
+        if(!e.slot) { colors[i]=pack(e.r,e.g,e.b); continue; }
+        const unsigned base[]={e.r,e.g,e.b};
+        unsigned v[3]{};
+        for(unsigned c=0;c<3;++c) {
+            const auto r=ranges[e.slot][c];
+            v[c]=base[c]*r.lo/255u;
+            if(v[c]!=base[c]*r.hi/255u) return Fit::Incomplete;
+        }
+        colors[i]=pack(v[0],v[1],v[2]);
+    }
+    return Fit::Complete;
+}
+} // namespace detail
+
+// Internal nonrecursive single-view proof. Public match() also requires
+// the entire native turnaround to identify this same source and palette.
+namespace detail {
+inline Match matchCore(const unsigned char *rgba,unsigned w,unsigned h,unsigned nativeSide) {
+    Match result;
+    if(!rgba || w!=32 || h!=32 || nativeSide>4) return result;
+    unsigned opaque=0;
+    uint64_t alpha=14695981039346656037ull;
+    for(unsigned i=0;i<1024;++i) {
+        const unsigned char a=rgba[4*i+3];
+        if(a!=0 && a!=255) return result;
+        opaque+=a==255;
+        alpha=detail::addHash(alpha,a);
+    }
+    if(!opaque || !alpha) return result;
+    const auto end=std::end(Catalog::entries);
+    auto it=std::lower_bound(std::begin(Catalog::entries),end,alpha,
+        [](const Catalog::Entry &e,uint64_t key){return e.alpha<key;});
+    if(it==end || it->alpha!=alpha) return result;
+    result.candidate=true;
+    if(std::binary_search(std::begin(Catalog::alphaVeto),std::end(Catalog::alphaVeto),alpha) ||
+       std::binary_search(std::begin(Catalog::rawVeto),std::end(Catalog::rawVeto),detail::rawHash(rgba))) {
+        result.status=Status::Ambiguous;return result;
+    }
+    bool incomplete=false;
+    uint16_t matchedGroup=0;
+    for(;it!=end && it->alpha==alpha;++it) {
+        if(!it->group || it->group>=std::size(Catalog::groups) || it->side>=4) continue;
+        const auto &g=Catalog::groups[it->group];
+        std::array<uint32_t,maxExpressions> colors{};
+        const auto fitted=detail::fit(g,it->side,rgba,opaque,colors);
+        if(fitted==detail::Fit::Reject) continue;
+        // A plausible competing source matters even if its own hidden
+        // palette cannot be reconstructed. It must not authorize a default.
+        if(matchedGroup && matchedGroup!=it->group) {
+            result.status=Status::Ambiguous;return result;
+        }
+        matchedGroup=it->group;
+        if(fitted==detail::Fit::Incomplete) { incomplete=true; continue; }
+        if(result.group && colors!=result.colors) {
+            result.status=Status::Ambiguous;return result;
+        }
+        result.cut=g.cut;result.role=g.role;result.group=it->group;
+        result.colors=colors;result.mask|=uint8_t(1u<<it->side);
+    }
+    if(incomplete) { result.status=Status::Incomplete;return result; }
+    if(result.group && result.cut!=Cut::None && result.mask &&
+            (nativeSide==4 || (result.mask&(1u<<nativeSide))))
+        result.status=Status::Valid;
+    return result;
+}
+} // namespace detail
+
+// Render precisely the uniquely determined native alternate from the same
+// reviewed source group. Every output is a proved exact byte, not an average
+// tint sampled from the visible outfit. The renderer keeps the received side
+// directly (including its transparency) and applies live tint/matrix normally.
+inline bool alternate(const Match &m,unsigned side,unsigned char *rgba) {
+    if(!m || !rgba || side>=4 || m.group>=std::size(Catalog::groups)) return false;
+    const auto &g=Catalog::groups[m.group];
+    if(g.cut!=m.cut || g.role!=m.role || g.count>maxExpressions) return false;
+    const auto frame=g.frame[side];
+    if(frame.offset+frame.count>std::size(Catalog::pixels)) return false;
+    std::memset(rgba,0,4096);
+    for(unsigned i=0;i<frame.count;++i) {
+        const auto p=Catalog::pixels[frame.offset+i];
+        if(p.pos>=1024 || p.expr>=g.count) return false;
+        const auto rgb=m.colors[p.expr];
+        auto dst=rgba+4*p.pos;
+        dst[0]=uint8_t(rgb);dst[1]=uint8_t(rgb>>8);dst[2]=uint8_t(rgb>>16);dst[3]=255;
+    }
+    return true;
+}
+
+// Call only after positively identifying an upright native human, on the
+// received raw texture before live tint/matrix. A successful single view
+// MUST NOT switch to a flat native sprite just because the actor turns on
+// the map (e.g. a front logo that is ambiguous from its identical rear).
+// Independently prove every exact reconstructed native frame using the
+// same core, never recurse or use previous actor state. The renderer caches
+// this bounded check per raw appearance, not per camera frame.
+inline Match match(const unsigned char *rgba,unsigned w,unsigned h,unsigned nativeSide=4) {
+    Match result=detail::matchCore(rgba,w,h,nativeSide);
+    if(!result) return result;
+    std::array<unsigned char,4096> rendered{};
+    for(unsigned side=0;side<4;++side) {
+        if(!alternate(result,side,rendered.data())) {
+            result.status=Status::Incomplete;return result;
+        }
+        const auto other=detail::matchCore(rendered.data(),32,32,side);
+        if(!other || other.group!=result.group || other.role!=result.role ||
+           other.cut!=result.cut || other.colors!=result.colors || !(other.mask&(1u<<side))) {
+            result.status=other.status==Status::Incomplete ? Status::Incomplete : Status::Ambiguous;
+            return result;
+        }
+    }
+    return result;
+}
+} // namespace CharacterPresets

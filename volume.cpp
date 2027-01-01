@@ -12,6 +12,7 @@
 #include <vector>
 #include <deque>
 #include <array>
+#include <optional>
 #include "volume.h"
 #include "byond_abi.h"
 #include "env_path.h"
@@ -23,6 +24,7 @@
 #include "character_clothing.h"
 #include "character_hair.h"
 #include "character_layers.h"
+#include "character_presets.h"
 #include "geometry.generated.h"
 #include "metal.generated.h"
 #include "space.generated.h"
@@ -212,7 +214,7 @@ struct AtomAnchor {
 enum class CharacterResult : unsigned {
     Model, Disabled, ViewerAmbiguous, OtherPlane, NoChest, Anchor, Pose, LayerLimit,
     MissingTexture, Matrix, Structural, Dimensions, Alpha, Offset, UnknownArt, Facing, Atlas, Upload, CacheLimit,
-    Bounds, ExactShell, Count
+    Bounds, ExactShell, PresetProof, Count
 };
 struct CharacterAppearance {
     Texture texture, extras;
@@ -220,7 +222,7 @@ struct CharacterAppearance {
     std::array<CharacterClothing::Profile,7> garmentProfiles{};
     CharacterModel::EyeSource eyeNegative = CharacterModel::EyeSource::None,
                               eyePositive = CharacterModel::EyeSource::None;
-    unsigned roles = 0, regions = 0, checked = 0;
+    unsigned roles = 0, regions = 0, checked = 0, presetRoles = 0;
     uint64_t sourceHash = 0;
     bool ready = false, tested = false, hasExtras = false;
     CharacterResult result = CharacterResult::Atlas;
@@ -725,6 +727,41 @@ static uint64_t mixHash(uint64_t hash, uint64_t value) {
 }
 static constexpr unsigned characterAtlasWidth = CharacterLayers::width, characterAtlasHeight = CharacterLayers::height;
 static std::unordered_map<uint64_t, CharacterAppearance> characterAppearances;
+// Raw-source-only cache for eligible unknown on-body images. The small
+// solver is never called in the per-frame draw path or for ordinary objects.
+// Copy the exact source alongside its fingerprint; even a hash collision
+// cannot authorize a different visible recipe. Value results avoid dangling
+// pointers if many different recolours appear in the same scene.
+struct CharacterPresetMemo {
+    std::array<unsigned char,32*32*4> rgba{};
+    CharacterPresets::Match match{};
+    unsigned checked = 0;
+};
+static std::unordered_map<uint64_t,CharacterPresetMemo> characterPresetMemo;
+static CharacterPresets::Match characterPreset(const Texture &t) {
+    if (t.w != 32 || t.h != 32 || t.rgba.size() != 32*32*4) return {};
+    auto it = characterPresetMemo.find(t.hash);
+    if (it != characterPresetMemo.end() &&
+            std::equal(t.rgba.begin(),t.rgba.end(),it->second.rgba.begin())) {
+        it->second.checked = frames;
+        return it->second.match;
+    }
+    const auto matched = CharacterPresets::match(t.rgba.data(), t.w, t.h);
+    if (it == characterPresetMemo.end()) {
+        if (characterPresetMemo.size() >= 128) {
+            auto old = characterPresetMemo.begin();
+            for (auto p = characterPresetMemo.begin(); p != characterPresetMemo.end(); ++p)
+                if (frames - p->second.checked > frames - old->second.checked) old = p;
+            characterPresetMemo.erase(old);
+        }
+        it = characterPresetMemo.try_emplace(t.hash).first;
+    }
+    auto &entry = it->second;
+    std::copy(t.rgba.begin(),t.rgba.end(),entry.rgba.begin());
+    entry.match = matched;
+    entry.checked = frames;
+    return matched;
+}
 
 // Optional aggregate diagnosis only. No Cids, coordinates, hashes, image
 // data or player names are written. One bounded report per explicit path.
@@ -740,10 +777,12 @@ struct CharacterReport {
         enabled = type == DRIVE_FIXED || type == DRIVE_REMOVABLE;
     }
     unsigned counts[unsigned(CharacterResult::Count)]{};
-    unsigned lines = 0;
-    void record(CharacterResult result) {
-        if (enabled)
+    unsigned lines = 0, presetModels = 0;
+    void record(CharacterResult result,bool preset = false) {
+        if (enabled) {
             ++counts[unsigned(result)];
+            if (result == CharacterResult::Model && preset) ++presetModels;
+        }
     }
     void flush() {
         if (!enabled)
@@ -767,13 +806,14 @@ struct CharacterReport {
         constexpr const char *names[] = {
             "model","disabled","viewer_ambiguous","other_plane","no_known_torso","anchor","pose","layer_limit",
             "missing_pixels","matrix","structural","dimensions","alpha","offset","unknown_art","facing",
-            "atlas","upload","cache_limit","bounds","exact_shell"
+            "atlas","upload","cache_limit","bounds","exact_shell","preset_proof"
         };
         static_assert(std::size(names) == unsigned(CharacterResult::Count));
         char line[1024]{};
         size_t used = size_t(sprintf_s(line, "character_group_samples frame=%u", frames));
         for (unsigned j = 0; j < unsigned(CharacterResult::Count); ++j)
             used += size_t(sprintf_s(line + used, sizeof(line)-used, " %s=%u", names[j], counts[j]));
+        used += size_t(sprintf_s(line + used,sizeof(line)-used," preset_models=%u",presetModels));
         DWORD written = 0;
         line[used++] = '\r';
         line[used++] = '\n';
@@ -781,6 +821,7 @@ struct CharacterReport {
         CloseHandle(file);
         enabled = ok && written == used;
         ++lines;
+        presetModels = 0;
         std::fill(std::begin(counts), std::end(counts), 0u);
     }
 };
@@ -797,6 +838,7 @@ static void releaseCharacter(CharacterAppearance &c) {
         }
 }
 static void trimCharacters(bool all) {
+    if (all) characterPresetMemo.clear();
     for (auto it = characterAppearances.begin(); it != characterAppearances.end();) {
         if (!all && frames - it->second.checked < 180) {
             ++it;
@@ -882,9 +924,15 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.sourceHash = hash;
     cache.tested = true;
     cache.ready = cache.hasExtras = false;
+    cache.presetRoles = 0;
     unsigned facingMask = 0xff, garmentMask = 0xff;
     std::vector<Input> layers;
     std::vector<const Texture *> sources;
+    // Only accepted new recolours allocate a match vector. The ordinary
+    // exact-art cache-miss path gains neither a large per-layer table nor
+    // any palette solve.
+    std::vector<CharacterPresets::Match> presetMatches;
+    std::array<uint8_t,96> presetSlot{}; // zero=exact art; otherwise one-based match index
     layers.reserve(entries.size());
     sources.reserve(entries.size());
     for (auto i : entries) {
@@ -913,8 +961,12 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             cache.hasExtras = true;
             continue;
         }
-        if (s.kind && !(s.kind == 30 && (provenEye ||
-                (t->kind == 0 && t->characterHint.role != Role::Unknown))))
+        // A proven recoloured worn layer may inherit the owner's speech
+        // kind, just as an exact known garment does. Do not run a palette
+        // matcher on structural art or a real held/speech extra.
+        const bool allowedPlainKind = !s.kind || (s.kind == 30 &&
+                (provenEye || t->kind == 0));
+        if (!allowedPlainKind)
             return refuse(Result::Structural);
         if (t->w != 32 || t->h != 32 || t->rgba.size() != 32 * 32 * 4)
             return refuse(Result::Dimensions);
@@ -929,13 +981,49 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         if (std::abs(dx) > 32 || std::abs(dy) > 32)
             return refuse(Result::Offset);
         auto hint = t->characterHint;
+        std::optional<CharacterPresets::Match> preset;
         if (hint.role == Role::Unknown) {
-            // One-pixel irises are shared by unrelated DMI states. Paint a tiny
-            // observed mark onto existing parts only, never invent an outfit.
-            if (!t->tinyCharacterDetail || dx || dy || matrix)
-                return refuse(Result::UnknownArt); // Unknown disguise/effect: preserve the complete sprite.
-            hint = {Role::Detail, Region::None, 0xff, 0};
+            // Only a proven ordinary human's unshifted native worn source
+            // can enroll in the small source-driven recolour catalogue.
+            // This is the raw received artwork, before native tint/matrix.
+            // Exact known art always takes precedence, and no unseen
+            // palette slot or alternative source family is inferred.
+            const bool cardinal = nativeBodyFacing == 1 || nativeBodyFacing == 2 ||
+                                  nativeBodyFacing == 4 || nativeBodyFacing == 8;
+            if (!dx && !dy && cardinal && !t->kind && !t->tinyCharacterDetail) {
+                auto matched = characterPreset(*t);
+                if (matched) {
+                    Role role = Role::Unknown;
+                    switch (matched.role) {
+                    case 3: role = Role::Uniform; break;
+                    case 4: role = Role::Outer; break;
+                    case 5: role = Role::Shoes; break;
+                    case 6: role = Role::Gloves; break;
+                    default: break;
+                    }
+                    if (role == Role::Unknown || matched.cut == CharacterPresets::Cut::None ||
+                            !presetCompatible(role,matched.cut) || !(matched.mask & nativeBodyFacing))
+                        return refuse(Result::PresetProof);
+                    hint = {role,Region::None,matched.mask,0};
+                    cache.presetRoles |= bit(role);
+                    preset.emplace(std::move(matched));
+                } else if (matched.candidate) {
+                    // A candidate with incomplete/ambiguous/invalid source
+                    // evidence must preserve the exact received native card.
+                    return refuse(Result::PresetProof);
+                }
+            }
+            if (!preset) {
+                // One-pixel irises are shared by unrelated DMI states.
+                // Preserve a tiny observed mark, never invent an outfit.
+                if (!t->tinyCharacterDetail || dx || dy || matrix)
+                    return refuse(Result::UnknownArt);
+                hint = {Role::Detail, Region::None, 0xff, 0};
+            }
         }
+        if (s.kind && !(s.kind == 30 && (provenEye || (t->kind == 0 &&
+                (t->characterHint.role != Role::Unknown || bool(preset))))))
+            return refuse(Result::Structural);
         // Canonical one-texel irises have fixed anatomical coordinates.
         // Some exact profile pixels collide with another visual role; only
         // accept these tiny observed marks on an already proven native body.
@@ -945,6 +1033,11 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             hint.region = Region::None;
         }
         layers.push_back({hint, int(dx), int(dy), uint32_t(s.color), matrix, eyePatch});
+        if (preset) {
+            layers.back().presetCut = preset->cut;
+            presetMatches.push_back(std::move(*preset));
+            presetSlot[layers.size()-1] = static_cast<uint8_t>(presetMatches.size());
+        }
         sources.push_back(t);
         // Native art direction is fixed to the map, not the observer's yaw.
         if (hint.role == Role::Body)
@@ -978,12 +1071,21 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     }
     std::vector<unsigned char> decoded;
     const auto &views = DirectionalViews::index();
-    bool strictShellFailure = false;
+    bool strictShellFailure = false, presetFailure = false;
     auto resolve = [&](size_t n, unsigned side, const unsigned char *&out) {
         const auto &t = *sources[n];
         out = nullptr;
         if (side == nativeSide) {
             out = t.rgba.data(); // Always retain the actual received frame, even at a diagonal.
+            return true;
+        }
+        if (presetSlot[n]) {
+            decoded.resize(32*32*4);
+            if (!CharacterPresets::alternate(presetMatches[presetSlot[n]-1],side,decoded.data())) {
+                presetFailure = true;
+                return false;
+            }
+            out = decoded.data(); // Every colour is proven from this live recipe.
             return true;
         }
         const auto role = t.characterHint.role;
@@ -1034,7 +1136,16 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     Atlas atlas;
     if (!buildAtlas(layers, resolve, atlas) ||
             atlas.rgba.size() != size_t(characterAtlasWidth) * characterAtlasHeight * 4)
-        return refuse(strictShellFailure ? Result::ExactShell : Result::Atlas);
+        return refuse(strictShellFailure ? Result::ExactShell :
+                      (presetFailure || cache.presetRoles ? Result::PresetProof : Result::Atlas));
+    // The new recolour preset path is deliberately limited to a complete,
+    // positively proven regular human. A missing native region might still
+    // be covered by visible empty fabric; do not silently drop that sleeve or
+    // boot. Exact old models retain their existing missing-limb behaviour.
+    constexpr unsigned regularBody = bit(Region::Head) | bit(Region::Chest) |
+        bit(Region::LeftArm) | bit(Region::RightArm) | bit(Region::LeftLeg) | bit(Region::RightLeg);
+    if (cache.presetRoles && (atlas.regions & regularBody) != regularBody)
+        return refuse(Result::PresetProof);
     using E = CharacterModel::EyeSource;
     auto hasEye = [&](unsigned side, unsigned x) {
         return atlas.rgba[(size_t(eyeRow*cell+6)*width+side*cell+x)*4+3]>8;
@@ -1053,9 +1164,11 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     for (size_t n=0;n<std::size(garmentKinds);++n) {
         if (!(atlas.roles & bit(garmentRoles[n]))) continue;
         const auto k = garmentKinds[n];
-        auto profile = CharacterClothing::profile(k,atlas);
+        const auto role = garmentRoles[n];
+        auto profile = CharacterClothing::profile(k,atlas,atlas.presetCuts[static_cast<unsigned>(role)]);
         if (!profile.supported)
-            return refuse(k == K::Headwear || k == K::Control ? Result::ExactShell : Result::Atlas);
+            return refuse(k == K::Headwear || k == K::Control ? Result::ExactShell :
+                          (cache.presetRoles & bit(role) ? Result::PresetProof : Result::Atlas));
         cache.garmentProfiles[static_cast<unsigned>(k)] = std::move(profile);
     }
     auto &t = cache.texture;
@@ -1481,12 +1594,13 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             }
         }
         if (actorGroup)
-            characterReport().record(result);
-        // A strict adaptive shell refused unknown/ambiguous artwork.
+            characterReport().record(result,base.character && base.character->presetRoles != 0);
+        // A strict adaptive shell or palette recipe refused ambiguous art.
         // Keep the received full native sprite, not an arbitrary alternate
         // chosen by the legacy camera-facing DMI selector. F9-off and other
         // native billboard cases retain their existing rendering path.
-        if (changed && !base.character && result != CharacterResult::ExactShell) {
+        if (changed && !base.character && result != CharacterResult::ExactShell &&
+                result != CharacterResult::PresetProof) {
             auto &view = viewAppearances[group.first];
             compose(view, viewHash, true);
             if (view.gpu)
