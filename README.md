@@ -4,7 +4,7 @@
 
 **[Сборка ветки с 3D-персонажами](https://github.com/Perohai/Primera-3D-Mod/blob/character-3d/BUILD.md)** · [Как отображаются персонажи и одежда](https://github.com/Perohai/Primera-3D-Mod/blob/character-3d/docs/CHARACTER_3D.md) · [Исходники ветки](https://github.com/Perohai/Primera-3D-Mod/tree/character-3d)
 
-[Журнал разработки и проверок](https://github.com/Perohai/Primera-3D-Mod/blob/character-3d/docs/DEVELOPMENT_LOG.md)
+[Журнал разработки и проверок](https://github.com/Perohai/Primera-3D-Mod/blob/character-3d/docs/DEVELOPMENT_LOG.md) · [Что в работе и что дальше](https://github.com/Perohai/Primera-3D-Mod/blob/character-3d/docs/WORK_IN_PROGRESS.md)
 
 Изменения форка от 1 января 2027 года: объёмное тело распознанного человека, общие формы одежды с игровыми текстурами и вид собственного тела при взгляде вниз. Ветка основана на [оригинальном v0.2.1](https://github.com/Namen-n/Primera-3D-Mod/releases/tag/v0.2.1). MSI и ZIP в релизах Namen-n относятся к оригинальному моду и не содержат изменений этой ветки.
 
