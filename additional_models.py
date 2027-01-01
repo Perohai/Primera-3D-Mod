@@ -6,7 +6,7 @@ Imported by the build tool; no runtime DMI scan or broad wildcard match.
 from functools import lru_cache
 import importlib
 
-MODULES = ('portable_item_meshes', 'equipment_meshes', 'consumable_meshes', 'utility_meshes')
+MODULES = ('portable_item_meshes', 'equipment_meshes', 'consumable_meshes', 'utility_meshes', 'power_cell_meshes', 'wooden_barricade_meshes')
 PORTABLE_ITEM = 68
 
 

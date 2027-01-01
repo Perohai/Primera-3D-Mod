@@ -404,6 +404,7 @@ static std::vector<unsigned char> captureCharacterTarget(IDirect3DDevice9* devic
 
 #include "check_model_facing.h"
 #include "check_mannequin_qa.h"
+#include "check_environment_qa.h"
 
 static void checkPortableDevice(IDirect3DDevice9* device) {
     wchar_t directory[MAX_PATH]{};
@@ -684,6 +685,7 @@ static void checkCharacterDevice() {
     trimCharacters(true);
     checkPortableDevice(device);
     checkModelFacingDevice(device);
+    checkEnvironmentDevice(device);
     checkMannequinDevice(device);
     device->Release();d3d->Release();DestroyWindow(window);
     puts("D3D9 controlled actor: real body/garments/face/hair, culling/depth/alpha, native click, local and F9, translucent/unknown/prone fallback OK");

@@ -6,6 +6,8 @@ import struct
 from structure_parts import furniture
 import flora_meshes
 import flag_meshes
+import vent_meshes
+import extinguisher_cabinet_meshes as extinguisher_cabinet
 import additional_models
 
 WALL, OPEN, GLAZING, TALL = 1, 2, 4, 8
@@ -156,6 +158,13 @@ def recipe(path, icon, state):
         return extra
     parts = path.split('/')[3:]
     root = parts[0] if parts else ''
+    if (icon,state,path) in (
+            ('icons/obj/machines/atmospherics/unary_devices.dmi','vent_out','/obj/structure/fluff/fake_vent'),
+            ('icons/obj/machines/atmospherics/unary_devices.dmi','scrub_on','/obj/structure/fluff/fake_scrubber')):
+        # Both exact replicas explicitly use FLOOR_PLANE in museum.dm.
+        # Their shared real-machine art must never bind an upright prop.
+        return 'floor_vent'
+    if extinguisher_cabinet.matches(path,icon,state): return extinguisher_cabinet.STYLE
     if root == 'kirbyplants': return 'potted'
     if root in ('banner','ctf_flag'): return 'banner'
     if parts[:2]==['sign','flag']:
@@ -223,6 +232,8 @@ KINDS = {'plaque':14,'wall_case':14,'lamp':14,'locker':21,'crate':22,'table':3,'
          'wood':51,'stool':51,'bar':51,'shelf':46,'flaps':64,'potted':67}
 SEATS = {'chair','wood','armchair','shuttle','office','bar','stool','bench','sofa'}
 KINDS['wall_flag']=14
+KINDS['floor_vent']=57
+KINDS[extinguisher_cabinet.STYLE]=58 # requires existing actual wall-offset gate
 KINDS.update(dict.fromkeys(flora_meshes.ROOTED | {'banner','folded_flag'},67))
 
 
@@ -271,7 +282,12 @@ def build_mesh(style, image, state, opened=False, direction=0):
     flags = OPEN if opened else 0
     if style in additional_models.owners():
         return m, flags | additional_models.build(m, style, state, direction)
-    if style=='potted':
+    if style=='floor_vent':
+        if not vent_meshes.build(m,state): vent_meshes.safe_plate(m)
+        flags |= 16 # same machine plan flag as station_devices.device_mesh
+    elif style==extinguisher_cabinet.STYLE:
+        flags |= extinguisher_cabinet.build(m,state)
+    elif style=='potted':
         flora_meshes.potted(m,state)
     elif style=='wall_flag':
         flags |= WALL

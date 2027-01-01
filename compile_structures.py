@@ -22,6 +22,7 @@ from facility_meshes import REPLICAS
 from flora_meshes import potted_items
 from flag_meshes import flag_items
 import additional_models
+import extinguisher_cabinet_meshes as extinguisher_cabinet
 
 
 def read_sheet(path):
@@ -79,6 +80,9 @@ def variants(style, state, base, states):
     if style=='ladder' and state=='ladder11':
         for other in ('ladder00','ladder01','ladder10'):
             if other in states: yield other,False
+    if style==extinguisher_cabinet.STYLE:
+        for other in extinguisher_cabinet.CONTENTS:
+            if other in states:yield other,False
     if style=='steps':
         for suffix in ('-l','-m','-r'):
             if state+suffix in states: yield state+suffix,False
@@ -148,6 +152,8 @@ def compile_structures(root, output=HERE, export=True):
                     # Local -Y is uphill. BYOND dir points to the next landing.
                     if style=='steps' and direction:
                         direction = {1:2,2:1,3:4,4:3}[direction]
+                    elif style=='floor_vent':
+                        direction=0 # incoming plan raster already has native orientation
                     if rect not in cache:
                         tile = sheet.crop(rect)
                         visible = tile.getchannel('A').getextrema()[1] > 8
@@ -199,8 +205,11 @@ def compile_structures(root, output=HERE, export=True):
                     local_matches = portable_matches if portable else matches
                     local_conflicts = portable_conflicts if portable else conflicts
                     local_touched = portable_touched if portable else touched
-                    if token in shared:
+                    if token in shared and not (style==extinguisher_cabinet.STYLE and
+                            icon==extinguisher_cabinet.SOURCE and state==extinguisher_cabinet.BASE):
                         local_conflicts.add(key)
+                    # The one empty-state wallframe alias is admissible ONLY
+                    # as mounted kind58; runtime verifies real tile offset.
                     if initial_frame:
                         for path in paths:
                             local_touched[path].add(key)
@@ -211,6 +220,20 @@ def compile_structures(root, output=HERE, export=True):
                         if old[2] != direction:
                             direction = 0
                     local_matches[key] = (first,count,direction,flags,style)
+                    if style==extinguisher_cabinet.STYLE:
+                        # BYOND may deliver the known door as a separate
+                        # native overlay or an already composited frame.
+                        # Bind only the exact two authored overlay pairs;
+                        # no guessed variants/tints or separate door model.
+                        for door in extinguisher_cabinet.DOORS:
+                            if len(states.get(door,()))!=1:continue
+                            actual=Image.alpha_composite(tile,sheet.crop(states[door][0][1]))
+                            compound=(fingerprint(actual),*actual.size)
+                            protected.add(compound)
+                            old=local_matches.get(compound)
+                            candidate=(first,count,0,flags,style)
+                            if old is not None and old!=candidate:local_conflicts.add(compound)
+                            local_matches[compound]=candidate
     for key in conflicts:
         matches.pop(key,None)
     for path, keys in touched.items():

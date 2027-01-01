@@ -5,6 +5,7 @@ from machinery_meshes import MACHINE,cut
 from structure_meshes import Mesh,WALL,TALL
 from structure_parts import texel
 from door_meshes import rectangles
+import vent_meshes
 
 FLOOR_DEVICE, MOUNTED, COLOURED = 57,58,59
 GAS = {'canister','gas_meter','thermoregulator','stationary_tank'}
@@ -195,6 +196,8 @@ def runtime_states(style,state,states):
 
 
 def relief_plan(m,style,state):
+    if style=='vent' and vent_meshes.build(m,state):
+        return # reviewed runtime square slats / circular recessed fan
     # Every run is measured on the current frame, so an elbow, disconnected
     # stub or offset pipe occupies exactly its own part of the tile. Two
     # successive insets give the tubing a convex, stepped cross section.

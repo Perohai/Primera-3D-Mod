@@ -424,8 +424,12 @@ class ToolTests(unittest.TestCase):
                          'check_character_atlas.h', 'check_character_renderer.h', 'check_character_clothing_profile.h', 'check_character_hair.h', 'test_character_layers.py',
                          'tests/character_fixture.dm', 'create_character_fixture.py',
                          'additional_models.py', 'portable_item_meshes.py', 'equipment_meshes.py',
+                         'power_cell_meshes.py', 'test_power_cell_meshes.py', 'preview_power_cells.py', 'prepare_environment_qa.py', 'check_environment_qa.h',
+                         'wooden_barricade_meshes.py', 'test_wooden_barricade_meshes.py',
+                         'vent_meshes.py', 'test_vent_meshes.py', 'decorative_stairs.h', 'test_decorative_stairs.cpp',
+                         'extinguisher_cabinet_meshes.py', 'test_extinguisher_cabinet_meshes.py',
                          'consumable_meshes.py', 'utility_meshes.py', 'test_utility_meshes.py', 'test_equipment_meshes.py',
-                         'test_additional_model_audit.py', 'docs/MODEL_BACKLOG.md', 'docs/CHARACTER_COVERAGE.md',
+                         'test_additional_model_audit.py', 'docs/ENVIRONMENT_QA.md', 'docs/MODEL_BACKLOG.md', 'docs/CHARACTER_COVERAGE.md',
                          'preview_consumables.py', 'prepare_portable_qa.py', 'docs/VISUAL_QA.md', 'docs/MODEL_COVERAGE.csv',
                          'preview_character3d.py', 'docs/CHARACTER_3D.md', 'docs/character-turnaround.png'):
                 self.assertIn(name, manifest)

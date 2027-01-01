@@ -1,0 +1,282 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#pragma once
+
+// Actual pinned source pixels fed through texture(), model admission, native
+// compositing, placement and the production projection/picking path. Only
+// deterministic fixtures: no user client's scene, hooks or network traffic.
+struct EnvironmentPixels {
+    std::string name;
+    std::vector<unsigned char> rgba;
+    uint32_t info[4]{};
+    uint64_t hash=0;
+};
+static std::vector<EnvironmentPixels> environmentPixels;
+static unsigned envIndex(const std::string& name) {
+    for(unsigned i=0;i<environmentPixels.size();++i)if(environmentPixels[i].name==name)return i;
+    fprintf(stderr,"Missing environment frame %s\n",name.c_str());assert(false);return 0;
+}
+static const void* __fastcall environmentProvider(void*,void*,uint32_t image) {
+    constexpr unsigned first=58500;
+    if(image<first||image-first>=environmentPixels.size())return nullptr;
+    return environmentPixels[image-first].info;
+}
+static Texture* envTexture(IDirect3DDevice9* device,const std::string& name) {
+    unsigned i=envIndex(name);
+    auto* t=texture(device,nullptr,environmentProvider,58500+i);
+    assert(t&&t->hash==environmentPixels[i].hash&&t->w==environmentPixels[i].info[1]&&t->h==environmentPixels[i].info[2]);
+    return t;
+}
+struct EnvironmentScene {
+    IDirect3DDevice9* device;
+    std::vector<std::array<unsigned char,stride>> raw;
+    std::vector<Sprite> sprites;
+    unsigned nextId=0;
+    explicit EnvironmentScene(IDirect3DDevice9* d,unsigned id):device(d),nextId(id) {raw.reserve(40);sprites.reserve(40);}
+    unsigned add(const std::string& name,float layer=3.f,int plane=-4,float dx=0,float dy=0,
+                    unsigned cidId=0,DWORD color=~0u,unsigned padding=0) {
+        assert(raw.size()<40);
+        auto i=envIndex(name);auto* t=envTexture(device,name);
+        raw.push_back({});auto* p=raw.back().data();
+        unsigned image=58500+i;memcpy(p,&image,4);
+        const uint16_t w=uint16_t(t->w),h=uint16_t(t->h);memcpy(p+4,&w,2);memcpy(p+6,&h,2);
+        p[0xc]=2;unsigned id=cidId?cidId:++nextId;memcpy(p+0x10,&id,4);
+        p[0xd]=uint8_t(padding);memcpy(p+0x14,&layer,4);memcpy(p+0x24,&plane,4);memcpy(p+0x2c,&color,4);
+        Sprite s{p,-16.f+dx,-48.f+dy,plane,unsigned(sprites.size()),color,-1};
+        s.anchor={p,s.x,s.y};s.level=currentLevel;s.appearance=t;s.kind=t->kind;s.axis=t->axis;
+        if(s.kind==66){s.kind=30;s.stairMarker=true;}
+        if(t->model&&portableItemCandidate(s,sprites,*t->model)&&StructureModels::object(p[0xc],plane,t->model->kind)) {
+            s.model=t->model;s.kind=t->model->kind;s.axis=t->model->facing;
+        }
+        sprites.push_back(s);return unsigned(sprites.size()-1);
+    }
+    void assemble(const Camera& cam) {
+        ++frames;
+        assembleAppearances(device,nullptr,environmentProvider,sprites,cam.eyeX,cam.eyeY,0);
+    }
+    void place(Camera& cam) {
+        const TileOrigins origins={{currentLevel,{-16,-48}}};
+        placeOnTables(sprites,origins,cam,0);
+        placeLooseItems(sprites,origins,cam);
+    }
+    std::vector<Sprite> visible(unsigned focus) const {
+        assert(focus<sprites.size()&&(sprites[focus].color>>24));
+        std::vector<Sprite> out={sprites[focus]};
+        for(unsigned i=0;i<sprites.size();++i)if(i!=focus&&(sprites[i].color>>24))out.push_back(sprites[i]);
+        return out;
+    }
+};
+static Camera environmentCamera(unsigned octant,float vertical=46,float radius=58,float targetZ=3) {
+    Camera cam{480,420};const float angle=float(octant)*.7853981633974483f;
+    cam.eyeX=radius*std::sin(angle);cam.eyeY=-32.f+radius*std::cos(angle);cam.eyeZ=vertical;
+    cam.playerX=cam.eyeX;cam.playerY=cam.eyeY;
+    cam.view={true,std::atan2(-cam.eyeX,cam.eyeY+32.f),std::atan2(targetZ-vertical,radius)};
+    return cam;
+}
+struct EnvironmentBounds {float lowX=1e9f,highX=-1e9f,lowY=1e9f,highY=-1e9f,lowZ=1e9f,highZ=-1e9f;size_t vertices=0;};
+static EnvironmentBounds environmentBounds(const Sprite& s,const Camera& camera) {
+    const auto* old=activeCamera;activeCamera=&camera;
+    Batch b{s.appearance,{}};::sprite(b,s,camera);EnvironmentBounds out;out.vertices=b.vertices.size();
+    const float sy=std::sin(camera.view.yaw),cy=std::cos(camera.view.yaw),sp=std::sin(camera.view.pitch),cp=std::cos(camera.view.pitch);
+    for(const auto& v:b.vertices){
+        float ahead=v.cz*cp-v.cy*sp,x=camera.eyeX+v.cx*cy+ahead*sy,y=camera.eyeY+v.cx*sy-ahead*cy,z=camera.eyeZ+v.cy*cp+v.cz*sp;
+        assert(std::isfinite(x)&&std::isfinite(y)&&std::isfinite(z));
+        out.lowX=std::min(out.lowX,x);out.highX=std::max(out.highX,x);out.lowY=std::min(out.lowY,y);out.highY=std::max(out.highY,y);
+        out.lowZ=std::min(out.lowZ,z);out.highZ=std::max(out.highZ,z);
+    }
+    activeCamera=old;return out;
+}
+static bool environmentPick(const Sprite& s,const Camera& camera) {
+    const auto* old=activeCamera;activeCamera=&camera;Batch b{s.appearance,{}};::sprite(b,s,camera);
+    const float sy=std::sin(camera.view.yaw),cy=std::cos(camera.view.yaw),sp=std::sin(camera.view.pitch),cp=std::cos(camera.view.pitch);
+    for(size_t i=0;i+2<b.vertices.size();i+=3){
+        const auto &a=b.vertices[i],&m=b.vertices[i+1],&c=b.vertices[i+2];
+        float x=(a.cx+m.cx+c.cx)/3.f,y=(a.cy+m.cy+c.cy)/3.f,z=(a.cz+m.cz+c.cz)/3.f;
+        float ahead=z*cp-y*sp,dz=y*cp+z*sp,dx=x*cy+ahead*sy,dy=x*sy-ahead*cy;
+        Camera probe=camera;probe.view.yaw=std::atan2(dx,-dy);probe.view.pitch=std::atan2(dz,std::hypot(dx,dy));
+        activeCamera=&probe;Batch p{s.appearance,{}};::sprite(p,s,probe);AimHit hit{};float depth=1e30f;pickTriangles(p,0,s,probe,hit,depth);
+        if(hit.cid){assert(hit.cid==field<uint64_t>(s.data,0xc));activeCamera=old;return true;}
+    }
+    activeCamera=old;return false;
+}
+static void environmentCapture(IDirect3DDevice9* device,const EnvironmentScene& scene,unsigned focus,const Camera& cam,const std::string& name) {
+    const auto visible=scene.visible(focus);const std::wstring label(name.begin(),name.end());
+    captureCharacterTarget(device,visible.front(),0,false,label.c_str(),-1.19f,&cam,&visible);
+}
+static void environmentReport(const char* name,const Sprite& s,const Camera& cam) {
+    const auto b=environmentBounds(s,cam);const bool picked=b.vertices&&environmentPick(s,cam);
+    printf("ENV %s kind=%u model=%u source=%016llx support=%.3f slot=%.3f allowed=%d flight=%d vertices=%zu bounds=(%.3f %.3f %.3f)-(%.3f %.3f %.3f) pick=%d\n",
+        name,unsigned(s.kind),s.model?unsigned(s.model->kind):0,s.appearance->hash,s.supportZ,s.slot.size,int(s.slot.modelAllowed),int(s.flight),b.vertices,
+        b.lowX,b.lowY,b.lowZ,b.highX,b.highY,b.highZ,int(picked));fflush(stdout);
+    assert(b.vertices&&picked);
+}
+static void checkEnvironmentDevice(IDirect3DDevice9* device) {
+    wchar_t input[MAX_PATH]{};DWORD n=GetEnvironmentVariableW(L"PRIMERA_ENVIRONMENT_QA_INPUT",input,MAX_PATH);
+    if(!n||n>=MAX_PATH)return;
+    auto bytes=readMannequinFile(input);MannequinReader rd{bytes};
+    assert(!memcmp(rd.readBytes(4),"EQA1",4));unsigned count=rd.read<uint32_t>();assert(count>0&&count<200);
+    environmentPixels.clear();environmentPixels.reserve(count);
+    for(unsigned i=0;i<count;++i){
+        unsigned len=rd.read<uint16_t>(),w=rd.read<uint16_t>(),h=rd.read<uint16_t>();uint64_t hash=rd.read<uint64_t>();
+        assert(len&&len<=80&&w&&h&&w<=128&&h<=128);
+        EnvironmentPixels f;const auto* name=rd.readBytes(len);f.name.assign(reinterpret_cast<const char*>(name),len);f.hash=hash;
+        const auto* p=rd.readBytes(size_t(w)*h*4);f.rgba.assign(p,p+size_t(w)*h*4);f.info[1]=w;f.info[2]=h;f.info[3]=w*h;
+        environmentPixels.push_back(std::move(f));environmentPixels.back().info[0]=uint32_t(reinterpret_cast<uintptr_t>(environmentPixels.back().rgba.data()));
+    }
+    assert(rd.pos==bytes.size());
+    const bool previousEnabled=enabled.exchange(true),previousModels=modelPreference().active.exchange(true);
+    const auto* previousCamera=activeCamera;const auto oldW=lightWidth,oldH=lightHeight;lightWidth=lightHeight=512;
+    const bool previousFace=modelPreference().facePlayer;modelPreference().facePlayer=false;
+    unsigned serial=92000;
+    auto scene=[&](){serial+=40;return EnvironmentScene(device,serial);};
+    // The visible battery body is ordinary loose portable art, not a machine.
+    auto* cell=envTexture(device,"battery");auto* big=envTexture(device,"battery-big");auto* charger=envTexture(device,"charger");
+    assert(cell->hash==0x46faadde4f599022ull&&big->hash==0xcc356af94cdcc67dull);
+    printf("ENV catalog battery old hint %u model %u large old hint %u model %u charger hint %u model %u\n",cell->kind,cell->model?cell->model->kind:0,big->kind,big->model?big->model->kind:0,charger->kind,charger->model?charger->model->kind:0);
+    assert(!cell->kind&&!big->kind&&cell->model&&cell->model->kind==StructureModels::portableItem&&big->model&&big->model->kind==StructureModels::portableItem);
+    assert(charger->model&&charger->model->kind!=StructureModels::portableItem);
+    for(bool table:{false,true})for(bool wires:{false,true}){
+        auto s=scene();auto cam=environmentCamera(1,32,67,table?12.f:2.f);if(table)s.add("table",2.8f);
+        unsigned battery=s.add("battery",3.1f, -4,-2.f,0,serial+30);s.add(wires?"battery-wires":"charged",3.2f,-4,-2.f,0,serial+30);
+        unsigned large=s.add("battery-big",3.3f,-4,3.f,2.f,serial+31);s.add("charged-big",3.4f,-4,3.f,2.f,serial+31);
+        s.assemble(cam);s.place(cam);auto& a=s.sprites[battery];auto& b=s.sprites[large];
+        printf("ENV battery state table=%d wires=%d a kind=%u support=%f b kind=%u support=%f\n",table,wires,a.kind,a.supportZ,b.kind,b.supportZ);
+        assert(std::abs(a.supportZ-(table?12.25f:0.f))<.1f&&std::abs(b.supportZ-(table?12.25f:0.f))<.1f);
+        assert(b.kind==StructureModels::portableItem&&b.model&&b.slot.modelAllowed);
+        assert(wires?!a.model:(a.kind==StructureModels::portableItem&&a.model&&a.slot.modelAllowed));
+        for(auto i:{battery,large}){auto& item=s.sprites[i];auto e=environmentBounds(item,cam);
+            assert(e.lowZ>=item.supportZ-.03f&&e.highZ<=item.supportZ+std::max(item.slot.size,10.f)+.04f);
+            environmentReport(i==battery?"battery":"battery-big",item,cam);}
+        environmentCapture(device,s,battery,cam,std::string("env-battery-")+(table?"table":"floor")+(wires?"-wires":"-charged"));
+    }
+    // The same raw native tile holds floor/table items and unrelated high art.
+    for(bool table:{false,true}){
+        auto s=scene();auto cam=environmentCamera(1,54,82,table?16.f:8.f);
+        if(table)s.add("table",2.8f);
+        unsigned cuffFloor=s.add("cuff",2.4f,-4,-3.f,0,0,~0u,0x17);
+        unsigned cuffTop=s.add("cuff",3.4f,-4,4.f,3.f,0,~0u,0x22);
+        unsigned gate=s.add("gate",3.05f,-4,0,-12,0,~0u,0x31);
+        unsigned lamp=s.add("floodlight",3.05f,-4,-11,1,0,~0u,0x33);
+        s.assemble(cam);s.place(cam);
+        assert(s.sprites[gate].supportZ==0);
+        assert(s.sprites[cuffFloor].supportZ==0&&std::abs(s.sprites[cuffTop].supportZ-(table?12.25f:0.f))<.1f);
+        for(auto i:{cuffFloor,cuffTop}){auto& item=s.sprites[i];auto b=environmentBounds(item,cam);assert(b.lowZ>=item.supportZ-.03f&&b.highZ<=item.supportZ+12.f);environmentReport(i==cuffFloor?"cuff-floor":"cuff-top",item,cam);}
+        environmentReport("scangate",s.sprites[gate],cam);environmentReport("floodlight",s.sprites[lamp],cam);
+        environmentCapture(device,s,cuffTop,cam,table?"env-cuff-table-tall":"env-cuff-floor-tall");
+    }
+    // Counter-sized authored roof remains available, but a shifted item does
+    // not share that roof merely because its tile matches.
+    {
+        auto s=scene();auto cam=environmentCamera(1,48,72,18);s.add("table",2.8f);
+        unsigned oven=s.add("microwave",3.05f);unsigned centered=s.add("cuff",3.3f);unsigned shifted=s.add("cuff",3.4f,-4,13.f,0);
+        s.assemble(cam);s.place(cam);
+        auto roof=counterRoof(s.sprites[oven]);assert(roof.radius>0&&roof.height>0);
+        assert(s.sprites[centered].supportZ>12.25f+roof.height-.1f&&std::abs(s.sprites[shifted].supportZ-12.25f)<.1f);
+        environmentReport("cuff-valid-counter-roof",s.sprites[centered],cam);environmentReport("cuff-shifted-table",s.sprites[shifted],cam);
+        environmentCapture(device,s,centered,cam,"env-cuff-counter-roof");
+    }
+    // Actual square and round art, all native cardinals, on both DM planes.
+    for(const std::string kind:{"vent","scrub"})for(const std::string dir:{"s","n","e","w"})for(int plane:{-6,-4}){
+        auto s=scene();auto cam=environmentCamera(1,43,57,1.f);
+        unsigned i=s.add(kind+"-"+dir,2.6f,plane);s.assemble(cam);auto& a=s.sprites[i];
+        assert(a.model&&a.kind==StructureModels::floorDevice);auto b=environmentBounds(a,cam);
+        assert(b.lowZ>=-.03f&&b.highZ<2.1f&&b.highX-b.lowX<=19.04f&&b.highY-b.lowY<=19.04f);
+        environmentReport((kind+"-"+dir+"-raw").c_str(),a,cam);
+        if(dir=="s"||dir=="e")environmentCapture(device,s,i,cam,kind+"-"+dir+(plane==-6?"-plating-raw":"-floor-raw"));
+    }
+    for(const std::string kind:{"vent","scrub"})for(const std::string dir:{"s","n","e","w"})for(int plane:{-6,-4}){
+        auto s=scene();auto cam=environmentCamera(1,43,57,1.f);
+        unsigned p=s.add("pipe-exposed-"+dir,2.1f,-6,0,0,serial+30,0xffeeeeeeu);
+        unsigned i=s.add(kind+"-"+dir,2.6f,plane,0,0,serial+30);
+        unsigned c=s.add(kind+"-cap-"+dir,2.7f,plane,0,0,serial+30,0xffeeeeeeu);
+        s.assemble(cam);auto& a=s.sprites[i];
+        assert(a.model&&a.kind==StructureModels::floorDevice);
+        auto b=environmentBounds(a,cam);assert(b.lowZ>=-.03f&&b.highZ<2.1f);
+        if(plane==-4){assert(!(s.sprites[c].color>>24)&&a.floorPlanExtras&&!a.appearance->floorPlanRects.empty());}
+        else {assert(s.sprites[c].color>>24);auto cap=environmentBounds(s.sprites[c],cam);assert(cap.highZ<=1.1f);}
+        assert(s.sprites[p].color>>24);auto pipe=environmentBounds(s.sprites[p],cam);assert(pipe.highZ<=1.1f);
+        environmentReport((kind+"-"+dir+"-compound").c_str(),a,cam);
+        if(dir=="s"||dir=="e")environmentCapture(device,s,i,cam,kind+"-"+dir+(plane==-6?"-plating-split":"-floor-split"));
+    }
+    for(const std::string kind:{"vent","scrub"})for(const std::string dir:{"s","e"}){
+        auto s=scene();auto cam=environmentCamera(1,43,57,1.f);
+        unsigned i=s.add(kind+"-pipe-flat-"+dir,2.6f,-6);s.assemble(cam);
+        auto& a=s.sprites[i];auto b=environmentBounds(a,cam);
+        // No live evidence of flattened composite; no fabricated volume when
+        // exact lookup misses. Native floor plane remains horizontal either way.
+        assert(b.lowZ>=-.03f&&b.highZ<2.1f);
+        environmentReport((kind+"-flattened-"+dir).c_str(),a,cam);
+        environmentCapture(device,s,i,cam,kind+"-"+dir+"-plating-flat");
+    }
+    // A known source phase does not stand upright during animation.
+    for(const std::string kind:{"vent","scrub"})for(const std::string dir:{"s","n","e","w"}){
+        auto s=scene();auto cam=environmentCamera(2,43,57,1.f);unsigned i=s.add(kind+"-"+dir+"-last",2.6f,-6);
+        assert(s.sprites[i].model&&s.sprites[i].kind==StructureModels::floorDevice);
+        auto b=environmentBounds(s.sprites[i],cam);assert(b.lowZ>=-.03f&&b.highZ<2.1f);
+        environmentReport((kind+"-last-"+dir).c_str(),s.sprites[i],cam);
+    }
+    // Decorative solid stair art is the same native asset as a flight: lack
+    // of level proof only permits a shallow tread, not 48px invented ascent.
+    for(const std::string dir:{"s","n","e","w"})for(bool flight:{false,true}){
+        auto s=scene();Camera inside{480,420};inside.eyeZ=24;inside.eyeX=0;inside.eyeY=-32;
+        unsigned i=s.add("stairs-"+dir,1.9f,-6);auto& stair=s.sprites[i];
+        assert(stair.model&&stair.kind==StructureModels::stairs&&stair.axis>=1&&stair.axis<=4);
+        if(flight){unsigned marker=s.add("arrow",2.2f,-4,0,0,serial+30,0xb44a9644u);assert(s.sprites[marker].stairMarker);}
+        auto cid=field<uint64_t>(stair.data,0xc);stairConnections.erase(cid);placeStairs(s.sprites,inside);
+        assert(stair.flight==flight&&(!flight?inside.eyeZ==24:inside.eyeZ>24));
+        assert((stairConnections.find(cid)!=stairConnections.end())==flight);
+        auto cam=environmentCamera(1,80,95,flight?22.f:1.f);auto b=environmentBounds(stair,cam);
+        assert(b.lowZ>=-.04f&&(flight?b.highZ>=40.f:(b.highZ>=1.6f&&b.highZ<=1.86f)));
+        environmentReport(("stairs-"+dir+(flight?"-confirmed":"-decorative")).c_str(),stair,cam);
+        // Indicator confirms level, but is not an additional mesh in this
+        // fixture's beauty shot. Native actual arrow remains intact in game.
+        if(dir=="s"||dir=="e")environmentCapture(device,s,i,cam,"env-stairs-"+dir+(flight?"-confirmed":"-decorative"));
+        stairConnections.erase(cid);
+    }
+    for(const std::string state:{"stairs_wood","stairs-l","stairs-r","stairs-m","stairs_frame"})for(const std::string dir:{"s","e"}){
+        auto s=scene();auto cam=environmentCamera(1,55,66,1.f);unsigned i=s.add(state+"-"+dir,1.9f,-6);
+        auto& a=s.sprites[i];placeStairs(s.sprites,cam);assert(!a.flight);
+        auto b=environmentBounds(a,cam);assert(b.highZ<2.0f);
+        if(state=="stairs_frame")assert(b.highZ-b.lowZ<.05f);
+        environmentReport((state+"-"+dir).c_str(),a,cam);
+        if(dir=="s")environmentCapture(device,s,i,cam,"env-"+state+"-decorative");
+    }
+    // Cube barricades and thin plank closures retain exact different depth.
+    for(const std::string state:{"woodenbarricade","woodenbarricade_snow","plankbarricade","plankbarricade_snow"}){
+        auto s=scene();auto cam=environmentCamera(1,48,78,15.f);unsigned i=s.add(state);auto& a=s.sprites[i];
+        assert(a.model&&a.model->kind==54&&!a.model->turnable);
+        auto b=environmentBounds(a,cam);assert(b.lowZ>=-.04f&&b.highZ>=28.f&&b.highZ<=32.04f);
+        const float width=b.highX-b.lowX,depth=b.highY-b.lowY;
+        if(state.find("wooden")==0)assert(width>=31.8f&&depth>=31.8f);else assert(width>=31.8f&&depth<8.f);
+        environmentReport(state.c_str(),a,cam);environmentCapture(device,s,i,cam,"env-"+state);
+    }
+    // Exact cabinet sources: normal contents+door overlay, wall offset with
+    // actual mounted gate. Centered empty wall frame must not become a wall.
+    for(const auto& state:{std::string("extinguisher"),std::string("extinguisher_default"),std::string("extinguisher_mini"),std::string("extinguisher_advanced"),std::string("extinguisher_crafted")}){
+        for(bool open:{false,true}){
+            auto s=scene();auto cam=environmentCamera(0,28,77,23.f);
+            const auto door=open?"door_open":"door";unsigned i=s.add("cab-"+state,3.1f,-4,0,-29,serial+30);
+            unsigned j=s.add(std::string("cab-")+door,3.2f,-4,0,-29,serial+30);
+            s.assemble(cam);auto& a=s.sprites[i];assert(a.model&&a.kind==StructureModels::mounted&&!(s.sprites[j].color>>24));
+            a.doorX=-16;a.doorY=-48;a.doorW=a.doorH=32;resolveMountedModel(a);assert(a.kind==14&&a.model);
+            auto b=environmentBounds(a,cam);assert(b.highZ-b.lowZ>20.f&&b.highZ-b.lowZ<22.f);
+            environmentReport(("cab-"+state+"-"+door).c_str(),a,cam);
+            if(state=="extinguisher"||state=="extinguisher_default")environmentCapture(device,s,i,cam,"env-cab-"+state+"-"+door);
+            // Independent actual composition must have exact authored binding
+            // even where the producer supplies the flattened native frame.
+            auto flat=scene();unsigned k=flat.add("cab-"+state+"-"+door,3.1f,-4,0,-29);auto& f=flat.sprites[k];
+            assert(f.kind==StructureModels::mounted&&f.model);f.doorX=-16;f.doorY=-48;f.doorW=f.doorH=32;resolveMountedModel(f);assert(f.kind==14);
+            environmentReport(("cab-flat-"+state+"-"+door).c_str(),f,cam);
+        }
+    }
+    {
+        auto s=scene();auto cam=environmentCamera(1,38,70,5.f);unsigned i=s.add("cab-extinguisher");
+        auto& a=s.sprites[i];a.doorX=-16;a.doorY=-48;a.doorW=a.doorH=32;resolveMountedModel(a);assert(!a.model&&!a.kind);
+        unsigned door=s.add("cab-door_open",3.2f,-4,3.f,0);assert(!s.sprites[door].model);
+        environmentReport("cab-unmounted",a,cam);
+    }
+    modelPreference().facePlayer=previousFace;modelPreference().active=previousModels;enabled=previousEnabled;
+    activeCamera=previousCamera;lightWidth=oldW;lightHeight=oldH;
+    for(unsigned i=0;i<count;++i){auto it=textures.find(58500+i);if(it!=textures.end()){if(it->second.gpu)it->second.gpu->Release();textures.erase(it);}}
+    environmentPixels.clear();
+    printf("Environment actual source fixture: %u registered source/composite frames, placement/projection/native pick passed\n",count);
+}

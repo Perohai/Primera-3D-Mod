@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from asset_utils import fingerprint, alpha_fingerprint, default_assets_root
 from compile_structures import compile_structures
+from power_cell_meshes import ICON as CELL_ICON, LEGACY_EXCLUDED as CELL_LEGACY_EXCLUDED
 from compile_views import compile_views
 from compile_character_layers import compile_character_layers
 from compile_clothing_presets import compile_clothing_presets
@@ -15,6 +16,7 @@ from PIL import Image, ImageChops
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--assets-root', type=Path, default=default_assets_root(__file__), help='Primera/BandaStation checkout containing icons/ and modular_bandastation/ (default: PRIMERA_ROOT, BANDASTATION_ROOT, or the sibling Primera directory)')
+parser.add_argument('--legacy-only', action='store_true', help='Refresh only legacy geometry hints and surface resources; preserve separately generated views, character and model resources')
 args = parser.parse_args()
 ROOT = args.assets_root.resolve()
 OUTPUT = Path(__file__).resolve().parent
@@ -143,6 +145,8 @@ for path in sorted(paths):
     for block in re.split(r'^state\s*=', meta, flags=re.M)[1:]:
         state_name=block.splitlines()[0].strip().strip('"')
         eligible=kind == 17 or path.stem not in ('unary_devices','hologram') or any(token in state_name.lower() for token in ('vent','scrubber','holopad'))
+        if name == CELL_ICON and state_name in CELL_LEGACY_EXCLUDED:
+            eligible = False
         if kind == 48:
             eligible = '/walls/' in name or state_name.startswith(('rock', 'icerock', 'mountainrock', 'red_rock')) and state_name not in ('rockyash',)
         if kind == 26:
@@ -387,7 +391,8 @@ for block in re.split(r'^state\s*=', meta, flags=re.M)[1:]:
         break
     index += count
 
-compile_views(ROOT, OUTPUT / 'views.generated.bin')
-compile_character_layers(ROOT, OUTPUT / 'character_layers.generated.h')
-compile_clothing_presets(ROOT, OUTPUT / 'clothing_presets.generated.h')
-compile_structures(ROOT, OUTPUT)
+if not args.legacy_only:
+    compile_views(ROOT, OUTPUT / 'views.generated.bin')
+    compile_character_layers(ROOT, OUTPUT / 'character_layers.generated.h')
+    compile_clothing_presets(ROOT, OUTPUT / 'clothing_presets.generated.h')
+    compile_structures(ROOT, OUTPUT)

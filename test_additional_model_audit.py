@@ -55,7 +55,7 @@ class AdditionalAudit(unittest.TestCase):
                         row['faces']+=faces
                         row['maxQuads']=max(row['maxQuads'],faces)
                         self.assertGreater(faces,0,(icon,actual,style))
-                        self.assertLessEqual(faces,500,(icon,actual,style,faces))
+                        self.assertLessEqual(faces,600 if style=='wooden_barricade' else 500,(icon,actual,style,faces))
                         for data in mesh.faces:
                             face=FACE.unpack(data)
                             vertices=[tuple(value/64 for value in face[j:j+3]) for j in range(0,12,3)]

@@ -20,6 +20,7 @@
 #include "first_person.h"
 #include "directional_views.h"
 #include "structure_models.h"
+#include "decorative_stairs.h"
 #include "character_model.h"
 #include "character_clothing.h"
 #include "character_hair.h"
@@ -65,6 +66,10 @@ struct Texture {
     float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
     float textX = 0, textY = 0;
     std::vector<unsigned char> alpha, rgba, nativeArt;
+    // Native plan pixels outside a fixed floor relief's source silhouette.
+    // Only populated for actual compound art; cached with its native hash.
+    std::vector<std::array<uint16_t,4>> floorPlanRects;
+    uint64_t floorPlanHash = ~0ull;
     uint64_t seatHash = ~0ull;
     unsigned seatAxis = 0;
     float seatUV[4] = {0, 0, 1, 1};
@@ -264,6 +269,7 @@ struct Sprite {
     bool stove = false, stairMarker = false, flight = false;
     CharacterAppearance *character = nullptr;
     bool facePlayerEligible = false; // Complete native appearance and topology allow it.
+    bool floorPlanExtras = false; // Exact visible compound pixels outside the owner's floor relief.
     struct {
         float x = 0, y = 0, rightX = 0, rightY = 0, size = 0;
         float lean = 0;
@@ -1524,6 +1530,37 @@ static ObjectFacingGroups collectObjectFacingEvidence(IDirect3DDevice9 *device, 
     return groups;
 }
 
+// Keep only those actual native composed pixels not represented by the
+// fixed plan model's original source footprint. E.g. vent_cap extends
+// past the grate and pipe_underlays can reach the native tile edge.
+// No duplicate base, no separate camera-facing recomposition or new art.
+static bool prepareFloorPlanExtras(Texture &composite,const Texture &owner,int offsetX,int offsetY) {
+    if(owner.w!=32||owner.h!=32||owner.alpha.size()!=1024||!composite.w||!composite.h||
+            composite.w>64||composite.h>64||composite.alpha.size()!=size_t(composite.w)*composite.h||
+            offsetX<0||offsetY<0||offsetX+32>int(composite.w)||offsetY+32>int(composite.h))
+        return false;
+    const auto key=mixHash(mixHash(composite.hash,owner.hash),
+        uint32_t(offsetX)|(uint64_t(uint32_t(offsetY))<<32));
+    if(composite.floorPlanHash!=key) {
+        composite.floorPlanHash=key;
+        composite.floorPlanRects.clear();
+        auto outside=[&](unsigned x,unsigned y) {
+            const int ox=int(x)-offsetX,oy=int(y)-offsetY;
+            return composite.alpha[size_t(y)*composite.w+x]>8&&
+                (ox<0||oy<0||ox>=32||oy>=32||owner.alpha[size_t(oy)*32+ox]<=8);
+        };
+        for(unsigned y=0;y<composite.h;++y) {
+            for(unsigned x=0;x<composite.w;) {
+                if(!outside(x,y)) {++x;continue;}
+                unsigned end=x+1;
+                while(end<composite.w&&outside(end,y))++end;
+                composite.floorPlanRects.push_back({uint16_t(x),uint16_t(y),uint16_t(end),uint16_t(y+1)});
+                x=end;
+            }
+        }
+    }
+    return !composite.floorPlanRects.empty();
+}
 static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
                                 std::vector<Sprite> &sprites, float eyeX, float eyeY, uint64_t selfCid,
                                 bool allowCharacterModels = true) {
@@ -1875,7 +1912,11 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 const float *matrix = field<const float *>(layer.data, 0xa4);
                 if (t && !t->hasSourceAlpha && !matrix)
                     continue;
-                if (!t || layer.unsupportedCharacterTransform || layer.quarterTurn ||
+                // The exact pinned power-cell grown_wires overlay extends
+                // outside both small/big battery meshes. Keep the original
+                // full loose composite rather than clip visible red wires.
+                constexpr uint64_t grownCellWires=0xb2f71625fb82e7b8ull;
+                if (!t || t->hash==grownCellWires || layer.unsupportedCharacterTransform || layer.quarterTurn ||
                         layer.x < owner->x || layer.y < owner->y ||
                         layer.x + t->w > owner->x + owner->model->width ||
                         layer.y + t->h > owner->y + owner->model->height ||
@@ -1927,6 +1968,16 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             base.modelY = owner->y - top;
             base.kind = base.model->kind;
             base.axis = owner->axis;
+            if(base.model->kind==StructureModels::floorDevice&&base.model->facing==0&&
+                    !base.model->turnable&&base.model->width==32&&base.model->height==32&&
+                    entries.size()>1&&base.modelX==std::floor(base.modelX)&&base.modelY==std::floor(base.modelY)) {
+                const auto *art=texture(device,icons,pixels,field<unsigned>(owner->data,0));
+                if(art) {
+                    base.viewAppearance=nullptr; // fixed plan must use received native art.
+                    base.floorPlanExtras=prepareFloorPlanExtras(composite,*art,
+                        int(base.modelX),int(base.modelY));
+                }
+            }
         } else if (kind) {
             base.kind = kind;
             base.axis = axis;
@@ -2657,6 +2708,24 @@ static uint64_t tileKey(const Sprite &s) {
 static bool isLooseVisual(const Sprite &s) {
     return s.kind == 0 || s.kind == StructureModels::portableItem;
 }
+// The same actual wall frame can be loose or installed. Keep the existing
+// native tile-origin offset check available to the isolated model fixture.
+static void resolveMountedModel(Sprite &s) {
+    if(s.kind!=StructureModels::mounted)return;
+    const float offset=std::max(std::abs(s.x+s.modelX-s.doorX),std::abs(s.y+s.modelY-s.doorY));
+    if(s.doorW&&offset>=16.f)s.kind=14;
+    else {
+        s.kind=0;
+        s.model=nullptr;
+        s.doorW=0;
+    }
+}
+// Pinned 516.1694 Cid::operator== compares the byte at +0 and dword
+// at +4, not the three padding bytes. Use this only for local support
+// ownership; preserve actual received Cid bytes for native interaction.
+static uint64_t supportCid(const unsigned char *icon) {
+    return (uint64_t(field<uint32_t>(icon,0x10))<<32)|field<uint8_t>(icon,0xc);
+}
 
 // Exact world art is still not proof of a ground item when it was supplied
 // as a character/HUD/container child, or with an unsupported transform.
@@ -2688,18 +2757,18 @@ static void placeGriddleItems(std::vector<Sprite> &sprites, const Camera &camera
         if (!stove.griddle || stove.plane != -4 || !(stove.color >> 24))
             continue;
         auto base = stove.anchor.icon ? stove.anchor.icon : stove.data;
-        uint64_t cid = field<uint64_t>(base, 0xc);
+        uint64_t cid = supportCid(base);
         std::vector<Sprite *> items;
         for (auto &item : sprites) {
             if (item.plane != stove.plane || item.level != stove.level || !(item.color >> 24) ||
-                item.griddle || item.mech || field<uint32_t>(item.data, 0xc) != 2 ||
-                field<uint64_t>(item.data, 0xc) == cid)
+                item.griddle || item.mech || field<uint8_t>(item.data, 0xc) != 2 ||
+                supportCid(item.data) == cid)
                 continue;
             // vis_contents inherits the plane, but retains the item's own Cid.
             // Some scenes flatten the hierarchy to separate map icons.
             bool child = false;
             for (int i = item.parent; i >= 0; i = sprites[i].parent)
-                if (field<uint64_t>(sprites[i].data, 0xc) == cid) {
+                if (supportCid(sprites[i].data) == cid) {
                     child = true;
                     break;
                 }
@@ -2736,6 +2805,54 @@ static void placeGriddleItems(std::vector<Sprite> &sprites, const Camera &camera
     }
 }
 
+static float maximumModelZ(const StructureModels::Hint &hint) {
+    const auto &library=StructureModels::library();
+    if(!library.faces||hint.first>library.total||hint.count>library.total-hint.first)
+        return -1.f;
+    float z=0.f;
+    for(unsigned i=0;i<hint.count;++i)
+        for(const auto &point:library.faces[hint.first+i].corners)
+            z=std::max(z,point[2]/64.f);
+    return z;
+}
+// A same-tile model is not automatically a physical shelf. Only the
+// existing countertop appliance class may provide an optional roof,
+// and only with a broad, near-highest opaque horizontal rectangular top
+// around its actual model pivot. The centered radius is safe regardless
+// of the optional cosmetic rotation and works with the microwave layout.
+struct CounterRoof { float height=0, radius=0; };
+static CounterRoof counterRoof(const Sprite &s) {
+    if(s.kind!=StructureModels::counterMachine||!s.model||
+            s.model->kind!=StructureModels::counterMachine||
+            s.model->flags!=StructureModels::machine||s.unsupportedCharacterTransform||s.quarterTurn)
+        return {};
+    const auto &hint=*s.model;
+    const float z=maximumModelZ(hint);
+    if(z<=0||z>25.f||s.supportZ+z+.25f>40.f)return {};
+    const auto *faces=StructureModels::library().faces+hint.first;
+    float radius=0.f;
+    for(unsigned i=0;i<hint.count;++i) {
+        const auto &face=faces[i];
+        const auto &a=face.corners;
+        if(face.opacity!=255||a[0][2]/64.f<z-.5f)continue;
+        int xmin=a[0][0],xmax=xmin,ymin=a[0][1],ymax=ymin;
+        bool horizontal=true;
+        for(unsigned j=1;j<4;++j) {
+            horizontal &= a[j][2]==a[0][2];
+            xmin=std::min(xmin,int(a[j][0])); xmax=std::max(xmax,int(a[j][0]));
+            ymin=std::min(ymin,int(a[j][1])); ymax=std::max(ymax,int(a[j][1]));
+        }
+        const int64_t cross=int64_t(a[1][0]-a[0][0])*(a[2][1]-a[0][1])-
+                            int64_t(a[1][1]-a[0][1])*(a[2][0]-a[0][0]);
+        if(!horizontal||cross<=0)continue;
+        bool rectangle=true;
+        for(const auto &q:a)
+            rectangle &= (q[0]==xmin||q[0]==xmax)&&(q[1]==ymin||q[1]==ymax);
+        if(rectangle)
+            radius=std::max(radius,std::min({-xmin,xmax,-ymin,ymax})/64.f);
+    }
+    return radius>=5.f?CounterRoof{z,radius}:CounterRoof{};
+}
 static void placeOnTables(std::vector<Sprite> &sprites, const TileOrigins &origins,
                           Camera &camera, uint64_t selfCid) {
     // Compare the logical tile and native plane/layer, never the centre of
@@ -2743,8 +2860,13 @@ static void placeOnTables(std::vector<Sprite> &sprites, const TileOrigins &origi
     std::unordered_map<uint64_t,float> tops;
     for (const auto &s : sprites)
         if (s.plane == -4 && (s.kind == 3 || s.kind == 11) && (s.color >> 24)) {
-            float layer = field<float>(s.anchor.icon ? s.anchor.icon : s.data,0x14);
-            tops[tileKey(s)] = layer > 0 ? layer : 2.8f;
+            const auto anchor=s.anchor.icon?s.anchor.icon:s.data;
+            if(field<uint8_t>(anchor,0xc)!=2)continue;
+            float layer = field<float>(anchor,0x14);
+            if(!std::isfinite(layer))continue;
+            layer=layer>0?layer:2.8f;
+            auto [it,inserted]=tops.emplace(tileKey(s),layer);
+            if(!inserted)it->second=std::min(it->second,layer);
         }
     if (tops.empty())
         return;
@@ -2752,7 +2874,7 @@ static void placeOnTables(std::vector<Sprite> &sprites, const TileOrigins &origi
         if (s.plane != -4 || !(s.color >> 24) || s.mech || s.griddle || s.cookingSize)
             continue;
         auto icon = s.anchor.icon ? s.anchor.icon : s.data;
-        auto type = field<uint32_t>(icon,0xc);
+        auto type = field<uint8_t>(icon,0xc);
         if (type != 1 && type != 2)
             continue;
         if (type == 2 && (s.kind == 1 || s.kind == 2 || s.kind == 3 || s.kind == 6 ||
@@ -2763,6 +2885,11 @@ static void placeOnTables(std::vector<Sprite> &sprites, const TileOrigins &origi
             continue;
         auto top = tops.find(tileKey(s));
         if (top == tops.end() || !(field<float>(icon,0x14) > top->second))
+            continue;
+        // A co-tiled tall casing/wall fixture cannot rest on a table if its
+        // actual model would protrude through the ceiling. Keep its native
+        // ground mounting rather than lifting the unrelated structure.
+        if(type==2&&!isLooseVisual(s)&&s.model&&maximumModelZ(*s.model)+12.25f>47.f)
             continue;
         s.supportZ = 12.25f;
         if (type != 1 || !s.anchor.icon)
@@ -2788,179 +2915,242 @@ static void placeOnTables(std::vector<Sprite> &sprites, const TileOrigins &origi
 // Draw a loose item at its presentation position only. Keeping x/y and the
 // original UVs intact also keeps map clicks and the minimap in native space.
 static void placeLooseItems(std::vector<Sprite> &sprites, const TileOrigins &origins, const Camera &camera) {
+    enum class SupportKind { Storage, Stove, Roof };
+    struct Candidate {
+        const Sprite *owner=nullptr;
+        SupportKind kind=SupportKind::Roof;
+        CounterRoof roof{};
+        float layer=0;
+    };
+    struct Receipt {
+        Sprite *item=nullptr;
+        uint64_t parentCid=0;
+    };
+    struct TileGroup {
+        std::vector<Receipt> items;
+        std::vector<Candidate> supports;
+    };
     struct Group {
         std::vector<Sprite *> items;
         const Sprite *storage = nullptr, *stove = nullptr, *support = nullptr;
-        float top = 0;
+        float surface=0, top=0, roofRadius=0;
     };
-    std::unordered_map<uint64_t, Group> groups;
+    std::unordered_map<uint64_t, TileGroup> groups;
+    auto nativeIcon=[](const Sprite &s){return s.anchor.icon?s.anchor.icon:s.data;};
+    auto nativeCid=[&](const Sprite &s){return supportCid(nativeIcon(s));};
+    auto nativeLayer=[&](const Sprite &s){return field<float>(nativeIcon(s),0x14);};
+    auto storageOpen=[](const Sprite &s){
+        return (s.kind==21||s.kind==22)&&s.model&&(s.model->flags&StructureModels::open);
+    };
     for (auto &item : sprites) {
         if (item.plane != -4 || !isLooseVisual(item) || item.mech || item.cookingSize || !(item.color >> 24) ||
             field<uint8_t>(item.data, 0xc) != 2)
             continue;
         auto key = tileKey(item);
-        // Stove vis_contents can have no map coordinates of their own.
+        uint64_t parentCid=0;
+        // Explicit native vis_contents ownership is stronger than a
+        // same-tile coincidence. A child may have no own turf coordinates.
         for (int i = item.parent; i >= 0; i = sprites[i].parent) {
             const auto &parent = sprites[i];
-            if (parent.level == item.level && (parent.stove || parent.kind == 21 || parent.kind == 22)) {
+            if (parent.level == item.level && parent.plane == item.plane &&
+                    (parent.stove || parent.kind == 21 || parent.kind == 22)) {
                 key = tileKey(parent);
+                parentCid=nativeCid(parent);
                 break;
             }
         }
-        groups[key].items.push_back(&item);
+        groups[key].items.push_back({&item,parentCid});
     }
     if (groups.empty())
         return;
     for (const auto &s : sprites) {
-        if (s.plane != -4 || isLooseVisual(s) || !(s.color >> 24) || s.griddle || s.kind == 1 || s.kind == 2 ||
-            s.kind == 6 || s.kind == 7 || s.kind == 10 || s.kind == 14 || s.kind == 16 || s.kind == 17 ||
-            s.kind == StructureModels::floorDevice || s.kind == StructureModels::stairs ||
-            s.kind == plasticFlaps || s.kind == StructureModels::decoration ||
-            (s.model && (s.model->flags & (StructureModels::wall | StructureModels::door))))
-            continue;
-        auto found = groups.find(tileKey(s));
-        if (found == groups.end())
-            continue;
-        auto &group = found->second;
-        if ((s.kind == 21 || s.kind == 22) && s.model && (s.model->flags & StructureModels::open)) {
-            group.storage = &s;
-            continue;
-        }
-        if (s.stove) {
-            group.stove = &s;
-            continue;
-        }
-        // The table pass already handled its native layer and Hide. Stack
-        // equipment on top of that support, including appliances on tables.
-        if (s.kind == 3 || s.kind == 11)
-            continue;
-        float height = 0;
-        if (s.model) {
-            auto faces = StructureModels::library().faces + s.model->first;
-            for (unsigned i = 0; i < s.model->count; ++i)
-                for (const auto &corner : faces[i].corners)
-                    height = std::max(height, corner[2] / 64.f);
-        } else if (s.kind == 15 || s.kind == 18 || s.kind == 21 || s.kind == 22 || s.kind == 23) {
-            auto art = s.appearance;
-            if (art)
-                for (unsigned i = 0; i < art->alpha.size(); ++i)
-                    if (art->alpha[i] > 8)
-                        height = float(i / art->w + 1);
-        }
-        if (height > 0 && s.supportZ + height + .25f > group.top) {
-            group.top = s.supportZ + height + .25f;
-            group.support = &s;
-        }
+        if (s.plane!=-4||isLooseVisual(s)||!(s.color>>24)||s.griddle||
+                field<uint8_t>(nativeIcon(s),0xc)!=2)continue;
+        auto found=groups.find(tileKey(s));
+        if(found==groups.end())continue;
+        const float layer=nativeLayer(s);
+        if(!std::isfinite(layer))continue;
+        if(storageOpen(s))found->second.supports.push_back({&s,SupportKind::Storage,{},layer});
+        else if(s.stove)found->second.supports.push_back({&s,SupportKind::Stove,{},layer});
+        else if(auto roof=counterRoof(s);roof.radius>0)
+            found->second.supports.push_back({&s,SupportKind::Roof,roof,layer});
     }
     for (auto &pair : groups) {
-        auto &group = pair.second;
-        auto &items = group.items;
-        auto origin = origins.find(items.front()->level);
-        if (origin == origins.end())
-            continue;
-        float cx = origin->second.first + int16_t(pair.first) * 32.f + 16;
-        float cy = origin->second.second - int16_t(pair.first >> 16) * 32.f + 16;
-        auto storage = group.storage;
-        auto stove = group.stove;
-        if (!storage && !stove && !group.top && items.size() < 2)
-            continue;
-        std::sort(items.begin(), items.end(), [](auto a, auto b) {
-            return field<uint64_t>(a->data, 0xc) < field<uint64_t>(b->data, 0xc);
-        });
-        float nx = camera.eyeX - cx, ny = camera.eyeY - cy;
-        float distance = std::hypot(nx, ny);
-        if (distance > .5f) {
-            nx /= distance;
-            ny /= distance;
-        } else {
-            nx = -std::sin(camera.view.yaw);
-            ny = std::cos(camera.view.yaw);
-        }
-        float base = group.top, width = 26, height = 21;
-        bool insideLocker = false;
-        if (stove) {
-            // The soup pot's pixel_y is elevation in the plan view. Replace
-            // that offset with the actual centre and height of a burner.
-            base = stove->supportZ + 16.75f;
-            if (items.size() == 1) {
-                unsigned facing = modelFacing(*stove, camera, cx, cy);
-                float x = -6.5f, y = stove->model && stove->model->height > 32 ? 5.f : 0.f;
-                cx += edgeY[facing - 1] * x + edgeX[facing - 1] * y;
-                cy += -edgeX[facing - 1] * x + edgeY[facing - 1] * y;
-            }
-        } else if (storage || group.top > 42.f) {
-            // Present a vertical grid just clear of the casing. For a crate
-            // keep it above the lip, moving past the lid when approached
-            // from behind. A locker door swings out on the left.
-            auto body = storage ? storage : group.support;
-            unsigned facing = modelFacing(*body, camera, cx, cy);
-            float front = nx * edgeX[facing - 1] + ny * edgeY[facing - 1];
-            float side = nx * edgeY[facing - 1] - ny * edgeX[facing - 1];
-            bool locker = storage && storage->kind == 21;
-            width = locker ? 13.f : 23.f;
-            height = locker ? 25.f : 18.f;
-            // A ceiling-height machine has no usable space on its roof.
-            base = storage ? storage->supportZ + (locker ? 3.f : 10.5f) : 27.f;
-            float offset = body->model ? 0.f : 13.f;
-            bool swungDoor = false;
-            auto faces = StructureModels::library().faces;
-            for (unsigned i = 0; body->model && i < body->model->count; ++i)
-                for (const auto &corner : faces[body->model->first + i].corners) {
-                    float x = corner[0] / 64.f, y = corner[1] / 64.f, z = corner[2] / 64.f;
-                    swungDoor |= locker && x < -6.f && y > 16.f;
-                    if (storage && !locker && z < 10.f)
-                        continue;
-                    if (locker && front > 0 && x < -6.f && y > 8.f && x * front - y * side < -width * .5f)
-                        continue;
-                    offset = std::max(offset, x * side + y * front);
+        // Partition by the actual item receipt's table/floor height and its
+        // independently chosen owner. Never let the first sorted Cid assign
+        // one support height to the whole tile. No arbitrary tallest model,
+        // wall lamp, ceiling casing, window or tall machine becomes a roof.
+        std::vector<Group> layouts;
+        for(const auto &receipt:pair.second.items) {
+            auto &item=*receipt.item;
+            const Candidate *chosen=nullptr;
+            unsigned matches=0;
+            if(receipt.parentCid) {
+                for(const auto &c:pair.second.supports)
+                    if(c.kind!=SupportKind::Roof&&nativeCid(*c.owner)==receipt.parentCid) {
+                        chosen=&c;++matches;
+                    }
+            } else {
+                auto compatible=[&](const Candidate &c) {
+                    const float layer=nativeLayer(item);
+                    return nativeCid(item)!=nativeCid(*c.owner)&&std::isfinite(layer)&&
+                        layer>=c.layer&&std::abs(item.supportZ-c.owner->supportZ)<.01f;
+                };
+                // The old explicit open storage/stove presentation remains
+                // available for native flattened scenes, but only a unique,
+                // layer-compatible visible support is sufficient.
+                for(const auto &c:pair.second.supports)
+                    if(c.kind!=SupportKind::Roof&&compatible(c)) {chosen=&c;++matches;}
+                if(!matches) {
+                    const float ix=item.anchor.icon?item.anchor.cx():item.x+16.f;
+                    const float iy=item.anchor.icon?item.anchor.cy():item.y+16.f;
+                    for(const auto &c:pair.second.supports)if(c.kind==SupportKind::Roof&&compatible(c)) {
+                        auto pivot=modelRotationPivot(*c.owner);
+                        // A centered circle fits the actual horizontal roof
+                        // at any optional cosmetic orientation. A shifted
+                        // nearby item cannot inherit an unrelated roof.
+                        if(std::hypot(ix-pivot.first,iy-pivot.second)<=c.roof.radius) {
+                            chosen=&c;++matches;
+                        }
+                    }
                 }
-            insideLocker = swungDoor && front >= .92f && distance >= 16.f;
-            if (insideLocker) {
-                // Match storage_locker(): inner jambs at +/-6.3, sill at 2.7,
-                // hanger at 20. The grid stays fixed just inside the opening.
-                nx = float(edgeX[facing - 1]);
-                ny = float(edgeY[facing - 1]);
-                width = 11.5f;
-                height = 16.8f;
-                base = storage->supportZ + 2.8f;
-                offset = 6.f;
-            } else
-                offset = std::clamp(offset + .8f, 0.f, std::max(0.f, distance - 6.f));
-            cx += nx * offset;
-            cy += ny * offset;
+            }
+            if(matches!=1)chosen=nullptr;
+            const Sprite *owner=chosen?chosen->owner:nullptr;
+            const float surface=owner?owner->supportZ:item.supportZ;
+            auto same=[&](const Group &g) {
+                return (g.storage?g.storage:g.stove?g.stove:g.support)==owner&&g.surface==surface;
+            };
+            auto it=std::find_if(layouts.begin(),layouts.end(),same);
+            if(it==layouts.end()) {
+                Group g;
+                g.surface=surface;
+                if(chosen) {
+                    if(chosen->kind==SupportKind::Storage)g.storage=owner;
+                    else if(chosen->kind==SupportKind::Stove)g.stove=owner;
+                    else {g.support=owner;g.top=surface+chosen->roof.height+.25f;g.roofRadius=chosen->roof.radius;}
+                }
+                layouts.push_back(std::move(g));
+                it=std::prev(layouts.end());
+            }
+            it->items.push_back(&item);
         }
-        base = std::max(base, items.front()->supportZ);
-        height = std::min(height, std::max(3.f, 47.f - base));
-        unsigned count = unsigned(items.size());
-        bool ground = !storage && (base <= 12.25f || (count > 1 && base < 20.f));
-        float aspect = ground ? 1.5f : std::min(1.f, width / height);
-        unsigned cols = std::min(count, unsigned(std::ceil(std::sqrt(count * aspect))));
-        unsigned rows = (count + cols - 1) / cols;
-        float step = std::min({width / cols, (ground ? 26.f : height) / rows, storage ? 11.f : 13.f});
-        float depthStep = 26.f / rows;
-        float size = step * .92f;
-        if (ground && rows > 1) {
-            // Leave a clear ray from the eye to the centre of the back row
-            // over the nearer one, even on a shallow viewing angle.
-            float eye = std::abs(camera.eyeZ - (currentLevel - items.front()->level) * 48.f - base);
-            size = std::min(
-                size, std::max(2.f, 1.65f * eye * depthStep / (distance + depthStep * (rows + 1) * .5f)));
-        }
-        for (unsigned i = 0; i < count; ++i) {
-            auto &item = *items[i];
-            unsigned row = i / cols, inRow = std::min(cols, count - row * cols);
-            float along = (i % cols - (inRow - 1) * .5f) * step;
-            float bottom = base;
-            if (storage && !insideLocker)
-                bottom += (height - rows * step) * .5f;
-            float depth = ground ? ((rows - 1) * .5f - row) * depthStep : 0;
-            item.supportZ = ground ? bottom : bottom + row * step;
-            item.slot = {cx + ny * along + nx * depth, cy - nx * along + ny * depth, ny, -nx, size};
-            item.slot.modelAllowed = ground && !storage && !stove && !group.support;
-            // Rows of loose objects rest on the same surface. Lay the art
-            // down when looking directly underfoot so it stays selectable.
-            if (ground)
-                item.slot.lean = std::clamp((24.f - distance) / 16.f, 0.f, 1.f);
+        for (auto &group : layouts) {
+            auto &items = group.items;
+            auto origin = origins.find(items.front()->level);
+            if (origin == origins.end())
+                continue;
+            float cx = origin->second.first + int16_t(pair.first) * 32.f + 16;
+            float cy = origin->second.second - int16_t(pair.first >> 16) * 32.f + 16;
+            auto storage = group.storage;
+            auto stove = group.stove;
+            if (!storage && !stove && !group.support && items.size() < 2)
+                continue;
+            if(group.support) {
+                auto pivot=modelRotationPivot(*group.support);
+                cx=pivot.first;cy=pivot.second;
+            }
+            std::sort(items.begin(), items.end(), [](auto a, auto b) {
+                return field<uint64_t>(a->data, 0xc) < field<uint64_t>(b->data, 0xc);
+            });
+            float nx = camera.eyeX - cx, ny = camera.eyeY - cy;
+            float distance = std::hypot(nx, ny);
+            if (distance > .5f) {
+                nx /= distance;
+                ny /= distance;
+            } else {
+                nx = -std::sin(camera.view.yaw);
+                ny = std::cos(camera.view.yaw);
+            }
+            float base = group.support?group.top:group.surface, width = 26, height = 21, depthBudget=26;
+            if(group.support) {
+                // A square of this size fits the proven centered roof at any
+                // camera orientation. All rows remain on that one surface.
+                width=depthBudget=std::min(26.f,group.roofRadius*1.41421356f);
+            }
+            bool insideLocker = false;
+            if (stove) {
+                // The soup pot's pixel_y is elevation in the plan view. Replace
+                // that offset with the actual centre and height of a burner.
+                base = stove->supportZ + 16.75f;
+                if (items.size() == 1) {
+                    unsigned facing = modelFacing(*stove, camera, cx, cy);
+                    float x = -6.5f, y = stove->model && stove->model->height > 32 ? 5.f : 0.f;
+                    cx += edgeY[facing - 1] * x + edgeX[facing - 1] * y;
+                    cy += -edgeX[facing - 1] * x + edgeY[facing - 1] * y;
+                }
+            } else if (storage) {
+                // Present a vertical grid just clear of the casing. For a crate
+                // keep it above the lip, moving past the lid when approached
+                // from behind. A locker door swings out on the left.
+                auto body = storage;
+                unsigned facing = modelFacing(*body, camera, cx, cy);
+                float front = nx * edgeX[facing - 1] + ny * edgeY[facing - 1];
+                float side = nx * edgeY[facing - 1] - ny * edgeX[facing - 1];
+                bool locker = storage && storage->kind == 21;
+                width = locker ? 13.f : 23.f;
+                height = locker ? 25.f : 18.f;
+                base = storage->supportZ + (locker ? 3.f : 10.5f);
+                float offset = body->model ? 0.f : 13.f;
+                bool swungDoor = false;
+                auto faces = StructureModels::library().faces;
+                for (unsigned i = 0; body->model && i < body->model->count; ++i)
+                    for (const auto &corner : faces[body->model->first + i].corners) {
+                        float x = corner[0] / 64.f, y = corner[1] / 64.f, z = corner[2] / 64.f;
+                        swungDoor |= locker && x < -6.f && y > 16.f;
+                        if (storage && !locker && z < 10.f)
+                            continue;
+                        if (locker && front > 0 && x < -6.f && y > 8.f && x * front - y * side < -width * .5f)
+                            continue;
+                        offset = std::max(offset, x * side + y * front);
+                    }
+                insideLocker = swungDoor && front >= .92f && distance >= 16.f;
+                if (insideLocker) {
+                    // Match storage_locker(): inner jambs at +/-6.3, sill at 2.7,
+                    // hanger at 20. The grid stays fixed just inside the opening.
+                    nx = float(edgeX[facing - 1]);
+                    ny = float(edgeY[facing - 1]);
+                    width = 11.5f;
+                    height = 16.8f;
+                    base = storage->supportZ + 2.8f;
+                    offset = 6.f;
+                } else
+                    offset = std::clamp(offset + .8f, 0.f, std::max(0.f, distance - 6.f));
+                cx += nx * offset;
+                cy += ny * offset;
+            }
+            height = std::min(height, std::max(3.f, 47.f - base));
+            unsigned count = unsigned(items.size());
+            bool ground = !storage && (!stove || base <= 12.25f || (count > 1 && base < 20.f));
+            float aspect = ground ? 1.5f : std::min(1.f, width / height);
+            unsigned cols = std::min(count, unsigned(std::ceil(std::sqrt(count * aspect))));
+            unsigned rows = (count + cols - 1) / cols;
+            float step = std::min({width / cols, (ground ? depthBudget : height) / rows, storage ? 11.f : 13.f});
+            float depthStep = depthBudget / rows;
+            float size = step * .92f;
+            if (ground && rows > 1) {
+                // Leave a clear ray from the eye to the centre of the back row
+                // over the nearer one, even on a shallow viewing angle.
+                float eye = std::abs(camera.eyeZ - (currentLevel - items.front()->level) * 48.f - base);
+                size = std::min(
+                    size, std::max(2.f, 1.65f * eye * depthStep / (distance + depthStep * (rows + 1) * .5f)));
+            }
+            for (unsigned i = 0; i < count; ++i) {
+                auto &item = *items[i];
+                unsigned row = i / cols, inRow = std::min(cols, count - row * cols);
+                float along = (i % cols - (inRow - 1) * .5f) * step;
+                float bottom = base;
+                if (storage && !insideLocker)
+                    bottom += (height - rows * step) * .5f;
+                float depth = ground ? ((rows - 1) * .5f - row) * depthStep : 0;
+                item.supportZ = ground ? bottom : bottom + row * step;
+                item.slot = {cx + ny * along + nx * depth, cy - nx * along + ny * depth, ny, -nx, size};
+                item.slot.modelAllowed = ground && !storage && !stove && !group.support;
+                // Rows of loose objects rest on the same surface. Lay the art
+                // down when looking directly underfoot so it stays selectable.
+                if (ground)
+                    item.slot.lean = std::clamp((24.f - distance) / 16.f, 0.f, 1.f);
+            }
         }
     }
 }
@@ -3264,9 +3454,21 @@ static void sprite(Batch &batch, const Sprite &s, const Camera &camera) {
         return;
     }
     if (s.kind == StructureModels::stairs && s.plane == -6 && !s.flight && camera.view.enabled) {
-        // The original plan artwork already depicts the treads.
-        quad(batch, p(s.x, s.y, .15f, 0, 0), p(s.x + w, s.y, .15f, 1, 0), p(s.x + w, s.y + h, .15f, 1, 1),
-             p(s.x, s.y + h, .15f, 0, 1));
+        // Exact solid decorative plan art gets shallow cosmetic treads;
+        // never turn it into a flight or change the camera/deck. Partial
+        // construction art and shifted/unknown composites stay native flat.
+        if(s.model&&s.model->kind==StructureModels::stairs&&s.modelX==0.f&&s.modelY==0.f&&
+                !s.unsupportedCharacterTransform&&!s.quarterTurn&&
+                DecorativeStairs::eligible(s.axis,t.w,t.h,t.alpha.data(),t.alpha.size())) {
+            const float cx=s.x+16.f,cy=s.y+16.f;
+            DecorativeStairs::emit(s.axis,[&](const DecorativeStairs::Face &f) {
+                auto corner=[&](unsigned j){return p(cx+f.p[j].x,cy+f.p[j].y,f.p[j].z,
+                                                     f.uv[j].u,f.uv[j].v,f.shade);};
+                quad(batch,corner(0),corner(1),corner(2),corner(3));
+            });
+        } else
+            quad(batch, p(s.x, s.y, .15f, 0, 0), p(s.x + w, s.y, .15f, 1, 0),
+                 p(s.x + w, s.y + h, .15f, 1, 1), p(s.x, s.y + h, .15f, 0, 1));
         return;
     }
     if (s.kind == plasticFlaps && camera.view.enabled) {
@@ -3359,6 +3561,17 @@ static void sprite(Batch &batch, const Sprite &s, const Camera &camera) {
         if (s.model->priority == 3 && s.level == currentLevel &&
             std::abs(camera.eyeX-cx) < 6 && std::abs(camera.eyeY-cy) < 6)
             return;
+        if(camera.view.enabled&&s.kind==StructureModels::floorDevice&&s.floorPlanExtras&&
+                &t==s.appearance) {
+            // These actual alpha-visible outside strips are not part of the
+            // owner's relief. Draw them once at plating height below its
+            // model, with their exact native UV and Cid picking.
+            for(const auto &r:t.floorPlanRects)
+                quad(batch,p(s.x+r[0],s.y+r[1],.06f,r[0]/w,r[1]/h),
+                     p(s.x+r[2],s.y+r[1],.06f,r[2]/w,r[1]/h),
+                     p(s.x+r[2],s.y+r[3],.06f,r[2]/w,r[3]/h),
+                     p(s.x+r[0],s.y+r[3],.06f,r[0]/w,r[3]/h));
+        }
         model(cx, cy, s.stairBase, s.model->facing);
         return;
     }
@@ -4784,16 +4997,7 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
     // Uninstalled wall frames share their sprite with the finished device.
     // Suppress the mesh when the sprite sits at the original tile centre.
     for (auto &s : sprites)
-        if (s.kind == StructureModels::mounted) {
-            float offset = std::max(std::abs(s.x+s.modelX-s.doorX), std::abs(s.y+s.modelY-s.doorY));
-            if (s.doorW && offset >= 16.f) {
-                s.kind = 14;
-            } else {
-                s.kind = 0;
-                s.model = nullptr;
-                s.doorW = 0;
-            }
-        }
+        resolveMountedModel(s);
     if (camera.view.enabled) {
         for (auto &cabinet : sprites)
             if ((cabinet.kind == 21 || cabinet.kind == 22 || cabinet.kind == 23) && cabinet.doorW) {
