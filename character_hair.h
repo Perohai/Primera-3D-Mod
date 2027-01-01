@@ -30,6 +30,7 @@ struct Profile {
                           topBySide{{32,32,32,32}}, bottomBySide{};
     // Exact source-locked geometry, never selected from approximate extent.
     bool coffeehouse = false;
+    uint8_t compactCut = 0;
     constexpr bool valid() const {
         return (sides & 15u) && top < bottom && left < right &&
                bottom <= 32 && right <= 32;
@@ -221,6 +222,11 @@ template<class Emit> void emitCoffeehouse(const Profile &p, Emit &&callback) {
     }
 }
 } // namespace detail
+} // namespace CharacterHair
+
+#include "character_hair_compact.h"
+
+namespace CharacterHair {
 
 // Only already-received pixels can colour these surfaces. This shell is
 // purposefully open at its bottom (no new hairstyle underside texture).
@@ -238,6 +244,9 @@ void emit(const Profile &p, CharacterModel::Mask mask, Emit &&callback) {
         emitCoffeehouse(p, callback);
         return;
     }
+
+    if (p.sides == 15u && p.compactCut && emitCompactCut(p.compactCut,callback))
+        return;
 
     const bool longHair = p.bottom > 13;
     // Width comes from S/N, depth from E/W. A ponytail sticking out in
