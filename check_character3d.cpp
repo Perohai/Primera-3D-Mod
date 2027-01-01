@@ -308,12 +308,14 @@ void dump(const char* layer,const Faces& fs) {
 #include "check_character_atlas.h"
 #include "check_character_hair.h"
 #include "check_character_clothing_profile.h"
+#include "check_local_character_pose.h"
 int main(int argc, char** argv) {
     try {
         run();
         checkActorAtlas();
         checkCharacterHair();
         checkCharacterClothingProfile();
+        checkLocalCharacterPose();
         if (argc==2 && std::strcmp(argv[1],"--dump")==0) {
             dump("body",body(allParts));
             dump("eyes",eyes(allParts,EyeSource::Front|EyeSource::Right,EyeSource::Front|EyeSource::Left));

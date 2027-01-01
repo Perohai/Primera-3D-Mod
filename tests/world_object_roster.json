@@ -1,0 +1,302 @@
+{
+  "pin": "756b2da5568a2cc42aa68a8c1c3b505f83e68a93",
+  "rows": [
+    {
+      "family": "pen",
+      "dm_path": "/obj/item/pen",
+      "icon": "icons/obj/service/bureaucracy.dmi",
+      "state": "pen",
+      "source_provenance": "code/modules/paperwork/pen.dm",
+      "presentation_status": "base_with_retracted_variant",
+      "source_sha256": "de5fc9cb1dfc64abb834c7f0d62c60557beb9880a3d1db37532e316112274462"
+    },
+    {
+      "family": "paper_bin",
+      "dm_path": "/obj/item/paper_bin",
+      "icon": "icons/obj/service/bureaucracy.dmi",
+      "state": "paper_bin0",
+      "source_provenance": "code/modules/paperwork/paperbin.dm",
+      "presentation_status": "base_with_paper_and_pen_overlays",
+      "source_sha256": "de5fc9cb1dfc64abb834c7f0d62c60557beb9880a3d1db37532e316112274462"
+    },
+    {
+      "family": "clipboard",
+      "dm_path": "/obj/item/clipboard",
+      "icon": "icons/obj/service/bureaucracy.dmi",
+      "state": "clipboard",
+      "source_provenance": "code/modules/paperwork/clipboard.dm",
+      "presentation_status": "check_visible_paper",
+      "source_sha256": "de5fc9cb1dfc64abb834c7f0d62c60557beb9880a3d1db37532e316112274462"
+    },
+    {
+      "family": "labeler",
+      "dm_path": "/obj/item/hand_labeler",
+      "icon": "icons/obj/service/bureaucracy.dmi",
+      "state": "labeler0",
+      "source_provenance": "code/modules/paperwork/handlabeler.dm",
+      "presentation_status": "mode_dependent",
+      "source_sha256": "de5fc9cb1dfc64abb834c7f0d62c60557beb9880a3d1db37532e316112274462"
+    },
+    {
+      "family": "folder",
+      "dm_path": "/obj/item/folder",
+      "icon": "icons/obj/service/bureaucracy.dmi",
+      "state": "folder",
+      "source_provenance": "code/modules/paperwork/folders.dm",
+      "presentation_status": "base_with_possible_overlays",
+      "source_sha256": "de5fc9cb1dfc64abb834c7f0d62c60557beb9880a3d1db37532e316112274462"
+    },
+    {
+      "family": "folder",
+      "dm_path": "/obj/item/folder/red",
+      "icon": "icons/obj/service/bureaucracy.dmi",
+      "state": "folder_red",
+      "source_provenance": "code/modules/paperwork/folders_premade.dm",
+      "presentation_status": "base_with_possible_overlays",
+      "source_sha256": "de5fc9cb1dfc64abb834c7f0d62c60557beb9880a3d1db37532e316112274462"
+    },
+    {
+      "family": "folder",
+      "dm_path": "/obj/item/folder/blue",
+      "icon": "icons/obj/service/bureaucracy.dmi",
+      "state": "folder_blue",
+      "source_provenance": "code/modules/paperwork/folders_premade.dm",
+      "presentation_status": "base_with_possible_overlays",
+      "source_sha256": "de5fc9cb1dfc64abb834c7f0d62c60557beb9880a3d1db37532e316112274462"
+    },
+    {
+      "family": "folder",
+      "dm_path": "/obj/item/folder/white",
+      "icon": "icons/obj/service/bureaucracy.dmi",
+      "state": "folder_white",
+      "source_provenance": "code/modules/paperwork/folders_premade.dm",
+      "presentation_status": "base_with_possible_overlays",
+      "source_sha256": "de5fc9cb1dfc64abb834c7f0d62c60557beb9880a3d1db37532e316112274462"
+    },
+    {
+      "family": "folder",
+      "dm_path": "/obj/item/folder/yellow",
+      "icon": "icons/obj/service/bureaucracy.dmi",
+      "state": "folder_yellow",
+      "source_provenance": "code/modules/paperwork/folders_premade.dm",
+      "presentation_status": "base_with_possible_overlays",
+      "source_sha256": "de5fc9cb1dfc64abb834c7f0d62c60557beb9880a3d1db37532e316112274462"
+    },
+    {
+      "family": "intercom",
+      "dm_path": "/obj/item/radio/intercom",
+      "icon": "icons/obj/machines/wallmounts.dmi",
+      "state": "intercom",
+      "source_provenance": "code/game/objects/items/devices/radio/intercom.dm",
+      "presentation_status": "wall_offset_and_power_state",
+      "source_sha256": "36a08a447b460fd028e160d56d4514edbf13c4da5be182c9feaeebaeba46abb8",
+      "mapped_paths": [
+        "/obj/item/radio/intercom/directional/north",
+        "/obj/item/radio/intercom/directional/south",
+        "/obj/item/radio/intercom/directional/east",
+        "/obj/item/radio/intercom/directional/west"
+      ]
+    },
+    {
+      "family": "intercom",
+      "dm_path": "/obj/item/radio/intercom",
+      "icon": "icons/obj/machines/wallmounts.dmi",
+      "state": "intercom-p",
+      "source_provenance": "code/game/objects/items/devices/radio/intercom.dm",
+      "presentation_status": "wall_offset_and_power_state",
+      "source_sha256": "36a08a447b460fd028e160d56d4514edbf13c4da5be182c9feaeebaeba46abb8",
+      "mapped_paths": [
+        "/obj/item/radio/intercom/directional/north",
+        "/obj/item/radio/intercom/directional/south",
+        "/obj/item/radio/intercom/directional/east",
+        "/obj/item/radio/intercom/directional/west"
+      ]
+    },
+    {
+      "family": "medkit",
+      "dm_path": "/obj/item/storage/medkit/regular",
+      "icon": "icons/obj/storage/medkit.dmi",
+      "state": "medkit",
+      "source_provenance": "code/game/objects/items/storage/medkit.dm",
+      "presentation_status": "closed_base",
+      "source_sha256": "fe14d36251aa8b8fc2b0036fed6037a6f1a6633ea2c45923c0108589954a7ede"
+    },
+    {
+      "family": "medkit",
+      "dm_path": "/obj/item/storage/medkit/fire",
+      "icon": "icons/obj/storage/medkit.dmi",
+      "state": "medkit_burn",
+      "source_provenance": "code/game/objects/items/storage/medkit.dm",
+      "presentation_status": "closed_base",
+      "source_sha256": "fe14d36251aa8b8fc2b0036fed6037a6f1a6633ea2c45923c0108589954a7ede"
+    },
+    {
+      "family": "medkit",
+      "dm_path": "/obj/item/storage/medkit/toxin",
+      "icon": "icons/obj/storage/medkit.dmi",
+      "state": "medkit_toxin",
+      "source_provenance": "code/game/objects/items/storage/medkit.dm",
+      "presentation_status": "closed_base",
+      "source_sha256": "fe14d36251aa8b8fc2b0036fed6037a6f1a6633ea2c45923c0108589954a7ede"
+    },
+    {
+      "family": "medkit",
+      "dm_path": "/obj/item/storage/medkit/o2",
+      "icon": "icons/obj/storage/medkit.dmi",
+      "state": "medkit_o2",
+      "source_provenance": "code/game/objects/items/storage/medkit.dm",
+      "presentation_status": "closed_base",
+      "source_sha256": "fe14d36251aa8b8fc2b0036fed6037a6f1a6633ea2c45923c0108589954a7ede"
+    },
+    {
+      "family": "medkit",
+      "dm_path": "/obj/item/storage/medkit/brute",
+      "icon": "icons/obj/storage/medkit.dmi",
+      "state": "medkit_brute",
+      "source_provenance": "code/game/objects/items/storage/medkit.dm",
+      "presentation_status": "closed_base",
+      "source_sha256": "fe14d36251aa8b8fc2b0036fed6037a6f1a6633ea2c45923c0108589954a7ede"
+    },
+    {
+      "family": "medkit",
+      "dm_path": "/obj/item/storage/medkit/advanced",
+      "icon": "icons/obj/storage/medkit.dmi",
+      "state": "medkit_advanced",
+      "source_provenance": "code/game/objects/items/storage/medkit.dm",
+      "presentation_status": "closed_base",
+      "source_sha256": "fe14d36251aa8b8fc2b0036fed6037a6f1a6633ea2c45923c0108589954a7ede"
+    },
+    {
+      "family": "toolbox",
+      "dm_path": "/obj/item/storage/toolbox/mechanical",
+      "icon": "icons/obj/storage/toolbox.dmi",
+      "state": "blue",
+      "source_provenance": "code/game/objects/items/storage/toolboxes/mechanical.dm",
+      "presentation_status": "base_with_latch_overlay",
+      "source_sha256": "19d0d10907a834e3291b2f35ede0d81bdbb60c35f19ff2577b705e9b985f88a1"
+    },
+    {
+      "family": "toolbox",
+      "dm_path": "/obj/item/storage/toolbox/emergency",
+      "icon": "icons/obj/storage/toolbox.dmi",
+      "state": "red",
+      "source_provenance": "code/game/objects/items/storage/toolboxes/emergency.dm",
+      "presentation_status": "base_with_latch_overlay",
+      "source_sha256": "19d0d10907a834e3291b2f35ede0d81bdbb60c35f19ff2577b705e9b985f88a1"
+    },
+    {
+      "family": "toolbox",
+      "dm_path": "/obj/item/storage/toolbox/electrical",
+      "icon": "icons/obj/storage/toolbox.dmi",
+      "state": "yellow",
+      "source_provenance": "code/game/objects/items/storage/toolboxes/service.dm",
+      "presentation_status": "base_with_latch_overlay",
+      "source_sha256": "19d0d10907a834e3291b2f35ede0d81bdbb60c35f19ff2577b705e9b985f88a1"
+    },
+    {
+      "family": "box",
+      "dm_path": "/obj/item/storage/box",
+      "icon": "icons/obj/storage/box.dmi",
+      "state": "box",
+      "source_provenance": "code/game/objects/items/storage/boxes/_boxes.dm",
+      "presentation_status": "base_with_illustration",
+      "source_sha256": "e5ead1a8109dc3de210c898af5ff4b147345b90bf613a4a0da9e89936e075cab",
+      "mapped_paths": [
+        "/obj/item/storage/box/bodybags",
+        "/obj/item/storage/box/beakers",
+        "/obj/item/storage/box/syringes",
+        "/obj/item/storage/box/lights/mixed"
+      ]
+    },
+    {
+      "family": "cuffs",
+      "dm_path": "/obj/item/restraints/handcuffs",
+      "icon": "icons/obj/weapons/restraints.dmi",
+      "state": "handcuff",
+      "source_provenance": "code/game/objects/items/handcuffs.dm",
+      "presentation_status": "existing_placement_fixture",
+      "source_sha256": "e619e0b3c85f017a9bb9beb03e7ffb89417aa01963f2fdce328a1226179e47fc"
+    },
+    {
+      "family": "cable",
+      "dm_path": "/obj/item/stack/cable_coil",
+      "icon": "icons/obj/stack_objects.dmi",
+      "state": "coil",
+      "source_provenance": "code/modules/power/cable.dm",
+      "presentation_status": "tinted_stack",
+      "source_sha256": "cffe1747e4fc71e597831cb80c74c1a55022ea40b86e79b2a2eae4c3b57a96bf"
+    },
+    {
+      "family": "sheets",
+      "dm_path": "/obj/item/stack/sheet/iron",
+      "icon": "icons/obj/stack_objects.dmi",
+      "state": "sheet-metal",
+      "source_provenance": "code/game/objects/items/stacks/sheets/sheet_types.dm",
+      "presentation_status": "stack_base_check_count_variants",
+      "source_sha256": "cffe1747e4fc71e597831cb80c74c1a55022ea40b86e79b2a2eae4c3b57a96bf",
+      "mapped_paths": [
+        "/obj/item/stack/sheet/iron/fifty"
+      ]
+    },
+    {
+      "family": "sheets",
+      "dm_path": "/obj/item/stack/sheet/glass",
+      "icon": "icons/obj/stack_objects.dmi",
+      "state": "sheet-glass",
+      "source_provenance": "code/game/objects/items/stacks/sheets/glass.dm",
+      "presentation_status": "stack_base_check_count_variants",
+      "source_sha256": "cffe1747e4fc71e597831cb80c74c1a55022ea40b86e79b2a2eae4c3b57a96bf",
+      "mapped_paths": [
+        "/obj/item/stack/sheet/glass/fifty"
+      ]
+    },
+    {
+      "family": "sheets",
+      "dm_path": "/obj/item/stack/sheet/mineral/wood",
+      "icon": "icons/obj/stack_objects.dmi",
+      "state": "sheet-wood",
+      "source_provenance": "code/game/objects/items/stacks/sheets/sheet_types.dm",
+      "presentation_status": "stack_base_check_count_variants",
+      "source_sha256": "cffe1747e4fc71e597831cb80c74c1a55022ea40b86e79b2a2eae4c3b57a96bf",
+      "mapped_paths": [
+        "/obj/item/stack/sheet/mineral/wood/fifty"
+      ]
+    },
+    {
+      "family": "sheets",
+      "dm_path": "/obj/item/stack/sheet/cloth",
+      "icon": "icons/obj/stack_objects.dmi",
+      "state": "sheet-cloth",
+      "source_provenance": "code/game/objects/items/stacks/sheets/sheet_types.dm",
+      "presentation_status": "stack_base_check_count_variants",
+      "source_sha256": "cffe1747e4fc71e597831cb80c74c1a55022ea40b86e79b2a2eae4c3b57a96bf"
+    },
+    {
+      "family": "laptop",
+      "dm_path": "/obj/item/modular_computer/laptop",
+      "icon": "icons/obj/devices/modular_laptop.dmi",
+      "state": "laptop-closed",
+      "source_provenance": "code/modules/modular_computers/computers/item/laptop.dm",
+      "presentation_status": "closed_base",
+      "source_sha256": "c7a2b81df18971ec77c0b015047b6fb440fd89d4929cd0b0f0bfb6f2a8bcf631"
+    },
+    {
+      "family": "laptop",
+      "dm_path": "/obj/item/modular_computer/laptop",
+      "icon": "icons/obj/devices/modular_laptop.dmi",
+      "state": "laptop",
+      "source_provenance": "code/modules/modular_computers/computers/item/laptop.dm",
+      "presentation_status": "shared_base_check_screen_overlay",
+      "source_sha256": "c7a2b81df18971ec77c0b015047b6fb440fd89d4929cd0b0f0bfb6f2a8bcf631"
+    },
+    {
+      "family": "laptop",
+      "dm_path": "/obj/item/modular_computer/laptop",
+      "icon": "icons/obj/devices/modular_laptop.dmi",
+      "state": "laptop-off",
+      "source_provenance": "code/modules/modular_computers/computers/item/laptop.dm",
+      "presentation_status": "shared_base_check_screen_overlay",
+      "source_sha256": "c7a2b81df18971ec77c0b015047b6fb440fd89d4929cd0b0f0bfb6f2a8bcf631"
+    }
+  ]
+}

@@ -125,6 +125,27 @@ static void checkCharacterRenderer() {
                row!=CharacterLayers::bodyRow(CharacterLayers::Region::Head));
         // No headwear or eye/control in front of the camera; low hands/gloves are legitimate.
     }
+    // At the same smoothed eye, turning the camera cannot bring the waist
+    // back across the aim ray. The boots remain pickable on a steep view.
+    for (int i=0;i<8;++i) {
+        cam.view.yaw=float(i)*.7853981634f;
+        for (float viewPitch : {0.f, -.70f, -1.19f}) {
+            cam.view.pitch=viewPitch;
+            batch.vertices.clear();
+            drawCharacter(batch,actor,cam,true);
+            if (viewPitch > -1.f) {
+                assert(!pickCentre().cid);
+                continue;
+            }
+            const auto hit=pickCentre();
+            assert(hit.cid==id && hit.x==nativeHit.x && hit.y==nativeHit.y);
+            AimHit closer{};
+            closer.cid=42;
+            float nearerDepth=2.f;
+            pickTriangles(batch,0,actor,cam,closer,nearerDepth);
+            assert(closer.cid==42 && nearerDepth==2.f);
+        }
+    }
     lightWidth=oldWidth; lightHeight=oldHeight;
     activeCamera=oldCamera;
     puts("3D actor: eight facings, depth, atlas/click bounds, cutouts and own lower body OK");
@@ -622,8 +643,20 @@ static void checkCharacterDevice() {
     const auto faceOptionImage=captureCharacterTarget(device,faceOptionActor,0,false,L"stage4-character-on");
     assert(hat==faceOptionImage);
     modelPreference().facePlayer=savedFace;
-    captureCharacterTarget(device,capped,0,true,L"own-view");
-    captureCharacterTarget(device,capped,0,true,L"own-shallow",-.70f);
+    // Fixed 480x420 local fixture. Protect both the open view at -40 deg
+    // and the visible boots below it. The previous pose covered 9018 pixels
+    // in this central third and let the waist hide most of the boots.
+    auto centralCoverage=[](const std::vector<unsigned char>& pixels) {
+        unsigned total=0;
+        for (unsigned y=140;y<280;++y) for (unsigned x=160;x<320;++x) {
+            const auto *p=pixels.data()+4*(480*y+x);
+            total+=p[0]!=0x3e || p[1]!=0x32 || p[2]!=0x23;
+        }
+        return total;
+    };
+    const auto steep=centralCoverage(captureCharacterTarget(device,capped,0,true,L"own-view"));
+    const auto shallow=centralCoverage(captureCharacterTarget(device,capped,0,true,L"own-shallow",-.70f));
+    assert(steep>4000 && steep<12000 && shallow==0);
     auto bareHead=read(scene(15,false).character);
     auto swat=scene(16,false,true,255,false,16);
     auto closedAtlas=read(swat.character);

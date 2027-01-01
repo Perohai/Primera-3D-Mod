@@ -23,6 +23,7 @@
 #include "decorative_stairs.h"
 #include "vent_plan_frames.h"
 #include "character_model.h"
+#include "local_character_pose.h"
 #include "character_clothing.h"
 #include "character_hair.h"
 #include "character_layers.h"
@@ -2711,7 +2712,6 @@ static CharacterLayers::Region characterRegion(CharacterModel::Part part) {
     }
 }
 static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, bool local) {
-    using P = CharacterModel::Part;
     using Role = CharacterLayers::Role;
     using Kind = CharacterClothing::Kind;
     auto &actor = *s.character;
@@ -2723,14 +2723,14 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
     if (local) {
         // Same actual visible limbs, uniform and shoes as the other players.
         // Keep head and chest out of the eye; the HUD-held item is independent.
-        parts &= CharacterModel::lowerBody | CharacterModel::bit(P::ForearmL) | CharacterModel::bit(P::ForearmR) |
-                 CharacterModel::bit(P::HandL) | CharacterModel::bit(P::HandR);
+        parts = LocalCharacterPose::parts(parts);
         fx = std::sin(camera.view.yaw); fy = -std::cos(camera.view.yaw);
-        // The viewpoint is smoothed separately from the map's native anchor.
-        // Center the legs slightly forward of that viewpoint, still inside
-        // its tile. This keeps the near pelvis from hiding the feet through
-        // most of the downward field of view.
-        cx = camera.eyeX + fx * 6.f; cy = camera.eyeY + fy * 6.f;
+        // Preserve the existing smoothed-eye-relative self presentation.
+        // Only the visual self rig changes: a connected affine stance in
+        // local coordinates puts its closed waist/upper sleeves behind the
+        // view and the boots forward. World camera, collision and aim stay
+        // exactly where they were; ordinary scene depth still occludes it.
+        cx = camera.eyeX; cy = camera.eyeY;
     }
     float baseZ = s.supportZ + (currentLevel - s.level) * 48.f;
     if (!local) {
@@ -2748,7 +2748,12 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
     const float eyeY = (camera.eyeX - cx) * fx + (camera.eyeY - cy) * fy;
     const float eyeZ = camera.eyeZ - baseZ;
     int row = CharacterLayers::row(Role::Body);
-    auto emit = [&](const CharacterModel::Face &face) {
+    auto emit = [&](const CharacterModel::Face &sourceFace) {
+        // Apply the same affine visual self transform to skin and every
+        // material shell before culling, perspective and native picking.
+        // The nonlocal path keeps the immutable original geometry.
+        CharacterModel::Face posed;
+        const auto &face=local?(posed=LocalCharacterPose::face(sourceFace)):sourceFace;
         // Each piece is a closed, convex mesh. Do not submit hidden backsides
         // to the expensive eye clipping and CPU picking paths.
         const auto &a = face.p[0], &b = face.p[1], &d = face.p[3];

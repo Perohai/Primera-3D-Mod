@@ -435,7 +435,7 @@ class ToolTests(unittest.TestCase):
                          'prepare_eye_qa.py', 'check_eye_qa.h', 'eye_qa.py', 'check_eye_shape_qa.h', 'eye_shape_qa.py', 'prepare_hair_eye_qa.py', 'hair_eye_qa.py', 'docs/HAIR_EYE_AUDIT.csv', 'docs/HAIR_EYE_AUDIT.json', 'prepare_face_qa.py', 'check_face_qa.h', 'face_qa.py',
                          'wardrobe_qa.py', 'test_wardrobe_qa.py', 'check_wardrobe_qa.h', 'tests/wardrobe_qa_priority.json', 'tests/wardrobe_qa_risk.json', 'docs/WARDROBE_AUDIT.csv', 'docs/WARDROBE_PRIORITY.csv',
                          'compile_vest_consensus.py', 'test_vest_consensus.py', 'docs/WORK_IN_PROGRESS.md',
-                         'check_character_atlas.h', 'check_character_renderer.h', 'check_character_clothing_profile.h', 'check_character_hair.h',
+                         'local_character_pose.h', 'check_local_character_pose.h', 'check_character_atlas.h', 'check_character_renderer.h', 'check_character_clothing_profile.h', 'check_character_hair.h',
                          'test_hair_coffeehouse.py', 'test_hair_coffeehouse.cpp', 'character_hair_compact.h', 'character_hair_compact_catalog.h',
                          'generate_hair_compact_catalog.py', 'test_hair_compact.cpp', 'hair_seam_qa.py', 'prepare_hair_seam_qa.py', 'check_hair_seam_qa.h', 'prepare_hair_seam_guard_qa.py', 'hair_profile_qa.py', 'docs/HAIR_SEAM_QA.md', 'test_character_layers.py',
                          'tests/character_fixture.dm', 'create_character_fixture.py',
@@ -445,6 +445,7 @@ class ToolTests(unittest.TestCase):
                          'vent_meshes.py', 'test_vent_meshes.py', 'vent_composite_hints.py', 'test_vent_composite_hints.py', 'vent_plan_frames.h', 'decorative_stairs.h', 'test_decorative_stairs.cpp',
                          'extinguisher_cabinet_meshes.py', 'test_extinguisher_cabinet_meshes.py',
                          'consumable_meshes.py', 'utility_meshes.py', 'test_utility_meshes.py', 'test_equipment_meshes.py',
+                         'inventory_world_objects.py', 'verify_object_roster.py', 'test_object_inventory.py', 'tests/world_object_roster.json',
                          'test_additional_model_audit.py', 'docs/ENVIRONMENT_QA.md', 'docs/MODEL_BACKLOG.md', 'docs/CHARACTER_COVERAGE.md',
                          'preview_consumables.py', 'prepare_portable_qa.py', 'docs/VISUAL_QA.md', 'docs/MODEL_COVERAGE.csv',
                          'preview_character3d.py', 'docs/CHARACTER_3D.md', 'docs/character-turnaround.png'):
