@@ -39,6 +39,12 @@ static void checkActorAtlas() {
         require(std::abs(int(at(1,d,17,16,2))-100)<=1,"per-layer tint lost");
         require(at(2,d,16,16,3)==0,"an absent coat was fabricated");
     }
+    // A real Body region is opaque in its own material; transparent
+    // source silhouette is not a hole through finished solid geometry.
+    for(unsigned d=0;d<4;++d)for(unsigned y=0;y<32;++y)for(unsigned x=0;x<32;++x) {
+        require(at(bodyRow(Region::Chest),d,x,y,3)==255,"confirmed chest has a skin pore");
+        require(at(bodyRow(Region::LeftArm),d,x,y,3)==0,"unobserved arm was reconstructed");
+    }
     auto same = sources;
     same[0].hint.role=Role::Unknown;
     require(!buildAtlas(same,resolve,atlas),"no verified torso: should fall back");
@@ -122,4 +128,52 @@ static void checkActorAtlas() {
             "open face or helmet layer missing");
     require(at(0,1,16,6,3)==255 && at(5,1,16,6,3)==128,"fractional helmet erased underlying head");
     require(at(0,0,10,3,3)==0 && at(5,0,10,3,3)==255,"helmet minted previously invisible face pixels");
+    // Isolated arm, head and eye source material. A profile may contain only
+    // the exact visible hand from the same known limb datum; do not borrow the
+    // other arm/torso pixels into this region when completing its opaque skin.
+    tex.resize(6);
+    for(auto& l:tex)for(auto& d:l)d.fill(uint8_t(0));
+    std::vector<Input> limbs{
+        {{Role::Body,Region::Chest,15},0,0,~0u,nullptr},
+        {{Role::Body,Region::LeftArm,15},0,0,~0u,nullptr},
+        {{Role::Body,Region::RightArm,15},0,0,~0u,nullptr}};
+    for(unsigned d=0;d<4;++d)put(0,d,16,16,172,108,85,255);
+    put(1,0,16,16,0,10,250,255);
+    put(2,2,16,16,240,10,0,255);
+    require(buildAtlas(limbs,resolve,atlas),"visible same-region skin should complete");
+    for(unsigned d=0;d<4;++d)for(unsigned y=0;y<32;++y)for(unsigned x=0;x<32;++x){
+        require(at(bodyRow(Region::LeftArm),d,x,y,2)==250 && at(bodyRow(Region::LeftArm),d,x,y,3)==255,
+                "left arm borrowed another region or lost skin");
+        require(at(bodyRow(Region::RightArm),d,x,y,0)==240 && at(bodyRow(Region::RightArm),d,x,y,3)==255,
+                "right arm borrowed another region or lost skin");
+    }
+    limbs.pop_back();
+    require(buildAtlas(limbs,resolve,atlas)&&!(atlas.regions&bit(Region::RightArm)) &&
+            !at(bodyRow(Region::RightArm),0,16,16,3),"omitted arm minted a solid");
+    put(1,0,16,16,0,10,250,128);
+    require(!buildAtlas(limbs,resolve,atlas),"translucent native skin became opaque");
+
+    for(auto& l:tex)for(auto& d:l)d.fill(uint8_t(0));
+    std::vector<Input> eyes{
+        {{Role::Body,Region::Chest,15},0,0,~0u,nullptr},
+        {{Role::Body,Region::Head,15},0,0,~0u,nullptr},
+        {{Role::Eyes,Region::None,5},0,0,~0u,nullptr,true},
+        {{Role::Eyes,Region::None,9},0,0,~0u,nullptr,true},
+        {{Role::Headwear,Region::None,15},0,0,~0u,nullptr}};
+    for(unsigned d=0;d<4;++d) {
+        put(0,d,16,16,172,108,85,255);
+        for(int x:{13,14,16,18})put(1,d,x,6,172,108,85,255);
+    }
+    put(2,0,14,6,0,220,0,255);put(2,2,18,6,0,220,0,255);
+    put(3,0,16,6,10,220,240,255);put(3,3,13,6,10,220,240,255);
+    require(buildAtlas(eyes,resolve,atlas),"exact iris patches failed");
+    require(at(eyeRow,0,14,6,1)==220 && at(eyeRow,0,16,6,2)==240 &&
+            at(eyeRow,2,18,6,1)==220 && at(eyeRow,3,13,6,2)==240 && !at(eyeRow,1,14,6,3),
+            "iris crossed sides or invented rear mark");
+    require(at(bodyRow(Region::Head),0,14,6,1)==108 &&
+            at(bodyRow(Region::Head),0,16,6,2)==85,"iris stretched over the solid head material");
+    put(4,0,14,6,60,60,60,255);
+    require(buildAtlas(eyes,resolve,atlas) && !at(eyeRow,0,14,6,3) &&
+            at(eyeRow,0,16,6,3)==255 && at(eyeRow,2,18,6,3)==255,
+            "closed visor did not remove only the exact hidden iris");
 }

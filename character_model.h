@@ -194,8 +194,101 @@ constexpr UV projectUV(Part part, Point p, Side side) {
         return detail::headUV(detail::shapes[static_cast<unsigned>(Part::Head)],p,side);
     return projectRectUV(part,p,side);
 }
-// Garment UVs can intentionally span a larger area than the head silhouette.
-enum class UVProjection { Body, Rectangular };
+namespace detail {
+// Skin uses its own regional atlas cells, not the silhouette cutout of all
+// the overlapping limbs/clothes. Map each ring to the actual native scanline
+// interval in bodyparts_greyscale.dmi (common m/f ranges, pixel centres).
+// The opposite profile of a far arm is intentionally blank in BYOND; the
+// regional compositor alone may back that face with the same proven limb's
+// colour. These UVs never confer evidence for a missing body part.
+struct SkinBand { float f0,f1,fv, e0,e1,ev, w0,w1,wv; };
+struct SkinBands { SkinBand v[4]; };
+constexpr SkinBand mirror(SkinBand s) {
+    // The native S/N front silhouettes centre at x=15.5 in pixel-centre
+    // coordinates, while E/W profile frames mirror about canvas x=16.
+    return {31.f-s.f1,31.f-s.f0,s.fv,32.f-s.w1,32.f-s.w0,s.wv,
+            32.f-s.e1,32.f-s.e0,s.ev};
+}
+constexpr SkinBands mirror(SkinBands b) {
+    for (auto &s : b.v) s = mirror(s);
+    return b;
+}
+constexpr SkinBands armBands = {{
+    {20.5f,23.5f,15.5f, 17.5f,20.5f,15.5f, 17.5f,20.5f,15.5f},
+    {20.5f,20.5f,11.5f, 19.5f,20.5f,13.5f, 19.5f,20.5f,13.5f}
+}};
+constexpr SkinBands forearmBands = {{
+    {21.5f,23.5f,17.5f, 17.5f,20.5f,17.5f, 17.5f,20.5f,17.5f},
+    {20.5f,23.5f,15.5f, 17.5f,20.5f,15.5f, 17.5f,20.5f,15.5f}
+}};
+constexpr SkinBands handBands = {{
+    {21.5f,22.5f,21.5f, 20.5f,20.5f,20.5f, 17.5f,18.5f,21.5f},
+    {20.5f,23.5f,18.5f, 20.5f,20.5f,18.5f, 16.5f,19.5f,18.5f}
+}};
+constexpr SkinBands thighBands = {{
+    {16.5f,19.5f,26.5f, 14.5f,17.5f,26.5f, 15.5f,18.5f,26.5f},
+    {16.5f,19.5f,23.5f, 14.5f,17.5f,23.5f, 14.5f,18.5f,23.5f}
+}};
+constexpr SkinBands shinBands = {{
+    {16.5f,20.5f,29.5f, 14.5f,18.5f,29.5f, 14.5f,18.5f,29.5f},
+    {16.5f,19.5f,28.5f, 14.5f,17.5f,28.5f, 15.5f,18.5f,28.5f},
+    {16.5f,19.5f,26.5f, 14.5f,17.5f,26.5f, 15.5f,18.5f,26.5f}
+}};
+constexpr SkinBands footBands = {{
+    {16.5f,21.5f,31.5f, 14.5f,19.5f,31.5f, 13.5f,18.5f,31.5f},
+    {16.5f,20.5f,29.5f, 14.5f,18.5f,29.5f, 14.5f,18.5f,29.5f}
+}};
+constexpr SkinBands skinBands[] = {
+    {{{12.5f,18.5f,22.5f, 13.5f,18.5f,22.5f, 14.5f,18.5f,22.5f},
+      {11.5f,19.5f,18.5f, 12.5f,19.5f,18.5f, 12.5f,19.5f,18.5f}}}, // pelvis
+    {{{12.5f,18.5f,18.5f, 12.5f,18.5f,18.5f, 13.5f,19.5f,18.5f},
+      {10.5f,20.5f,12.5f, 11.5f,18.5f,12.5f, 13.5f,20.5f,12.5f},
+      {11.5f,19.5f,10.5f, 13.5f,17.5f,11.5f, 14.5f,19.5f,11.5f}}}, // torso
+    {{{14.5f,16.5f,9.5f, 15.5f,18.5f,10.5f, 13.5f,16.5f,10.5f},
+      {13.5f,17.5f,9.5f, 14.5f,18.5f,9.5f, 13.5f,17.5f,9.5f}}}, // neck/chin
+    {}, // head has its own tapered scanline map
+    armBands, mirror(armBands), forearmBands, mirror(forearmBands),
+    handBands, mirror(handBands), thighBands, mirror(thighBands),
+    shinBands, mirror(shinBands), footBands, mirror(footBands)
+};
+static_assert(sizeof(skinBands)/sizeof(skinBands[0]) == partCount, "one skin map per part");
+}
+
+constexpr UV projectBodyUV(Part part, Point p, Side side) {
+    const unsigned i = static_cast<unsigned>(part);
+    if (i >= partCount) return {.5f,.5f};
+    if (part == Part::Head) return projectUV(part,p,side);
+    const auto &s = detail::shapes[i];
+    unsigned k = 0;
+    while (k+2 < s.n && p.z > s.rings[k+1].z) ++k;
+    const auto &a = s.rings[k], &b = s.rings[k+1];
+    const float t = detail::clamp((p.z-a.z)/(b.z-a.z),0.f,1.f);
+    const float x = detail::clamp((p.x-detail::lerp(a.x,b.x,t))/detail::lerp(a.w,b.w,t),-1.f,1.f);
+    const float y = detail::clamp((p.y-detail::lerp(a.y,b.y,t))/detail::lerp(a.d,b.d,t),-1.f,1.f);
+    const auto &m = detail::skinBands[i].v[k], &n = detail::skinBands[i].v[k+1];
+    auto lerp = detail::lerp;
+    float u = lerp(lerp(m.f0,n.f0,t),lerp(m.f1,n.f1,t),.5f*(x+1.f));
+    float v = lerp(m.fv,n.fv,t);
+    if (side == Side::Back)
+        u = 31.f-u;
+    else if (side == Side::Right) {
+        u = lerp(lerp(m.e0,n.e0,t),lerp(m.e1,n.e1,t),.5f*(y+1.f));
+        v = lerp(m.ev,n.ev,t);
+    } else if (side == Side::Left) {
+        u = lerp(lerp(m.w0,n.w0,t),lerp(m.w1,n.w1,t),.5f*(1.f-y));
+        v = lerp(m.wv,n.wv,t);
+    } else if (side == Side::Top || side == Side::Bottom) {
+        // Cap colours come from the centre of the same ring, not a distant
+        // neighbouring limb, sleeve or face mark.
+        u = lerp(lerp(m.f0,n.f0,t),lerp(m.f1,n.f1,t),.5f+.24f*x);
+    }
+    return {u/32.f,v/32.f};
+}
+
+// Body is the original native-canvas mapping shared by existing clothes.
+// SolidBody is only for the isolated regional skin atlas; Rectangular is the
+// wider original head projection used by headwear.
+enum class UVProjection { Body, Rectangular, SolidBody };
 
 namespace detail {
 struct ShellPoint { Point p, grow; };
@@ -228,7 +321,8 @@ constexpr PartMesh build(Part part, UVProjection projection = UVProjection::Body
         for (unsigned k = 0; k < 4; ++k) {
             f.base.p[k] = corners[k].p;
             f.base.uv[k] = projection == UVProjection::Rectangular ?
-                projectRectUV(part,corners[k].p,side) : projectUV(part,corners[k].p,side);
+                projectRectUV(part,corners[k].p,side) : projection == UVProjection::SolidBody ?
+                projectBodyUV(part,corners[k].p,side) : projectUV(part,corners[k].p,side);
             f.grow[k] = corners[k].grow;
         }
     };
@@ -266,13 +360,24 @@ inline constexpr PartMesh pieces[] = {
     build(Part::ShinL), build(Part::ShinR), build(Part::FootL), build(Part::FootR)
 };
 inline constexpr PartMesh rectangularHead = build(Part::Head, UVProjection::Rectangular);
+inline constexpr PartMesh solidPieces[] = {
+    build(Part::Pelvis, UVProjection::SolidBody), build(Part::Torso, UVProjection::SolidBody),
+    build(Part::Neck, UVProjection::SolidBody), build(Part::Head, UVProjection::SolidBody),
+    build(Part::UpperArmL, UVProjection::SolidBody), build(Part::UpperArmR, UVProjection::SolidBody),
+    build(Part::ForearmL, UVProjection::SolidBody), build(Part::ForearmR, UVProjection::SolidBody),
+    build(Part::HandL, UVProjection::SolidBody), build(Part::HandR, UVProjection::SolidBody),
+    build(Part::ThighL, UVProjection::SolidBody), build(Part::ThighR, UVProjection::SolidBody),
+    build(Part::ShinL, UVProjection::SolidBody), build(Part::ShinR, UVProjection::SolidBody),
+    build(Part::FootL, UVProjection::SolidBody), build(Part::FootR, UVProjection::SolidBody)
+};
 } // namespace detail
 
 template <class Emit> inline void emitPart(Part part, float inflate, Emit &&emit,
                                            UVProjection projection = UVProjection::Body) {
     const unsigned i = static_cast<unsigned>(part);
     if (i >= partCount) return;
-    const auto &mesh = part == Part::Head && projection == UVProjection::Rectangular ?
+    const auto &mesh = projection == UVProjection::SolidBody ? detail::solidPieces[i] :
+                       part == Part::Head && projection == UVProjection::Rectangular ?
                        detail::rectangularHead : detail::pieces[i];
     for (unsigned j = 0; j < mesh.count; ++j) {
         const auto &f = mesh.faces[j];
@@ -289,7 +394,53 @@ template <class Emit> inline void emitPart(Part part, float inflate, Emit &&emit
 template <class Emit> inline void emitBody(Mask mask, Emit &&emit) {
     for (unsigned i = 0; i < partCount; ++i) {
         const Part part = static_cast<Part>(i);
-        if (mask & bit(part)) emitPart(part, 0, emit);
+        if (mask & bit(part)) emitPart(part, 0, emit, UVProjection::SolidBody);
     }
+}
+
+// Native eye pixels are exact one-texel details, not a decal pasted onto the
+// whole forehead/cheek. Give each eye a compact front facet and a contiguous
+// outer bevel, each independently authorized by its native visible view.
+// Negative X uses S(14,6)/E(18,6); positive X uses S(16,6)/W(13,6).
+enum class EyeSource : unsigned { None=0, Front=1, Right=2, Left=4 };
+constexpr EyeSource operator|(EyeSource a, EyeSource b) {
+    return static_cast<EyeSource>(static_cast<unsigned>(a) | static_cast<unsigned>(b));
+}
+constexpr bool has(EyeSource a, EyeSource b) {
+    return (static_cast<unsigned>(a) & static_cast<unsigned>(b)) != 0;
+}
+template<class Emit> inline void emitEyes(Mask parts, EyeSource negativeX,
+                                         EyeSource positiveX, Emit &&emit) {
+    if (!(parts & bit(Part::Head))) return;
+    constexpr float bottom = 26.43f, top = 27.21f;
+    // Both z values lie between the same two head rings. Match that
+    // actual tapered front face rather than a free-floating rectangle.
+    auto surface = [](float z) {
+        const auto &s = detail::shapes[static_cast<unsigned>(Part::Head)];
+        const auto &a = s.rings[1], &b = s.rings[2];
+        const float t = (z-a.z)/(b.z-a.z);
+        return detail::lerp(a.y+a.d,b.y+b.d,t);
+    };
+    auto patch = [&](Side source, float nativeU, float x0, float x1,
+                     float depth0,float depth1) {
+        const UV uv{nativeU/32.f,6.5f/32.f};
+        const Face f{Part::Head,source,
+            {{x0,surface(bottom)+depth0,bottom},{x1,surface(bottom)+depth1,bottom},
+             {x1,surface(top)+depth1,top},{x0,surface(top)+depth0,top}},
+            {uv,uv,uv,uv}, .98f};
+        emit(f);
+    };
+    // Vertices wind outward (+Y on the front, +/-X on the outer
+    // bevel). No eye geometry on the back, crown, or skin cap.
+    constexpr float inner=.62f, outer=1.46f, bevel=1.67f;
+    constexpr float frontDepth=.22f, edgeDepth=.025f;
+    if (has(negativeX,EyeSource::Front))
+        patch(Side::Front,14.5f,-inner,-outer,frontDepth,frontDepth);
+    if (has(negativeX,EyeSource::Right))
+        patch(Side::Right,18.5f,-outer,-bevel,frontDepth,edgeDepth);
+    if (has(positiveX,EyeSource::Front))
+        patch(Side::Front,16.5f,outer,inner,frontDepth,frontDepth);
+    if (has(positiveX,EyeSource::Left))
+        patch(Side::Left,13.5f,bevel,outer,edgeDepth,frontDepth);
 }
 } // namespace CharacterModel

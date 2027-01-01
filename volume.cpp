@@ -57,6 +57,7 @@ struct Texture {
     unsigned char kind = 0, axis = 0;
     const DirectionalViews::Hint *directions = nullptr;
     bool singleDirectionArt = false; // Positive resource evidence, not absence of a direction hint.
+    bool nativeOnlyCharacterOverlay = false; // Exact known ambiguous control layer; no guessed alternate.
     CharacterLayers::Hint characterHint = {};
     bool hasSourceAlpha = false, tinyCharacterDetail = false;
     float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
@@ -211,11 +212,14 @@ struct AtomAnchor {
 enum class CharacterResult : unsigned {
     Model, Disabled, ViewerAmbiguous, OtherPlane, NoChest, Anchor, Pose, LayerLimit,
     MissingTexture, Matrix, Structural, Dimensions, Alpha, Offset, UnknownArt, Facing, Atlas, Upload, CacheLimit,
-    Bounds, Count
+    Bounds, ExactShell, Count
 };
 struct CharacterAppearance {
     Texture texture, extras;
     CharacterHair::Profile hairProfile{};
+    std::array<CharacterClothing::Profile,7> garmentProfiles{};
+    CharacterModel::EyeSource eyeNegative = CharacterModel::EyeSource::None,
+                              eyePositive = CharacterModel::EyeSource::None;
     unsigned roles = 0, regions = 0, checked = 0;
     uint64_t sourceHash = 0;
     bool ready = false, tested = false, hasExtras = false;
@@ -637,6 +641,7 @@ static Texture *texture(IDirect3DDevice9 *device, void *icons, NativePixels pixe
     t.directions = DirectionalViews::index().find(hash, t.w, t.h);
     t.singleDirectionArt = DirectionalViews::index().single(hash, t.w, t.h);
     t.characterHint = CharacterLayers::classify(hash, t.w, t.h);
+    t.nativeOnlyCharacterOverlay = CharacterLayers::nativeOnlyOverlay(hash,t.w,t.h);
     t.hasSourceAlpha = false;
     t.tinyCharacterDetail = t.w == 32 && t.h == 32 && t.characterHint.role == CharacterLayers::Role::Unknown &&
                             CharacterLayers::tinyVisualDetail32(rgba);
@@ -762,7 +767,7 @@ struct CharacterReport {
         constexpr const char *names[] = {
             "model","disabled","viewer_ambiguous","other_plane","no_known_torso","anchor","pose","layer_limit",
             "missing_pixels","matrix","structural","dimensions","alpha","offset","unknown_art","facing",
-            "atlas","upload","cache_limit","bounds"
+            "atlas","upload","cache_limit","bounds","exact_shell"
         };
         static_assert(std::size(names) == unsigned(CharacterResult::Count));
         char line[1024]{};
@@ -801,11 +806,27 @@ static void trimCharacters(bool all) {
         it = characterAppearances.erase(it);
     }
 }
-static bool extraCharacterLayer(const Sprite &s, const Texture &t) {
+static bool canonicalEyeAtAnchor(const Sprite &s,const Texture &t,const AtomAnchor &anchor) {
+    using namespace CharacterLayers;
+    return anchor.icon && s.x == anchor.x && s.y == anchor.y && t.w == 32 && t.h == 32 &&
+           t.hasSourceAlpha && nativeEyeMask(t.hash) &&
+           (t.characterHint.role == Role::Unknown || isFlatDetail(t.characterHint.role));
+}
+static bool nativeCharacterEye(const Sprite &s,const Texture &t,const AtomAnchor &anchor,unsigned bodyFacing) {
+    // All recognised human body source masks on the pinned corpus identify
+    // one cardinal direction. The two profile eye hashes are also known
+    // speech-kind pixels; do not mistake a real observed iris for a
+    // floating speech overlay, nor turn unrelated shifted text into eyes.
+    return (bodyFacing == 1 || bodyFacing == 2 || bodyFacing == 4 || bodyFacing == 8) &&
+           (CharacterLayers::nativeEyeMask(t.hash) & bodyFacing) &&
+           canonicalEyeAtAnchor(s,t,anchor);
+}
+static bool extraCharacterLayer(const Sprite &s,const Texture &t,const AtomAnchor &anchor,unsigned bodyFacing) {
     // Structural kind is inherited by a same-Cid child in the ordinary
-    // renderer; a positively known body layer is not a speech bubble.
-    return t.characterHint.role == CharacterLayers::Role::Overlay ||
-           (s.kind == 30 && t.kind == 30 && t.characterHint.role == CharacterLayers::Role::Unknown);
+    // renderer; an exact proven native body eye is not a speech bubble.
+    return !nativeCharacterEye(s,t,anchor,bodyFacing) &&
+           (t.characterHint.role == CharacterLayers::Role::Overlay ||
+           (s.kind == 30 && t.kind == 30 && t.characterHint.role == CharacterLayers::Role::Unknown));
 }
 
 // Only the visible, already-decoded MapIcon layers are inputs. Type 1 alone
@@ -813,7 +834,7 @@ static bool extraCharacterLayer(const Sprite &s, const Texture &t) {
 // evidence of a human. A real body atlas must contain a recognised torso.
 static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
         const std::vector<Sprite> &sprites, const std::vector<unsigned> &entries,
-        uint64_t key, uint64_t hash, bool hasChest, CharacterResult *out = nullptr) {
+        uint64_t key, uint64_t hash, bool hasChest, unsigned nativeBodyFacing, CharacterResult *out = nullptr) {
     using namespace CharacterLayers;
     using Result = CharacterResult;
     auto reject = [&](Result result) -> CharacterAppearance * {
@@ -864,6 +885,8 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     unsigned facingMask = 0xff, garmentMask = 0xff;
     std::vector<Input> layers;
     std::vector<const Texture *> sources;
+    layers.reserve(entries.size());
+    sources.reserve(entries.size());
     for (auto i : entries) {
         const auto &s = sprites[i];
         if (!(s.color >> 24))
@@ -885,11 +908,13 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             continue; // A non-drawing native layer cannot grant a limb or a garment.
         if (s.lying || s.quarterTurn || s.unsupportedCharacterTransform || s.mech)
             return refuse(Result::Pose);
-        if (extraCharacterLayer(s, *t)) {
+        const bool provenEye = nativeCharacterEye(s,*t,base.anchor,nativeBodyFacing);
+        if (extraCharacterLayer(s,*t,base.anchor,nativeBodyFacing)) {
             cache.hasExtras = true;
             continue;
         }
-        if (s.kind && !(s.kind == 30 && t->kind == 0 && t->characterHint.role != Role::Unknown))
+        if (s.kind && !(s.kind == 30 && (provenEye ||
+                (t->kind == 0 && t->characterHint.role != Role::Unknown))))
             return refuse(Result::Structural);
         if (t->w != 32 || t->h != 32 || t->rgba.size() != 32 * 32 * 4)
             return refuse(Result::Dimensions);
@@ -911,7 +936,15 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                 return refuse(Result::UnknownArt); // Unknown disguise/effect: preserve the complete sprite.
             hint = {Role::Detail, Region::None, 0xff, 0};
         }
-        layers.push_back({hint, int(dx), int(dy), uint32_t(s.color), matrix});
+        // Canonical one-texel irises have fixed anatomical coordinates.
+        // Some exact profile pixels collide with another visual role; only
+        // accept these tiny observed marks on an already proven native body.
+        const bool eyePatch = canonicalEyeAtAnchor(s,*t,base.anchor);
+        if (eyePatch) {
+            hint.role = Role::Eyes;
+            hint.region = Region::None;
+        }
+        layers.push_back({hint, int(dx), int(dy), uint32_t(s.color), matrix, eyePatch});
         sources.push_back(t);
         // Native art direction is fixed to the map, not the observer's yaw.
         if (hint.role == Role::Body)
@@ -927,17 +960,34 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     while (!(facingMask & (1u << facing)))
         ++facing;
     constexpr unsigned cardinalFor[] = {0, 1, 2, 3, 0, 0, 1, 1};
+    const unsigned nativeSide = cardinalFor[facing];
+    std::array<bool,96> eyeLiveOnly{};
+    // Do not enroll a canonical iris if its observed x/y art and the
+    // confirmed body facing disagree (e.g. its tiny hash was an unrelated
+    // mark). Adaptive helmet/control meshes require exact native sides.
+    for (size_t n = 0; n < layers.size(); ++n) {
+        auto &layer = layers[n];
+        if (layer.eyePatch && !(nativeEyeMask(sources[n]->hash) & (1u << nativeSide))) {
+            layer.eyePatch = false;
+            layer.hint.role = Role::Detail;
+            eyeLiveOnly[n] = true;
+        }
+        if ((layer.hint.role == Role::Headwear || layer.hint.role == Role::Control) &&
+                !(layer.hint.mask & (1u << nativeSide)))
+            return refuse(Result::ExactShell);
+    }
     std::vector<unsigned char> decoded;
     const auto &views = DirectionalViews::index();
+    bool strictShellFailure = false;
     auto resolve = [&](size_t n, unsigned side, const unsigned char *&out) {
         const auto &t = *sources[n];
         out = nullptr;
-        if (side == cardinalFor[facing]) {
+        if (side == nativeSide) {
             out = t.rgba.data(); // Always retain the actual received frame, even at a diagonal.
             return true;
         }
         const auto role = t.characterHint.role;
-        if (role == Role::Unknown)
+        if (role == Role::Unknown || eyeLiveOnly[n])
             return true; // A tiny unmatched mark is not new back/side art.
         auto want = expectedViewHash(t.characterHint, side);
         if (!want)
@@ -949,10 +999,16 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             out = t.rgba.data();
             return true;
         }
-        if (!isFlatDetail(role) && role != Role::Hair)
+        const bool exactShell = role == Role::Headwear || role == Role::Control;
+        if (!isFlatDetail(role) && role != Role::Hair && !exactShell) {
             out = t.rgba.data();
-        if (want == ambiguousView)
-            return true;
+            layers[n].approximateSides |= uint8_t(1u << side);
+        }
+        if (want == ambiguousView) {
+            strictShellFailure = exactShell;
+            return !exactShell; // An unknown shell silhouette is not a verified visor/strap.
+        }
+
         // The same facing is sometimes shared by several item states but
         // their other sides differ. Resolve the exact other frame by its own
         // fingerprint, not by the first directional family with the same face.
@@ -962,17 +1018,46 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                 if (!(h->mask & (1u << d)))
                     continue;
                 if (views.decode(views.offset(*h, d), 32 * 32, decoded) &&
-                        fingerprint32(decoded.data()) == want)
+                        fingerprint32(decoded.data()) == want) {
                     out = decoded.data();
+                    layers[n].approximateSides &= uint8_t(~(1u << side));
+                }
                 break;
             }
         }
-        return true; // An unresolved cosmetic view deliberately contains no pixels.
+        // Unresolved flat detail contains no guessed pixels. For adaptive
+        // headwear/control the exact missing nonblank side means the complete
+        // native appearance is the only faithful fallback.
+        strictShellFailure = exactShell && !out;
+        return !strictShellFailure;
     };
     Atlas atlas;
     if (!buildAtlas(layers, resolve, atlas) ||
             atlas.rgba.size() != size_t(characterAtlasWidth) * characterAtlasHeight * 4)
-        return refuse(Result::Atlas);
+        return refuse(strictShellFailure ? Result::ExactShell : Result::Atlas);
+    using E = CharacterModel::EyeSource;
+    auto hasEye = [&](unsigned side, unsigned x) {
+        return atlas.rgba[(size_t(eyeRow*cell+6)*width+side*cell+x)*4+3]>8;
+    };
+    cache.eyeNegative = E::None;
+    cache.eyePositive = E::None;
+    if (hasEye(0,14)) cache.eyeNegative = cache.eyeNegative | E::Front;
+    if (hasEye(2,18)) cache.eyeNegative = cache.eyeNegative | E::Right;
+    if (hasEye(0,16)) cache.eyePositive = cache.eyePositive | E::Front;
+    if (hasEye(3,13)) cache.eyePositive = cache.eyePositive | E::Left;
+    using K = CharacterClothing::Kind;
+    constexpr Role garmentRoles[] = {Role::Uniform,Role::Outer,Role::Shoes,
+                                      Role::Gloves,Role::Headwear,Role::Control};
+    constexpr K garmentKinds[] = {K::Uniform,K::Outer,K::Shoes,K::Gloves,K::Headwear,K::Control};
+    cache.garmentProfiles = {};
+    for (size_t n=0;n<std::size(garmentKinds);++n) {
+        if (!(atlas.roles & bit(garmentRoles[n]))) continue;
+        const auto k = garmentKinds[n];
+        auto profile = CharacterClothing::profile(k,atlas);
+        if (!profile.supported)
+            return refuse(k == K::Headwear || k == K::Control ? Result::ExactShell : Result::Atlas);
+        cache.garmentProfiles[static_cast<unsigned>(k)] = std::move(profile);
+    }
     auto &t = cache.texture;
     t.w = characterAtlasWidth;
     t.h = characterAtlasHeight;
@@ -1192,8 +1277,8 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
         float left = base.x, top = base.y, right = base.x, bottom = base.y;
         const bool characterCandidate = characterModels && uint32_t(cid) == 1 && base.plane == -4 &&
                 base.anchor.icon && !base.lying && !base.quarterTurn;
-        bool hasChest = false;
-        unsigned valid = 0;
+        bool hasChest = false, hasBodyFacing = false, hasHeadFacing = false;
+        unsigned nativeBodyFacing = 0xff, valid = 0;
         if (characterCandidate)
             hash = mixHash(hash, entries.size());
         for (auto index : entries) {
@@ -1216,10 +1301,21 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 hash = mixHash(hash, t->w | (uint64_t(t->h) << 32));
                 hasChest |= (s.color >> 24) && t->characterHint.role == CharacterLayers::Role::Body &&
                             t->characterHint.region == CharacterLayers::Region::Chest;
+                if ((s.color >> 24) == 255 && t->hasSourceAlpha &&
+                        t->characterHint.role == CharacterLayers::Role::Body) {
+                    const float *m = field<const float *>(s.data,0xa4);
+                    if (!m || (m[3] == 0.f && m[7] == 0.f && m[11] == 0.f &&
+                               m[15] == 1.f && m[19] == 0.f)) {
+                        hasBodyFacing = true;
+                        hasHeadFacing |= t->characterHint.region == CharacterLayers::Region::Head;
+                        nativeBodyFacing &= t->characterHint.mask;
+                    }
+                }
             }
             if ((t->kind == 14 || t->kind == 36 || t->kind == 63) && !t->nativeArt.empty())
                 wallFront = true;
-            if (billboard && t->directions && !s.kind) {
+            if (billboard && t->directions && !s.kind &&
+                    !(characterCandidate && t->nativeOnlyCharacterOverlay)) {
                 // A symmetric layer can use an unambiguous sibling's direction.
                 unsigned common = sharedMask & t->directions->mask;
                 if (common)
@@ -1249,6 +1345,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 characterReport().record(valid ? CharacterResult::Bounds : CharacterResult::MissingTexture);
             continue;
         }
+        if (!hasBodyFacing || !hasHeadFacing) nativeBodyFacing = 0;
         auto &composite = appearances[group.first];
         unsigned width = unsigned(right - left), height = unsigned(bottom - top);
         auto compose = [&](Texture &composite, uint64_t hash, bool fromCamera, bool extrasOnly = false) {
@@ -1263,12 +1360,13 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 auto t = texture(device, icons, pixels, field<unsigned>(s.data, 0));
                 if (!t)
                     continue;
-                if (extrasOnly && !extraCharacterLayer(s, *t))
+                if (extrasOnly && !extraCharacterLayer(s,*t,base.anchor,nativeBodyFacing))
                     continue;
                 const unsigned char *rgba = t->rgba.data();
                 if (!fromCamera && wallFront && !t->nativeArt.empty())
                     rgba = t->nativeArt.data();
-                if (fromCamera && s.viewOffset != DirectionalViews::original) {
+                if (fromCamera && s.viewOffset != DirectionalViews::original &&
+                        !(characterCandidate && t->nativeOnlyCharacterOverlay)) {
                     if (!s.viewOffset)
                         continue; // This overlay is hidden on the visible side.
                     if (DirectionalViews::index().decode(s.viewOffset, t->w * t->h, frame))
@@ -1357,7 +1455,8 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             for (auto index : entries) {
                 auto &s = sprites[index];
                 auto t = texture(device, icons, pixels, field<unsigned>(s.data, 0));
-                if (t && t->directions && !s.kind)
+                if (t && t->directions && !s.kind &&
+                        !(characterCandidate && t->nativeOnlyCharacterOverlay))
                     s.viewOffset = observer.select(*t->directions, sharedMask);
                 changed |= s.viewOffset != DirectionalViews::original;
                 viewHash = mixHash(viewHash, s.viewOffset);
@@ -1370,7 +1469,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 result = CharacterResult::Bounds;
             } else {
                 auto model = prepareCharacter(device, icons, pixels, sprites, entries, group.first, hash,
-                                              hasChest, &result);
+                                              hasChest, nativeBodyFacing, &result);
                 if (model && model->hasExtras) {
                     compose(model->extras, viewHash, true, true);
                     if (!model->extras.gpu) {
@@ -1383,7 +1482,11 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
         }
         if (actorGroup)
             characterReport().record(result);
-        if (changed && !base.character) {
+        // A strict adaptive shell refused unknown/ambiguous artwork.
+        // Keep the received full native sprite, not an arbitrary alternate
+        // chosen by the legacy camera-facing DMI selector. F9-off and other
+        // native billboard cases retain their existing rendering path.
+        if (changed && !base.character && result != CharacterResult::ExactShell) {
             auto &view = viewAppearances[group.first];
             compose(view, viewHash, true);
             if (view.gpu)
@@ -1971,6 +2074,19 @@ static CharacterModel::Mask characterParts(unsigned regions) {
     return parts;
 }
 
+static CharacterLayers::Region characterRegion(CharacterModel::Part part) {
+    using P = CharacterModel::Part;
+    using R = CharacterLayers::Region;
+    switch (part) {
+    case P::Torso: case P::Pelvis: return R::Chest;
+    case P::Head: case P::Neck: return R::Head;
+    case P::UpperArmL: case P::ForearmL: case P::HandL: return R::LeftArm;
+    case P::UpperArmR: case P::ForearmR: case P::HandR: return R::RightArm;
+    case P::ThighL: case P::ShinL: case P::FootL: return R::LeftLeg;
+    case P::ThighR: case P::ShinR: case P::FootR: return R::RightLeg;
+    default: return R::None;
+    }
+}
 static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, bool local) {
     using P = CharacterModel::Part;
     using Role = CharacterLayers::Role;
@@ -2033,17 +2149,23 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
         }
         quad(batch, vertices[0], vertices[1], vertices[2], vertices[3]);
     };
-    CharacterModel::emitBody(parts, emit);
+    CharacterModel::emitBody(parts, [&](const CharacterModel::Face &face) {
+        row = CharacterLayers::bodyRow(characterRegion(face.part));
+        emit(face);
+    });
+    row = CharacterLayers::eyeRow;
+    CharacterModel::emitEyes(parts, actor.eyeNegative, actor.eyePositive, emit);
     auto garment = [&](Role r, Kind k) {
         if (actor.roles & CharacterLayers::bit(r)) {
             row = CharacterLayers::row(r);
-            CharacterClothing::emit(k, parts, emit);
+            CharacterClothing::emit(k, actor.garmentProfiles[static_cast<unsigned>(k)], parts, emit);
         }
     };
     garment(Role::Uniform, Kind::Uniform);
     garment(Role::Outer, Kind::Outer);
     garment(Role::Shoes, Kind::Shoes);
     garment(Role::Gloves, Kind::Gloves);
+    garment(Role::Control, Kind::Control);
     if (actor.roles & CharacterLayers::bit(Role::Hair)) {
         row = CharacterLayers::row(Role::Hair);
         CharacterHair::emit(actor.hairProfile, parts, emit);

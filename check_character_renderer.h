@@ -26,6 +26,21 @@ static void checkCharacterRenderer() {
     tex.alpha.assign(size_t(tex.w)*tex.h,255);
     appearance.ready=true;
     appearance.roles=~0u; appearance.regions=~0u;
+    // Synthetic GPU-free geometry: only real garment rows with validated
+    // support are emitted. Production adaptive shapes are exercised below
+    // using exact worn DMI art, not a fictitious fully opaque 32x32 hat.
+    CharacterLayers::Atlas synthetic;
+    synthetic.rgba.assign(size_t(CharacterLayers::width)*CharacterLayers::height*4,0);
+    synthetic.roles=CharacterLayers::bit(CharacterLayers::Role::Uniform)|
+        CharacterLayers::bit(CharacterLayers::Role::Outer)|CharacterLayers::bit(CharacterLayers::Role::Shoes)|
+        CharacterLayers::bit(CharacterLayers::Role::Gloves);
+    for(auto kind:{CharacterClothing::Kind::Uniform,CharacterClothing::Kind::Outer,
+                   CharacterClothing::Kind::Shoes,CharacterClothing::Kind::Gloves}){
+        const unsigned row=unsigned(CharacterLayers::row(CharacterClothing::role(kind)));
+        for(unsigned side=0;side<4;++side)for(unsigned y=11;y<31;++y)for(unsigned x=9;x<23;++x)
+            synthetic.rgba[(size_t(row*32+y)*CharacterLayers::width+side*32+x)*4+3]=255;
+        appearance.garmentProfiles[unsigned(kind)]=CharacterClothing::profile(kind,synthetic);
+    }
 
     Batch batch={&tex,{}};
     auto render=[&](bool local) {
@@ -54,6 +69,23 @@ static void checkCharacterRenderer() {
         assert(nearHit.y>=actor.anchor.y && nearHit.y<actor.anchor.y+32);
     }
     appearance.facing=0;
+
+    // Exact stock profile iris pixel collides with the existing speech-kind
+    // geometry classifier. A canonical anchored pixel may use the anatomical
+    // eye only with matching positive cardinal body evidence. Shifted or
+    // different-facing status art must remain a native extra.
+    Texture eye;eye.w=eye.h=32;eye.hasSourceAlpha=true;eye.kind=30;
+    Sprite eyeLayer=actor;eyeLayer.kind=30;
+    for(const auto pair:{std::pair{0x985521013b55bb41ull,4u},std::pair{0x7566310d65346a01ull,8u}}){
+        eye.hash=pair.first;
+        assert(nativeCharacterEye(eyeLayer,eye,actor.anchor,pair.second));
+        assert(!extraCharacterLayer(eyeLayer,eye,actor.anchor,pair.second));
+        assert(!nativeCharacterEye(eyeLayer,eye,actor.anchor,1));
+        assert(extraCharacterLayer(eyeLayer,eye,actor.anchor,1));
+        auto shifted=eyeLayer;shifted.x+=1;
+        assert(!nativeCharacterEye(shifted,eye,actor.anchor,pair.second));
+        assert(extraCharacterLayer(shifted,eye,actor.anchor,pair.second));
+    }
     actor.appearance=nullptr;assert(!pickCentre().cid);actor.appearance=&native;
     std::fill(native.alpha.begin(),native.alpha.end(),uint8_t(0));
     assert(!pickCentre().cid);
@@ -77,7 +109,7 @@ static void checkCharacterRenderer() {
     render(false);
     for (const auto& v : batch.vertices) {
         assert(v.cy+cam.eyeZ>11 && v.cy+cam.eyeZ<24);
-        assert(v.v<32.f/CharacterLayers::height);
+        assert(unsigned(v.v*CharacterLayers::height/CharacterLayers::cell)==CharacterLayers::bodyRow(CharacterLayers::Region::Chest));
     }
     appearance.regions=~0u; appearance.roles=~0u;
 
@@ -88,8 +120,10 @@ static void checkCharacterRenderer() {
     for(const auto& v:batch.vertices) {
         const float z=cam.eyeZ+v.cy*cp+v.cz*sp;
         assert(z<20.f && z>-.2f);
-        const int row=std::min(6,int(v.v*7));
-        assert(row!=5 && row!=6); // No headwear in front of the eye; low hands/gloves are legitimate.
+        const unsigned row=unsigned(v.v*CharacterLayers::height/CharacterLayers::cell);
+        assert(row!=5 && row!=6 && row!=7 && row!=CharacterLayers::eyeRow &&
+               row!=CharacterLayers::bodyRow(CharacterLayers::Region::Head));
+        // No headwear or eye/control in front of the camera; low hands/gloves are legitimate.
     }
     lightWidth=oldWidth; lightHeight=oldHeight;
     activeCamera=oldCamera;
@@ -244,7 +278,8 @@ static bool characterTestOption(const wchar_t* key) {
 // Direct3D. This is not a DreamSeeker screen or a full map/lighting pass.
 static std::vector<unsigned char> captureCharacterTarget(IDirect3DDevice9* device,
         Sprite actor, unsigned facing, bool local, const wchar_t* name, float localPitch=-1.19f, const Camera* supplied=nullptr,
-        const std::vector<Sprite>* world=nullptr) {
+        const std::vector<Sprite>* world=nullptr, bool requireNativeAim=true,
+        bool* nativeAimOk=nullptr, bool writeCapture=true) {
     const unsigned w=480,h=420;
     const Camera* oldCamera=activeCamera;
     const auto sw=lightWidth,sh=lightHeight;lightWidth=lightHeight=512;
@@ -339,16 +374,18 @@ static std::vector<unsigned char> captureCharacterTarget(IDirect3DDevice9* devic
 
     if(actor.character && !local) {
         AimHit hit{};float dist=1e30f;pickTriangles(batch,0,actor,cam,hit,dist);
-        assert(hit.cid==field<uint64_t>(actor.data,0xc));
-        assert(actor.appearance&&hit.x>=actor.anchor.x && hit.x<actor.anchor.x+32);
-        unsigned px=unsigned(hit.x-(actor.x-actor.visualOffsetX));
-        unsigned py=unsigned(hit.y-(actor.y-actor.visualOffsetY));
-        assert(px<actor.appearance->w && py<actor.appearance->h);
-        assert(actor.appearance->alpha[size_t(py)*actor.appearance->w+px]>8);
+        const int px=int(hit.x-(actor.x-actor.visualOffsetX));
+        const int py=int(hit.y-(actor.y-actor.visualOffsetY));
+        const bool aimOk=hit.cid==field<uint64_t>(actor.data,0xc) && actor.appearance &&
+            hit.x>=actor.anchor.x && hit.x<actor.anchor.x+32 && px>=0 && py>=0 &&
+            px<int(actor.appearance->w) && py<int(actor.appearance->h) &&
+            actor.appearance->alpha[size_t(py)*actor.appearance->w+px]>8;
+        if(nativeAimOk)*nativeAimOk=aimOk;
+        if(requireNativeAim)assert(aimOk);
     }
     wchar_t directory[MAX_PATH]{};
     DWORD pathLength=GetEnvironmentVariableW(L"PRIMERA_CHARACTER_CAPTURE_DIR",directory,MAX_PATH);
-    if(pathLength && pathLength<MAX_PATH){
+    if(writeCapture && pathLength && pathLength<MAX_PATH){
         std::wstring path=std::wstring(directory)+L"\\"+name+L".bmp";
         BITMAPFILEHEADER fh{};fh.bfType=0x4d42;fh.bfOffBits=sizeof(fh)+sizeof(BITMAPINFOHEADER);
         fh.bfSize=fh.bfOffBits+DWORD(bytes.size());
@@ -366,6 +403,7 @@ static std::vector<unsigned char> captureCharacterTarget(IDirect3DDevice9* devic
 
 
 #include "check_model_facing.h"
+#include "check_mannequin_qa.h"
 
 static void checkPortableDevice(IDirect3DDevice9* device) {
     wchar_t directory[MAX_PATH]{};
@@ -633,6 +671,7 @@ static void checkCharacterDevice() {
     trimCharacters(true);
     checkPortableDevice(device);
     checkModelFacingDevice(device);
+    checkMannequinDevice(device);
     device->Release();d3d->Release();DestroyWindow(window);
     puts("D3D9 controlled actor: real body/garments/face/hair, culling/depth/alpha, native click, local and F9, translucent/unknown/prone fallback OK");
 }
@@ -644,7 +683,7 @@ static void timeCharacterRenderer() {
     Camera cam={640,480};cam.view={true,0,0};cam.eyeZ=17;activeCamera=&cam;
     unsigned char raw[stride]{}; constexpr uint64_t id=0x6eee00000001ull;
     memcpy(raw+0xc,&id,8);
-    CharacterAppearance a{};a.roles=a.regions=~0u;a.ready=true;
+    CharacterAppearance a{};a.roles=CharacterLayers::bit(CharacterLayers::Role::Body);a.regions=~0u;a.ready=true;
     auto& t=a.texture;t.w=CharacterLayers::width;t.h=CharacterLayers::height;t.alpha.assign(size_t(t.w)*t.h,255);
     Batch b={&t,{}}; Sprite s={raw,-16,-96,-4,0,~0u,-1};s.level=currentLevel;s.character=&a;
     LARGE_INTEGER freq{}; QueryPerformanceFrequency(&freq);

@@ -27,9 +27,35 @@ Faces body(Mask mask) {
     emitBody(mask, [&](const Face& f) { rows.push_back(f); });
     return rows;
 }
+Faces eyes(Mask mask, EyeSource negativeX, EyeSource positiveX) {
+    Faces rows;
+    emitEyes(mask,negativeX,positiveX,[&](const Face& f) { rows.push_back(f); });
+    return rows;
+}
 Faces garment(Kind kind, Mask mask) {
     Faces rows;
     CharacterClothing::emit(kind, mask, [&](const Face& f) { rows.push_back(f); });
+    return rows;
+}
+Faces control(Mask mask) {
+    // An intentionally synthetic rear control: back and both profiles,
+    // with one front clasp. A frontal clasp alone is not a control model.
+    using namespace CharacterLayers;
+    Atlas atlas;
+    atlas.roles=CharacterLayers::bit(Role::Control);
+    atlas.rgba.assign(size_t(width)*height*4,0);
+    auto paint = [&](unsigned side,unsigned y,unsigned x) {
+        auto offset=(size_t(unsigned(row(Role::Control))*32+y)*width+side*32+x)*4;
+        atlas.rgba[offset+3]=255;
+    };
+    for(unsigned y=10;y<20;++y)
+        for(unsigned side=1;side<4;++side)
+            for(unsigned x=12;x<(side==1?20u:17u);++x) paint(side,y,x);
+    paint(0,10,14);paint(0,10,15);
+    const auto profile=CharacterClothing::profile(Kind::Control,atlas);
+    require(profile.valid&&profile.supported,"proven rear control profile rejected");
+    Faces rows;
+    CharacterClothing::emit(Kind::Control,profile,mask,[&](const Face& f){rows.push_back(f);});
     return rows;
 }
 struct Bounds {
@@ -78,6 +104,45 @@ void run() {
         const Mask single=bit(static_cast<Part>(p)); const auto one=body(single);
         const auto bb=checkFaces(one,single,true);
         for(int k=0;k<3;++k) require(bb.hi[k]>bb.lo[k]+.1f,"flat individual body part");
+        // Regional skin UVs must not silently re-map shared garment mesh.
+        Faces legacy;
+        emitPart(static_cast<Part>(p),0,[&](const Face& f){ legacy.push_back(f); });
+        require(legacy.size()==one.size(),"regional UV changed mesh topology");
+        for(size_t i=0;i<one.size();++i) {
+            require(one[i].side==legacy[i].side && one[i].part==legacy[i].part,"skin reordered a garment face");
+            for(unsigned k=0;k<4;++k) {
+                const auto &a=one[i].p[k], &b=legacy[i].p[k];
+                require(a.x==b.x&&a.y==b.y&&a.z==b.z,"skin remesh changed garment fit");
+                const auto q=projectUV(legacy[i].part,b,legacy[i].side);
+                require(q.u==legacy[i].uv[k].u&&q.v==legacy[i].uv[k].v,"legacy garment projection changed");
+            }
+        }
+    }
+    const auto lr=EyeSource::Front|EyeSource::Right, rr=EyeSource::Front|EyeSource::Left;
+    const auto ocular=eyes(allParts,lr,rr);
+    checkFaces(ocular,bit(Part::Head),true);
+    require(ocular.size()==4,"eyes should have two compact adjacent facets each");
+    require(eyes(lowerBody,lr,rr).empty(),"own lower model drew eyes");
+    require(eyes(allParts,EyeSource::None,EyeSource::None).empty(),"unseen eyes fabricated");
+    require(eyes(allParts,EyeSource::Left,EyeSource::Right).empty(),"wrong-side eye source accepted");
+    require(eyes(allParts,EyeSource::Front,EyeSource::None).size()==1 &&
+            eyes(allParts,EyeSource::Right,EyeSource::None).size()==1 &&
+            eyes(allParts,EyeSource::None,EyeSource::Left).size()==1,"eye directions are not independent");
+    const Side expectedSide[]={Side::Front,Side::Right,Side::Front,Side::Left};
+    const float eyeU[]={14.5f,18.5f,16.5f,13.5f};
+    for(size_t i=0;i<ocular.size();++i) {
+        const auto &f=ocular[i];
+        require(f.side==expectedSide[i],"eye sampled wrong native direction");
+        const auto &a=f.p[0],&b=f.p[1],&c=f.p[3];
+        const float nx=(b.y-a.y)*(c.z-a.z)-(b.z-a.z)*(c.y-a.y);
+        const float ny=(b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z);
+        require(ny>0 && (f.side==Side::Front ? nx==0.f : f.side==Side::Right ? nx<0.f : nx>0.f),
+                "eye facet winding or direction exposed a rear eye");
+        for(unsigned j=0;j<4;++j) {
+            require(f.uv[j].u==eyeU[i]/32.f && f.uv[j].v==6.5f/32.f,"eye smeared or left its exact texel");
+            require(std::abs(f.p[j].x)<2.f && f.p[j].z>26.f && f.p[j].z<28.f,
+                    "eye escaped compact facial bounds");
+        }
     }
     const auto head=body(bit(Part::Head));
     Faces rectangular;
@@ -132,6 +197,9 @@ void run() {
     const auto coat=checkFaces(garment(Kind::Outer,bit(Part::Torso)),bit(Part::Torso),true);
     require(shirt.hi[1]>skin.hi[1]+.01f && coat.hi[1]>shirt.hi[1]+.01f,
             "shirt and outer garment are coincident");
+    const auto pack=checkFaces(control(allParts),bit(Part::Torso),true);
+    require(pack.lo[1]<skin.lo[1]-.4f,"rear control flattened into torso");
+    require(control(lowerBody).empty() && control(Mask{}).empty(),"control floated without torso");
 }
 
 void dump(const char* layer,const Faces& fs) {
@@ -146,17 +214,22 @@ void dump(const char* layer,const Faces& fs) {
 }
 #include "check_character_atlas.h"
 #include "check_character_hair.h"
+#include "check_character_clothing_profile.h"
 int main(int argc, char** argv) {
     try {
         run();
         checkActorAtlas();
         checkCharacterHair();
+        checkCharacterClothingProfile();
         if (argc==2 && std::strcmp(argv[1],"--dump")==0) {
-            dump("body",body(allParts)); dump("uniform",garment(Kind::Uniform,allParts));
+            dump("body",body(allParts));
+            dump("eyes",eyes(allParts,EyeSource::Front|EyeSource::Right,EyeSource::Front|EyeSource::Left));
+            dump("uniform",garment(Kind::Uniform,allParts));
             dump("outer",garment(Kind::Outer,allParts)); dump("shoes",garment(Kind::Shoes,allParts));
             dump("gloves",garment(Kind::Gloves,allParts)); dump("headwear",garment(Kind::Headwear,allParts));
+            dump("control",control(allParts));
         } else if (argc==1) {
-            std::puts("3D humanoid: body, separate garments, atlas colours and cutouts, nondegenerate faces, UV bounds and self masks OK");
+            std::puts("3D humanoid: regional body, native eye facets, garments and control, atlas colours and cutouts, nondegenerate faces, UV bounds and self masks OK");
         } else {
             std::fputs("Usage: check_character3d [--dump]\n",stderr); return 2;
         }

@@ -29,12 +29,21 @@ def sample(layer, side, u, v):
     colours = {
         'body': (202,153,118), 'uniform': (32,125,134), 'outer': (49,70,94),
         'gloves': (155,108,54), 'shoes': (62,61,66), 'headwear': (47,102,112),
+        'eyes': (52,84,66), 'control': (49,70,94),
     }
     c = colours[layer]
     if layer == 'body':
-        if side == 0 and y == 6 and x in (13,18): c=(63,52,52)
-        elif side == 0 and y==8 and x in (15,16): c=(170,104,95)
+        if side == 0 and y==8 and x in (15,16): c=(170,104,95)
         delta = (x//3+y//4)%2 * 3
+    elif layer == 'eyes':
+        # Separate actual geometry: exact synthetic texels corresponding to
+        # the front eye and its contiguous directional bevel.
+        if y != 6 or (side,x) not in ((0,14),(0,16),(2,18),(3,13)):
+            return None
+        delta=0
+    elif layer == 'control':
+        c=(103,126,145) if y in (10,18) else (49,70,94)
+        delta = 4*((x//2+y//3)%2)
     elif layer == 'outer':
         # Transparent open jacket front. It exposes the actual uniform shell beneath.
         if y >= 24 or (side == 0 and 14 <= x <= 17 and y < 22):
@@ -65,7 +74,14 @@ def raster(faces, angle, dressed, width=208, height=228):
     sy,cy,st,ct=math.sin(yaw),math.cos(yaw),math.sin(tilt),math.cos(tilt)
     sc=6.3
     for layer,_,side,shade,verts in faces:
-        if layer!='body' and not dressed: continue
+        if layer not in ('body','eyes') and not dressed: continue
+        # Match the renderer's outward-face rule, in particular don't show
+        # a projected back-facing eye facet at a rear camera angle.
+        a,b,d=verts[0],verts[1],verts[3]
+        ax,ay,az=(b[i]-a[i] for i in range(3))
+        bx,by,bz=(d[i]-a[i] for i in range(3))
+        nx,ny,nz=ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx
+        if nx*sy*ct+ny*cy*ct+nz*st < -1e-7: continue
         points=[]
         for x,y,z,u,v in verts:
             across=x*cy-y*sy; toward=x*sy+y*cy

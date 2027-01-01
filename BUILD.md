@@ -36,6 +36,7 @@ $env:PRIMERA_BENCH_CHARACTERS = "1"      # Опционально: время п
 .\build-launcher.cmd --test
 & $env:PRIMERA_PYTHON .\test_tools.py
 & $env:PRIMERA_PYTHON .\test_direction_art.py
+& $env:PRIMERA_PYTHON .\test_mannequin_qa.py
 & $env:PRIMERA_PYTHON .\test_character_layers.py
 & $env:PRIMERA_PYTHON .\test_utility_meshes.py
 & $env:PRIMERA_PYTHON .\test_equipment_meshes.py --assets-root $env:PRIMERA_ROOT
@@ -58,6 +59,8 @@ $env:PRIMERA_FACING_QA_DIR = Join-Path (Get-Location) ("bin\verify-facing-" + (G
 $env:PRIMERA_TEST_CHARACTER_DEVICE = "1"
 .\check_first_person.cmd
 ```
+
+Обязательная проверка новой одежды на реальных манекенах, одинаковое сравнение старого и нового рендера и полный проход по новым профилям описаны в [MANNEQUIN_QA.md](docs/MANNEQUIN_QA.md). Перед сборкой после изменения `compile_character_layers.py` отдельно обновите каталог `& $env:PRIMERA_PYTHON .\compile_character_layers.py --assets-root $env:PRIMERA_ROOT`; если остальные ресурсы не менялись, затем допустима `.\build.cmd --code-only`.
 
 ### Установщик Windows
 

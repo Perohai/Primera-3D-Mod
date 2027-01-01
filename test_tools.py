@@ -406,6 +406,7 @@ class ToolTests(unittest.TestCase):
             self.assertIn('README.md', manifest)
             for name in ('compile_views.py', 'directional_views.h', 'views-resource.cmd', 'views.rc',
                          'test_direction_art.py', 'check_model_facing.h', 'prepare_facing_qa.py',
+                         'check_mannequin_qa.h', 'prepare_mannequin_qa.py', 'mannequin_qa.py', 'test_mannequin_qa.py', 'docs/MANNEQUIN_QA.md', 'docs/DEVELOPMENT_LOG.md',
                          'Play-Primera3D.ps1', 'ss13_3d.ico', 'ASSET_CREDITS.txt', 'models/primera.json',
                          'Launcher.cs', 'Launcher.xaml', 'Skyline.cs', 'LauncherTests.cs', 'build-launcher.cmd', 'Installer.wxs',
                          'structure_meshes.py','structure_models.h','structure_parts.py','structure_glb.py',
@@ -415,7 +416,7 @@ class ToolTests(unittest.TestCase):
                          'flora_meshes.py','flag_meshes.py',
                          'character_model.h', 'character_clothing.h', 'character_layers.h', 'character_hair.h',
                          'compile_character_layers.py', 'check_character3d.cpp',
-                         'check_character_atlas.h', 'check_character_renderer.h', 'check_character_hair.h', 'test_character_layers.py',
+                         'check_character_atlas.h', 'check_character_renderer.h', 'check_character_clothing_profile.h', 'check_character_hair.h', 'test_character_layers.py',
                          'tests/character_fixture.dm', 'create_character_fixture.py',
                          'additional_models.py', 'portable_item_meshes.py', 'equipment_meshes.py',
                          'consumable_meshes.py', 'utility_meshes.py', 'test_utility_meshes.py', 'test_equipment_meshes.py',

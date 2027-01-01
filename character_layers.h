@@ -15,7 +15,7 @@ namespace CharacterLayers {
 // distinct evidence for the renderer but do not mint body or garment parts.
 enum class Role : uint8_t {
     Unknown, Body, Detail, Uniform, Outer, Shoes, Gloves, Headwear, Overlay,
-    Hair, FacialHair, Eyes, Lips
+    Hair, FacialHair, Eyes, Lips, Control
 };
 enum class Region : uint8_t { None, Head, Chest, LeftArm, RightArm, LeftLeg, RightLeg };
 struct Hint {
@@ -38,6 +38,7 @@ struct Entry {
 inline constexpr uint64_t viewHashes[][4] = {{0,0,0,0}};
 inline constexpr Entry entries[] = {{0,{}}};
 inline constexpr uint64_t largeOverlay64[] = {0};
+inline constexpr uint64_t nativeOnlyOverlay[] = {0};
 #endif
 } // namespace Catalog
 
@@ -53,6 +54,13 @@ inline Hint classify(uint64_t hash, unsigned w, unsigned h) {
     auto it = std::lower_bound(std::begin(Catalog::entries), end, hash,
                                [](const Catalog::Entry &a, uint64_t b) { return a.hash < b; });
     return it != end && it->hash == hash ? it->hint : Hint{};
+}
+// Exact ambiguous candidate control overlays must stay as the received
+// native artwork, not use an arbitrary aliased DMI family's camera view.
+inline bool nativeOnlyOverlay(uint64_t hash,unsigned w,unsigned h) {
+    return hash && w == 32 && h == 32 &&
+           std::binary_search(std::begin(Catalog::nativeOnlyOverlay),
+                              std::end(Catalog::nativeOnlyOverlay),hash);
 }
 // 0 = deliberately empty in that direction. Ambiguous = keep only the *observed* live art,
 // e.g. the same front image belongs to two hairstyles with different side views.
@@ -111,7 +119,28 @@ inline bool visibleAfterMatrix32(const unsigned char *rgba, uint32_t tint, const
     return false;
 }
 
-inline constexpr unsigned cell = 32, width = cell * 4, height = cell * 7;
+inline constexpr unsigned cell = 32, width = cell * 4;
+inline constexpr unsigned eyeRow = 8, firstBodyRow = 9;
+inline constexpr unsigned regionCount = static_cast<unsigned>(Region::RightLeg);
+inline constexpr unsigned height = cell * (firstBodyRow + regionCount);
+inline constexpr unsigned bodyRow(Region region) {
+    return firstBodyRow + static_cast<unsigned>(region) - 1;
+}
+// Exact standard human iris frames from the pinned on-body human_eyes.dmi.
+// A hash can collide with a tiny unrelated mark. The caller additionally
+// requires a proven native upright human, original 32px position and facing.
+inline constexpr unsigned nativeEyeMask(uint64_t hash) {
+    switch (hash) {
+    case 0xfb07ee2cedbbf641ull: case 0xe03dcbb8d56064c1ull: return 1u;
+    case 0x985521013b55bb41ull: return 4u;
+    case 0x7566310d65346a01ull: return 8u;
+    default: return 0u;
+    }
+}
+inline constexpr bool eyeTexel(unsigned side,int x,int y) {
+    return y == 6 && (side == 0 ? (x == 14 || x == 16) :
+        side == 2 ? x == 18 : side == 3 ? x == 13 : false);
+}
 inline constexpr bool isFaceDetail(Role r) {
     return r == Role::FacialHair || r == Role::Eyes || r == Role::Lips;
 }
@@ -128,22 +157,42 @@ inline constexpr int row(Role role) {
     case Role::Gloves: return 4;
     case Role::Headwear: return 5;
     case Role::Hair: return 6;
+    case Role::Control: return 7;
     default: return -1;
     }
 }
 inline constexpr unsigned bit(Role r) { return 1u << static_cast<unsigned>(r); }
 inline constexpr unsigned bit(Region r) { return 1u << static_cast<unsigned>(r); }
 inline constexpr bool eligible(unsigned regions) { return (regions & bit(Region::Chest)) != 0; }
+// Source-space coverage only. A backpack/control/flat detail must
+// not tint an unrelated limb or supply opaque skin backing.
+inline constexpr bool coversSkin(Role role,Region r,unsigned y) {
+    switch (role) {
+    case Role::Uniform: case Role::Outer:
+        return r != Region::None && (r != Region::Head || y >= 9);
+    case Role::Shoes: return r == Region::LeftLeg || r == Region::RightLeg;
+    case Role::Gloves: return r == Region::LeftArm || r == Region::RightArm;
+    case Role::Headwear: return r == Region::Head || (r == Region::Chest && y <= 11);
+    default: return false;
+    }
+}
 
 struct Input {
     Hint hint; // Material class, not authorization to emit geometry.
     int x = 0, y = 0; // Relative to the 32x32 native body anchor, not the cropped composite.
     uint32_t tint = 0xffffffffu; // Native RGBA, R in low byte, not D3DCOLOR.
     const float *matrix = nullptr; // Optional 4x5 BYOND colour transform in column order.
+    bool eyePatch = false; // exact standard one-texel iris; dedicated anatomical patch, not stretched skin
+    uint8_t approximateSides = 0; // optional alternate skin reused solely as colour backing
 };
 struct Atlas {
     std::vector<unsigned char> rgba; // top-down, straight alpha, not BGRA or premultiplied
     unsigned roles = 0, regions = 0; // only parts with pixels after tint and matrix
+    // Exact native skin silhouette before completing its regional texture.
+    // Garment fit can use true overlap evidence; never treat synthetic skin
+    // coverage (or a reused ambiguous alternate) as native garment pixels.
+    std::array<std::array<std::array<uint32_t,cell>,4>,regionCount> bodySupport{};
+    std::array<unsigned,4> approximateRoles{}; // per-side material rows with borrowed, not exact art
 };
 
 // Native top-down, 32x32 bounds of the assembled visible hair, not the
@@ -181,6 +230,60 @@ inline HairExtent hairExtent(const Atlas &atlas) {
     return result;
 }
 
+// Complete the *skin-only* 32px region from observed opaque texels. A native
+// profile omits the far arm silhouette but still exposes the real hand (same
+// BYOND arm datum and draw_colour); do not mistake that native occlusion for
+// transparent 3D skin. Never run this on a blended eye/garment/detail pixel.
+// Linear, deterministic multi-source BFS, only on an atlas cache miss.
+inline bool completeSkin(std::vector<unsigned char> &rgba, unsigned row) {
+    unsigned valid = 0;
+    for (unsigned side = 0; side < 4; ++side) {
+        auto pixel = [&](unsigned j) {
+            return rgba.data() + (size_t(row * cell + j / cell) * width +
+                                  side * cell + j % cell) * 4;
+        };
+        std::array<uint16_t,cell*cell> queue{};
+        unsigned head = 0, tail = 0;
+        for (unsigned j = 0; j < cell*cell; ++j) {
+            auto p = pixel(j);
+            if (p[3]) {
+                if (p[3] != 255) return false; // not an ordinary opaque body
+                queue[tail++] = static_cast<uint16_t>(j);
+            }
+        }
+        if (!tail) continue;
+        valid |= 1u << side;
+        while (head < tail) {
+            const unsigned j = queue[head++];
+            auto visit = [&](unsigned k) {
+                auto p = pixel(k);
+                if (!p[3]) {
+                    std::copy_n(pixel(j),4,p);
+                    queue[tail++] = static_cast<uint16_t>(k);
+                }
+            };
+            if (j % cell) visit(j-1);
+            if (j % cell + 1 < cell) visit(j+1);
+            if (j >= cell) visit(j-cell);
+            if (j + cell < cell*cell) visit(j+cell);
+        }
+    }
+    if (!valid) return false;
+    // Intentionally blank side of an already positively proven region.
+    // Borrow only completed skin from that SAME region; never another limb.
+    unsigned source = 0;
+    while (!(valid & (1u << source))) ++source;
+    for (unsigned side = 0; side < 4; ++side) {
+        if (valid & (1u << side)) continue;
+        for (unsigned y = 0; y < cell; ++y) {
+            auto p = rgba.data() + (size_t(row * cell+y)*width + source*cell)*4;
+            auto dst = rgba.data() + (size_t(row * cell+y)*width + side*cell)*4;
+            std::copy_n(p,cell*4,dst);
+        }
+    }
+    return true;
+}
+
 // Resolve(index, side, rgba) returns true with nullptr for a known blank view (e.g. the
 // reverse of a face detail), false on decoding failure. The pointer must span 4096 bytes until
 // the next callback. Four cardinal columns belong to the actor; rotating the camera does not
@@ -207,7 +310,25 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
     result.rgba.assign(size_t(width) * height * 4, 0);
     // Unmodelled cosmetic details (shirt markings, IDs, earrings) stay on the nearest
     // surface *already drawn at this texel* rather than disappearing behind an opaque shirt.
-    std::array<uint8_t, width * cell> surface{};
+    std::array<uint8_t, width * cell> surface{}, owner{};
+    // Keep marks separate until after skin completion. Only a true
+    // source-space Body pixel grants a region; details never grant anatomy.
+    std::vector<unsigned char> marks(size_t(width) * cell * regionCount * 4, 0);
+    auto skinPixel = [&](Region region, size_t offset) {
+        return result.rgba.data() + (size_t(bodyRow(region))*cell*width + offset)*4;
+    };
+    auto markPixel = [&](Region region, size_t offset) {
+        return marks.data() + (size_t(static_cast<unsigned>(region)-1)*cell*width + offset)*4;
+    };
+    auto blend = [](unsigned char *dst, const float *color) {
+        const float alpha = color[3], oldAlpha = dst[3] / 255.f;
+        const float newAlpha = alpha + oldAlpha * (1.f - alpha);
+        for (unsigned c = 0; c < 3; ++c) {
+            const float channel = (color[c] * alpha + dst[c] / 255.f * oldAlpha * (1.f-alpha)) / newAlpha;
+            dst[c] = static_cast<unsigned char>(255.f * std::clamp(channel,0.f,1.f)+.5f);
+        }
+        dst[3] = static_cast<unsigned char>(std::clamp(newAlpha,0.f,1.f)*255.f+.5f);
+    };
     for (size_t i = 0; i < inputs.size(); ++i) {
         const Input &l = inputs[i];
         if ((l.tint >> 24) == 0)
@@ -223,6 +344,8 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                 return false;
             if (!image)
                 continue;
+            if (l.approximateSides & (1u << side))
+                result.approximateRoles[side] |= bit(l.hint.role);
             for (int y = 0; y < int(cell); ++y)
                 for (int x = 0; x < int(cell); ++x) {
                     const unsigned char *src = image + (cell * y + x) * 4;
@@ -254,6 +377,18 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                         target = surface[offset];
                     else
                         surface[offset] = static_cast<uint8_t>(target);
+                    // Preserve native skin on its own region rather than sampling
+                    // the overlapping 2D silhouette from another limb.
+                    if (l.hint.role == Role::Body) {
+                        if (l.hint.region == Region::None || alpha * 255.f < 254.5f)
+                            return false; // body alpha is not a skin cutout
+                        owner[offset] = static_cast<uint8_t>(l.hint.region);
+                        if (!(l.approximateSides & (1u << side)))
+                            result.bodySupport[owner[offset]-1][side][unsigned(py)] |= uint32_t(1) << unsigned(px);
+                        blend(skinPixel(l.hint.region,offset),color);
+                        std::fill_n(markPixel(l.hint.region,offset),4,uint8_t(0));
+                    }
+                    auto eye = result.rgba.data() + (size_t(eyeRow)*cell*width+offset)*4;
                     // Hair is now on a separate enlarged shell. A later
                     // opaque native overlay (e.g. helmet) must occlude it at
                     // exactly the corresponding cardinal texel, rather than
@@ -267,6 +402,28 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                         };
                         if (target != unsigned(row(Role::Hair)))
                             erase(Role::Hair);
+                        if (!l.eyePatch)
+                            std::fill_n(eye,4,uint8_t(0));
+                        // Exact opaque hair can cover eyes/beard already
+                        // painted into its native head pixel. Back only that
+                        // confirmed overlapping head texel, never a blank
+                        // native area or a translucent/open portion of hair.
+                        if (l.hint.role == Role::Hair &&
+                                (skinPixel(Region::Head,offset)[3] > 8 || markPixel(Region::Head,offset)[3] > 8))
+                            blend(markPixel(Region::Head,offset),color);
+                        // Skin backing is completed later from actual opaque
+                        // material seeds. If an exact later worn layer really
+                        // covers an exact native skin pixel of this same
+                        // region, use that observed garment texel as backing.
+                        // This keeps sealed armour closed at mesh seams while
+                        // preserving native open collars/visors/short sleeves.
+                        const auto region = static_cast<Region>(owner[offset]);
+                        if (region != Region::None && coversSkin(l.hint.role,region,unsigned(py)) &&
+                                !(l.approximateSides & (1u << side)) &&
+                                (result.bodySupport[owner[offset]-1][side][unsigned(py)] & (uint32_t(1) << unsigned(px)))) {
+                            blend(skinPixel(region,offset),color);
+                            std::fill_n(markPixel(region,offset),4,uint8_t(0));
+                        }
                         // Back the separate helmet shell with the exact
                         // observed, tinted opaque helmet texel where the
                         // existing body was visible. Its approximate UVs
@@ -279,15 +436,28 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                             if (backing[3] > 8)
                                 for (unsigned c = 0; c < 4; ++c)
                                     backing[c] = static_cast<uint8_t>(color[c] * 255.f + .5f);
+                            // The solid head's UV can sample an area that had
+                            // a blank native silhouette. Do not expose skin
+                            // through a visor because of different shell UVs;
+                            // use only an exact observed helmet texel as colour.
+                            blend(markPixel(Region::Head,offset),color);
                         }
                     }
                     auto *dst = result.rgba.data() + (size_t(target) * cell * width + offset) * 4;
-                    float oldAlpha = dst[3] / 255.f, newAlpha = alpha + oldAlpha * (1.f - alpha);
-                    for (unsigned c = 0; c < 3; ++c) {
-                        float channel = (color[c] * alpha + dst[c] / 255.f * oldAlpha * (1.f - alpha)) / newAlpha;
-                        dst[c] = static_cast<unsigned char>(255.f * std::clamp(channel, 0.f, 1.f) + .5f);
+                    blend(dst,color); // original native material row/ordering
+                    if (isFlatDetail(l.hint.role) && target == 0) {
+                        // Exact canonical eyes become tiny dedicated patches.
+                        // Other flat art (including unusual multi-pixel face
+                        // variants) stays at the original source coordinate.
+                        if (l.eyePatch) {
+                            if (eyeTexel(side,px,py) && owner[offset] == static_cast<unsigned>(Region::Head))
+                                blend(eye,color);
+                        } else if (isFaceDetail(l.hint.role) && l.hint.role != Role::Eyes) {
+                            blend(markPixel(Region::Head,offset),color);
+                        } else if (owner[offset]) {
+                            blend(markPixel(static_cast<Region>(owner[offset]),offset),color);
+                        }
                     }
-                    dst[3] = static_cast<unsigned char>(std::clamp(newAlpha, 0.f, 1.f) * 255.f + .5f);
                     visible = true;
                 }
         }
@@ -299,6 +469,50 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
     }
     if (!eligible(result.regions))
         return false;
+    // A helmet without any confirmed head cannot be projected onto an
+    // invented part. Preserve the native complete appearance in that case.
+    if ((result.roles & bit(Role::Headwear)) && !(result.regions & bit(Region::Head)))
+        return false;
+    for (unsigned r = 1; r <= regionCount; ++r) {
+        const auto region = static_cast<Region>(r);
+        if (!(result.regions & bit(region))) continue;
+        // Prefer truly visible, exact same-region source seeds. A previous
+        // limb can be hidden behind another opaque body layer in a 2D
+        // profile; do not spread its hidden colour under sealed armour.
+        // A side with no such seed borrows completed colour from another
+        // proven side of the SAME region, not a guessed silhouette.
+        unsigned provenSides = 0;
+        for (unsigned side=0; side<4; ++side) {
+            for (unsigned y=0; y<cell; ++y) {
+                const uint32_t bits = result.bodySupport[r-1][side][y];
+                for (unsigned x=0; x<cell; ++x) {
+                    const size_t j = size_t(y)*width+side*cell+x;
+                    if ((bits & (uint32_t(1)<<x)) && owner[j] == r)
+                        provenSides |= 1u<<side;
+                }
+            }
+        }
+        if (!provenSides) return false;
+        for (unsigned side=0; side<4; ++side) {
+            for (unsigned y=0; y<cell; ++y) {
+                const uint32_t bits = result.bodySupport[r-1][side][y];
+                for (unsigned x=0; x<cell; ++x) {
+                    const size_t j = size_t(y)*width+side*cell+x;
+                    if (!(provenSides & (1u<<side)) || !(bits & (uint32_t(1)<<x)) || owner[j] != r)
+                        std::fill_n(skinPixel(region,j),4,uint8_t(0));
+                }
+            }
+        }
+        if (!completeSkin(result.rgba,bodyRow(region))) return false;
+        // Marks are exact source-space pixels, not nearest-filled data.
+        for (size_t j = 0; j < size_t(width)*cell; ++j) {
+            const auto m = markPixel(region,j);
+            if (!m[3]) continue;
+            float color[4];
+            for (unsigned c=0;c<4;++c) color[c]=m[c]/255.f;
+            blend(skinPixel(region,j),color);
+        }
+    }
     if (result.roles & bit(Role::Hair)) {
         auto extent = hairExtent(result);
         if (!extent.sides)

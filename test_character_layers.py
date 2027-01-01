@@ -172,6 +172,56 @@ class SourceHints(unittest.TestCase):
             self.assertEqual(table[fingerprint(g)][0], ('Outer','None'))
             self.assertEqual(table[fingerprint(h)][0], ('Overlay','None'))
 
+    def test_detached_default_bodypart_is_not_worn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a,b,c = map(tile, (87,88,89))
+            fixture(root, 'icons/mob/human/bodyparts_greyscale.dmi', [
+                ('human_chest_m', [a]), ('default_human_chest', [b]),
+                ('human_l_arm', [c]), ('default_human_l_arm', [c])])
+            table = collect(root)
+            self.assertEqual(table[fingerprint(a)][0], ('Body','Chest'))
+            self.assertNotIn(fingerprint(b), table)
+            self.assertNotIn(fingerprint(c), table) # exact detached/worn alias is not proof
+
+    def test_modeled_mod_control_exact_sources_and_alias_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            s,n,e,w,other,wrong_path = [tile(i) for i in range(90,96)]
+            fixture(root, 'icons/mob/clothing/modsuit/mod_clothing.dmi', [
+                ('security-control', [s,n,e,w]),
+                ('engineering-control-sealed', [other])])
+            fixture(root, 'modular_bandastation/objects/icons/mob/clothing/modsuit/mod_clothing.dmi', [
+                ('praetorian-control', [s]), ('security-control', [wrong_path])])
+            table, native_only = collect(root, with_native_only=True)
+            self.assertEqual(native_only, [fingerprint(s)])
+            output = root/'proof.h'
+            write_table(table, output, native_only)
+            self.assertIn(f'uint64_t nativeOnlyOverlay[] = {{0,\n0x{fingerprint(s):016x}ull,'.encode(), output.read_bytes())
+            for im in (n,e,w):
+                self.assertEqual(table[fingerprint(im)][0], ('Control','None'))
+            for im in (s,other,wrong_path):
+                self.assertEqual(table[fingerprint(im)][0], ('Overlay','None'))
+            # Merge is traversal-order independent and preserves prior safe overlay.
+            for a,b in ((('Control','None'),('Overlay','None')), (('Overlay','None'),('Control','None'))):
+                merged = {}
+                merge(merged, 12, a, 1, (12,13,14,15))
+                merge(merged, 12, b, 1, (12,16,17,18))
+                self.assertEqual(merged[12], (('Overlay','None'),1,(12,UNKNOWN_VIEW,UNKNOWN_VIEW,UNKNOWN_VIEW)))
+
+    def test_modeled_control_needs_unambiguous_back_art(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            s,n,e,w,n2,e2,w2 = [tile(i) for i in range(99,106)]
+            fixture(root, 'icons/mob/clothing/modsuit/mod_clothing.dmi', [
+                ('security-control', [s,n,e,w]),
+                ('security-control-sealed', [s,n2,e2,w2])])
+            table, native_only = collect(root, with_native_only=True)
+            self.assertEqual(native_only, [fingerprint(s)])
+            self.assertEqual(table[fingerprint(s)][0], ('Overlay','None'))
+            for im in (n,e,w,n2,e2,w2):
+                self.assertEqual(table[fingerprint(im)][0], ('Control','None'))
+
     def test_large_held_exact_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -235,6 +285,24 @@ class PinnedSources(unittest.TestCase):
                             self.assertTrue(table[h][2] & (1 << side))
                 seen.add(state)
             self.assertEqual(seen, states.keys())
+        # Detached initial-state icons are not the worn humanoid body parts.
+        for rel in ('icons/mob/human/bodyparts.dmi','icons/mob/human/bodyparts_greyscale.dmi'):
+            for state, art in frames(root/rel):
+                if state.startswith('default_human_'):
+                    for h in set(art)-{0}:
+                        self.assertNotEqual(table.get(h, ('Unknown',))[0], 'Body')
+        # The front stock security control is pixel-identical to an unreviewed
+        # regional praetorian control. Only its unambiguous other sides enter
+        # the new volume; unknown source art cannot reveal a hidden backpack.
+        controls = dict(frames(root/'icons/mob/clothing/modsuit/mod_clothing.dmi'))
+        native_block = generated.split('uint64_t nativeOnlyOverlay[] = {0,',1)[1].split('};',1)[0]
+        native_only = {int(x,16) for x in re.findall(r'0x([0-9a-f]+)ull',native_block)}
+        for state in ('security-control','security-control-sealed'):
+            art = controls[state]
+            self.assertEqual(table[art[0]][0], 'Overlay')
+            self.assertIn(art[0],native_only)
+            for h in art[1:]:
+                self.assertEqual(table[h][0], 'Control')
         # The lateral eye pixel is also a 'glasses' emote. Never treat that fact as proof
         # of a humanoid/garment; the renderer can project the received tiny mark only.
         eyes = dict(frames(root/'icons/mob/human/human_eyes.dmi'))

@@ -17,7 +17,8 @@ from asset_utils import default_assets_root, fingerprint
 
 UNKNOWN_VIEW = 0xFFFFFFFFFFFFFFFF
 SIZE = 32
-_BODY = re.compile(r'(?:default_)?human_(head|chest|[lr]_(?:arm|hand|leg))(?:_[mf])?$')
+# default_human_* is the detached limb's initial icon, not its worn appearance.
+_BODY = re.compile(r'human_(head|chest|[lr]_(?:arm|hand|leg))(?:_[mf])?$')
 _REGIONS = {'head': 'Head', 'chest': 'Chest',
             'l_arm': 'LeftArm', 'r_arm': 'RightArm',
             'l_hand': 'LeftArm', 'r_hand': 'RightArm',
@@ -76,6 +77,12 @@ _MOD_SHEETS = {
 _MOD_PART = re.compile(r'.+-(helmet|chestplate|gauntlets|boots|control)(?:-(?:sealed|visor|unsealed))?$')
 _MOD_ROLES = {'helmet':'Headwear', 'chestplate':'Outer', 'gauntlets':'Gloves',
               'boots':'Shoes', 'control':'Overlay'}
+# New individual control geometry must have a pinned source and mannequin QA.
+# Other controls retain their pre-existing native Overlay treatment.
+_MODELED_MOD_CONTROL = {
+    ('icons/mob/clothing/modsuit/mod_clothing.dmi', 'security-control'),
+    ('icons/mob/clothing/modsuit/mod_clothing.dmi', 'security-control-sealed'),
+}
 
 
 def family(name):
@@ -140,7 +147,7 @@ def family(name):
     return 'veto'
 
 
-def tag(kind, state):
+def tag(kind, state, source=None):
     if kind == 'body-sheet':
         match = _BODY.fullmatch(state)
         return ('Body', _REGIONS[match[1]]) if match else None
@@ -172,6 +179,8 @@ def tag(kind, state):
         return ('Detail', 'None') if state in _WORN_BLOOD else None
     if kind == 'mod-sheet':
         match = _MOD_PART.fullmatch(state)
+        if match and match[1] == 'control' and (source, state) in _MODELED_MOD_CONTROL:
+            return ('Control', 'None')
         return (_MOD_ROLES[match[1]], 'None') if match else None
     if kind == 'explorer-gear':
         role = {'bio_anom':'Outer', 'bio_anom_hood':'Headwear', 'pilot_headphones':'Detail'}.get(state)
@@ -248,6 +257,11 @@ def merge(table, key, label, mask, views):
             # A mark shared by hair and a face/accessory is still valid visible
             # artwork, but cannot identify a 3D hair shell. Keep it flat.
             label = ('Detail', 'None')
+        elif {prev[0], label} == {('Control', 'None'), ('Overlay', 'None')}:
+            # The exact same visible frame was already accepted as a native
+            # overlay before the dedicated control profile. Do not invent the
+            # new geometry from an ambiguous front/side image.
+            label = ('Overlay', 'None')
         else:
             table[key] = None
             return
@@ -255,15 +269,19 @@ def merge(table, key, label, mask, views):
     table[key] = (label, prev[1] | mask, complete)
 
 
-def collect(root):
+def collect(root, *, with_native_only=False):
     table = {}
+    modeled_control_keys = set()
     for folder in ('icons', 'modular_bandastation'):
         for path in sorted((root / folder).rglob('*.dmi')):
-            kind = family(path.relative_to(root).as_posix().lower())
+            source = path.relative_to(root).as_posix().lower()
+            kind = family(source)
             if not kind:
                 continue
             for state, group in frames(path):
-                label = tag(kind, state)
+                label = tag(kind, state, source)
+                if label == ('Control', 'None'):
+                    modeled_control_keys.update(set(group) - {0})
                 # Single-direction artwork neither establishes nor contradicts the body's facing.
                 views = tuple(group[:4]) if len(group) > 1 else tuple(group * 4)
                 for key in set(group) - {0}:
@@ -287,12 +305,23 @@ def collect(root):
             if not other or other[0] != ('Hair', 'None') or other[2] != group:
                 return False
         return True
-    return {key: (('Detail', 'None'), entry[1], entry[2])
-            if entry[0][0] == 'Hair' and not whole_hair_group(entry) else entry
-            for key, entry in table.items() if entry is not None}
+    def keep_safe(entry):
+        if entry[0][0] == 'Hair' and not whole_hair_group(entry):
+            return (('Detail', 'None'), entry[1], entry[2])
+        if entry[0][0] == 'Control' and (UNKNOWN_VIEW in entry[2] or not entry[2][1]):
+            # Back volume needs actual back artwork. A shared front frame
+            # may belong to open/sealed variants with different backpacks.
+            return (('Overlay', 'None'), entry[1], entry[2])
+        return entry
+    result = {key: keep_safe(entry) for key, entry in table.items() if entry is not None}
+    # A demoted control may share a front pixel with another garment family.
+    # Preserve that received frame as an overlay without selecting an arbitrary alternate.
+    native_only = sorted(key for key in modeled_control_keys
+                         if key in result and result[key][0] == ('Overlay', 'None'))
+    return (result, native_only) if with_native_only else result
 
 
-def write_table(table, output):
+def write_table(table, output, native_only=()):
     groups = sorted({g for _, _, g in table.values()})
     ids = {g: i + 1 for i, g in enumerate(groups)}
     with output.open('w', encoding='ascii', newline='\n') as stream:
@@ -305,6 +334,11 @@ def write_table(table, output):
         stream.write('{0,{}},\n')
         for key, ((role, region), mask, group) in sorted(table.items()):
             stream.write(f'{{0x{key:016x}ull,{{Role::{role},Region::{region},{mask},{ids[group]}}}}},\n')
+        stream.write('};\n')
+        stream.write('// Ambiguous modeled-control art: native overlay only.\n')
+        stream.write('inline constexpr uint64_t nativeOnlyOverlay[] = {0,\n')
+        for h in sorted(set(native_only) - {0}):
+            stream.write(f'0x{h:016x}ull,\n')
         stream.write('};\n')
 
 
@@ -357,17 +391,18 @@ def write_large_overlays(output, hashes):
 
 
 def compile_character_layers(root, output):
-    table = collect(root)
+    table, native_only = collect(root, with_native_only=True)
     if not any(x[0] == ('Body', 'Chest') for x in table.values()):
         raise ValueError(f'No unambiguous human torso frames in {root}')
     large = collect_large_overlays(root)
     # Write into a sibling then replace. A partial catalogue cannot be read
     # by the C++ compiler if another local tool starts a build concurrently.
     pending = output.with_suffix(output.suffix + '.tmp')
-    write_table(table, pending)
+    write_table(table, pending, native_only)
     write_large_overlays(pending, large)
     pending.replace(output)
-    print(f'{len(table):,} character layer fingerprints, {len(large):,} large held overlays -> {output}')
+    print(f'{len(table):,} character layer fingerprints, {len(large):,} large held overlays, '
+          f'{len(native_only):,} native-only control aliases -> {output}')
 
 
 if __name__ == '__main__':
