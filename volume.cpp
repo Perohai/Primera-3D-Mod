@@ -3731,7 +3731,7 @@ static void sprite(Batch &batch, const Sprite &s, const Camera &camera) {
         return;
     }
     float elevation = 0;
-    bool loose = kind == 0 && field<uint32_t>(s.data, 0xc) == 2;
+    bool loose = kind == 0 && field<uint8_t>(s.data, 0xc) == 2;
     if (kind == 12 || kind == 14 || kind == 16 || kind == 42) {
         // Mount the visible artwork on the nearest real wall face. The empty
         // margins in a 32px camera icon are not a 32px floating object.

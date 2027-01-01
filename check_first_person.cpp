@@ -1169,8 +1169,16 @@ static void checkDoorsAndStairs() {
     batch.vertices.clear();
     sprite(batch, flight[0], camera);
     assert(!batch.vertices.empty());
-    for (const auto &v : batch.vertices)
-        assert(std::abs(v.cy + camera.eyeZ - .15f) < .01f);
+    // Decorative stairs use a small bounded tread relief, never a confirmed flight.
+    float shallowMin = 1e9f, shallowMax = -1e9f;
+    for (const auto &v : batch.vertices) {
+        const float z = v.cy + camera.eyeZ;
+        shallowMin = std::min(shallowMin, z); shallowMax = std::max(shallowMax, z);
+        assert(z >= DecorativeStairs::baseZ - .01f && z <= DecorativeStairs::maximum + .01f);
+    }
+    assert(std::abs(shallowMin - DecorativeStairs::baseZ) < .01f &&
+           std::abs(shallowMax - DecorativeStairs::maximum) < .01f);
+    assert(!flight[0].flight && !flight[1].flight && camera.eyeZ == 24 && stairConnections.empty());
     Sprite arrow = {raw, -16, -48, -4, 0, ~0u, -1};
     arrow.stairMarker = true;
     flight.push_back(arrow);
