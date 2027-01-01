@@ -21,7 +21,7 @@ SOURCE_FILES = (
     'process_meshes.py', 'research_meshes.py', 'service_meshes.py', 'flag_meshes.py', 'flora_meshes.py',
     'models/primera.json', 'extract_structures.py', 'structure_parts.py','preview_structures.py',
     'check_asset_geometry.py', 'check_first_person.cpp', 'check_first_person.cmd', 'check_model_facing.h', 'prepare_facing_qa.py',
-    'check_mannequin_qa.h', 'prepare_mannequin_qa.py', 'mannequin_qa.py', 'test_mannequin_qa.py', 'docs/MANNEQUIN_QA.md', 'docs/DEVELOPMENT_LOG.md',
+    'check_mannequin_qa.h', 'prepare_mannequin_qa.py', 'mannequin_qa.py', 'test_mannequin_qa.py', 'docs/MANNEQUIN_QA.md', 'docs/DEVELOPMENT_LOG.md', 'docs/ITERATION_2027-01-02.md',
     'Launcher.cs', 'Launcher.xaml', 'Skyline.cs', 'LauncherTests.cs', 'build-launcher.cmd', 'Installer.wxs',
     'package_release.py', 'BUILD.md', 'ss13_3d.ico', 'ASSET_CREDITS.txt',
     'test_tools.py', 'test_direction_art.py', 'decode_scene.py', 'inspect_live_assets.py', 'export_source.py',
