@@ -426,7 +426,7 @@ class ToolTests(unittest.TestCase):
                          'additional_models.py', 'portable_item_meshes.py', 'equipment_meshes.py',
                          'power_cell_meshes.py', 'test_power_cell_meshes.py', 'preview_power_cells.py', 'prepare_environment_qa.py', 'check_environment_qa.h',
                          'wooden_barricade_meshes.py', 'test_wooden_barricade_meshes.py',
-                         'vent_meshes.py', 'test_vent_meshes.py', 'decorative_stairs.h', 'test_decorative_stairs.cpp',
+                         'vent_meshes.py', 'test_vent_meshes.py', 'vent_composite_hints.py', 'test_vent_composite_hints.py', 'vent_plan_frames.h', 'decorative_stairs.h', 'test_decorative_stairs.cpp',
                          'extinguisher_cabinet_meshes.py', 'test_extinguisher_cabinet_meshes.py',
                          'consumable_meshes.py', 'utility_meshes.py', 'test_utility_meshes.py', 'test_equipment_meshes.py',
                          'test_additional_model_audit.py', 'docs/ENVIRONMENT_QA.md', 'docs/MODEL_BACKLOG.md', 'docs/CHARACTER_COVERAGE.md',

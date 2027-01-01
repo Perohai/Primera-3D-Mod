@@ -21,6 +21,7 @@
 #include "directional_views.h"
 #include "structure_models.h"
 #include "decorative_stairs.h"
+#include "vent_plan_frames.h"
 #include "character_model.h"
 #include "character_clothing.h"
 #include "character_hair.h"
@@ -1969,6 +1970,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             base.kind = base.model->kind;
             base.axis = owner->axis;
             if(base.model->kind==StructureModels::floorDevice&&base.model->facing==0&&
+                    VentPlan::owns(base.model->hash)&&
                     !base.model->turnable&&base.model->width==32&&base.model->height==32&&
                     entries.size()>1&&base.modelX==std::floor(base.modelX)&&base.modelY==std::floor(base.modelY)) {
                 const auto *art=texture(device,icons,pixels,field<unsigned>(owner->data,0));

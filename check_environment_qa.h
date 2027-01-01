@@ -178,7 +178,7 @@ static void checkEnvironmentDevice(IDirect3DDevice9* device) {
     for(const std::string kind:{"vent","scrub"})for(const std::string dir:{"s","n","e","w"})for(int plane:{-6,-4}){
         auto s=scene();auto cam=environmentCamera(1,43,57,1.f);
         unsigned i=s.add(kind+"-"+dir,2.6f,plane);s.assemble(cam);auto& a=s.sprites[i];
-        assert(a.model&&a.kind==StructureModels::floorDevice);auto b=environmentBounds(a,cam);
+        assert(a.model&&a.kind==StructureModels::floorDevice&&VentPlan::owns(a.model->hash));auto b=environmentBounds(a,cam);
         assert(b.lowZ>=-.03f&&b.highZ<2.1f&&b.highX-b.lowX<=19.04f&&b.highY-b.lowY<=19.04f);
         environmentReport((kind+"-"+dir+"-raw").c_str(),a,cam);
         if(dir=="s"||dir=="e")environmentCapture(device,s,i,cam,kind+"-"+dir+(plane==-6?"-plating-raw":"-floor-raw"));
@@ -191,21 +191,29 @@ static void checkEnvironmentDevice(IDirect3DDevice9* device) {
         s.assemble(cam);auto& a=s.sprites[i];
         assert(a.model&&a.kind==StructureModels::floorDevice);
         auto b=environmentBounds(a,cam);assert(b.lowZ>=-.03f&&b.highZ<2.1f);
-        if(plane==-4){assert(!(s.sprites[c].color>>24)&&a.floorPlanExtras&&!a.appearance->floorPlanRects.empty());}
+        if(plane==-4){
+            assert(!(s.sprites[c].color>>24)&&a.floorPlanExtras&&!a.appearance->floorPlanRects.empty());
+            const auto* owner=envTexture(device,kind+"-"+dir);
+            unsigned drawn[32*32]{};
+            for(const auto& r:a.appearance->floorPlanRects)for(unsigned y=r[1];y<r[3];++y)for(unsigned x=r[0];x<r[2];++x){
+                assert(x<32&&y<32);++drawn[y*32+x];
+            }
+            for(unsigned p=0;p<32*32;++p)assert(drawn[p]==unsigned(a.appearance->alpha[p]>8&&owner->alpha[p]<=8));
+        }
         else {assert(s.sprites[c].color>>24);auto cap=environmentBounds(s.sprites[c],cam);assert(cap.highZ<=1.1f);}
         assert(s.sprites[p].color>>24);auto pipe=environmentBounds(s.sprites[p],cam);assert(pipe.highZ<=1.1f);
         environmentReport((kind+"-"+dir+"-compound").c_str(),a,cam);
         if(dir=="s"||dir=="e")environmentCapture(device,s,i,cam,kind+"-"+dir+(plane==-6?"-plating-split":"-floor-split"));
     }
-    for(const std::string kind:{"vent","scrub"})for(const std::string dir:{"s","e"}){
+    for(const std::string kind:{"vent","scrub"})for(const std::string dir:{"s","n","e","w"})for(int plane:{-6,-4})for(bool pipe:{false,true}){
         auto s=scene();auto cam=environmentCamera(1,43,57,1.f);
-        unsigned i=s.add(kind+"-pipe-flat-"+dir,2.6f,-6);s.assemble(cam);
+        unsigned i=s.add(kind+(pipe?"-pipe-flat-":"-flat-")+dir,2.6f,plane);s.assemble(cam);
         auto& a=s.sprites[i];auto b=environmentBounds(a,cam);
-        // No live evidence of flattened composite; no fabricated volume when
-        // exact lookup misses. Native floor plane remains horizontal either way.
-        assert(b.lowZ>=-.03f&&b.highZ<2.1f);
+        // Independently authored exact composite: known legacy horizontal
+        // fallback, not a guessed new mesh from hidden pipe contents.
+        assert(!a.model&&a.kind==17&&b.lowZ>=-.03f&&b.highZ<2.1f&&b.highZ-b.lowZ<.04f);
         environmentReport((kind+"-flattened-"+dir).c_str(),a,cam);
-        environmentCapture(device,s,i,cam,kind+"-"+dir+"-plating-flat");
+        if((dir=="s"||dir=="e")&&pipe)environmentCapture(device,s,i,cam,kind+"-"+dir+(plane==-6?"-plating-flat":"-floor-flat"));
     }
     // A known source phase does not stand upright during animation.
     for(const std::string kind:{"vent","scrub"})for(const std::string dir:{"s","n","e","w"}){
