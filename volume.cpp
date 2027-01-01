@@ -19,6 +19,9 @@
 #include "first_person.h"
 #include "directional_views.h"
 #include "structure_models.h"
+#include "character_model.h"
+#include "character_clothing.h"
+#include "character_layers.h"
 #include "geometry.generated.h"
 #include "metal.generated.h"
 #include "space.generated.h"
@@ -52,6 +55,8 @@ struct Texture {
     uint64_t hash = 0;
     unsigned char kind = 0, axis = 0;
     const DirectionalViews::Hint *directions = nullptr;
+    CharacterLayers::Hint characterHint = {};
+    bool hasSourceAlpha = false, tinyCharacterDetail = false;
     float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
     float textX = 0, textY = 0;
     std::vector<unsigned char> alpha, rgba, nativeArt;
@@ -199,6 +204,15 @@ struct AtomAnchor {
     float cx() const { return x + width() * .5f; }
     float cy() const { return y + height() * .5f; }
 };
+// One immutable upload per current character appearance, shared by all its body
+// and garment faces. Opaque-texel hits always use the original mob's Cid.
+struct CharacterAppearance {
+    Texture texture, extras;
+    unsigned roles = 0, regions = 0, checked = 0;
+    uint64_t sourceHash = 0;
+    bool ready = false, tested = false, hasExtras = false;
+    unsigned facing = 0;
+};
 struct Sprite {
     const unsigned char *data;
     float x, y;
@@ -214,7 +228,7 @@ struct Sprite {
     float doorX = 0, doorY = 0, doorW = 0, doorH = 0;
     Texture *spaceMask = nullptr;
     unsigned char seatJoins = 0;
-    bool lying = false;
+    bool lying = false, unsupportedCharacterTransform = false;
     float lyingTurn = 0;
     unsigned char panelEdge = 0;
     bool quarterTurn = false;
@@ -230,6 +244,7 @@ struct Sprite {
     bool griddle = false, barSign = false, shutter = false;
     float cookingX = 0, cookingY = 0, cookingSize = 0;
     bool stove = false, stairMarker = false, flight = false;
+    CharacterAppearance *character = nullptr;
     struct {
         float x = 0, y = 0, rightX = 0, rightY = 0, size = 0;
         float lean = 0;
@@ -609,6 +624,10 @@ static Texture *texture(IDirect3DDevice9 *device, void *icons, NativePixels pixe
     t.h = pix[2];
     t.hash = hash;
     t.directions = DirectionalViews::index().find(hash, t.w, t.h);
+    t.characterHint = t.w == 32 && t.h == 32 ? CharacterLayers::classify(hash, t.w, t.h) : CharacterLayers::Hint{};
+    t.hasSourceAlpha = false;
+    t.tinyCharacterDetail = t.w == 32 && t.h == 32 && t.characterHint.role == CharacterLayers::Role::Unknown &&
+                            CharacterLayers::tinyVisualDetail32(rgba);
     t.model = StructureModels::library().find(hash, t.w, t.h);
     if (!t.model && t.w == 32 && t.h == 32) {
         auto recoloured = StructureModels::library().find(alphaFingerprint(rgba,32,32),32,32);
@@ -663,6 +682,7 @@ static Texture *texture(IDirect3DDevice9 *device, void *icons, NativePixels pixe
             out[2] = rgba[j];
             out[3] = t.kind == 37 && rgba[j + 3] > 8 ? 255 : rgba[j + 3];
             t.alpha[y * t.w + x] = rgba[j + 3];
+            t.hasSourceAlpha |= rgba[j + 3] != 0;
         }
     t.gpu->UnlockRect(0);
     return &t;
@@ -686,12 +706,192 @@ static void trimAppearances(std::unordered_map<uint64_t, Texture> &cache) {
 static uint64_t mixHash(uint64_t hash, uint64_t value) {
     return (hash ^ value) * 1099511628211ull;
 }
+static constexpr unsigned characterAtlasWidth = CharacterLayers::width, characterAtlasHeight = CharacterLayers::height;
+static std::unordered_map<uint64_t, CharacterAppearance> characterAppearances;
+
+static void releaseCharacter(CharacterAppearance &c) {
+    for (Texture *t : {&c.texture, &c.extras})
+        if (t->gpu) {
+            t->gpu->Release();
+            t->gpu = nullptr;
+        }
+}
+static void trimCharacters(bool all) {
+    for (auto it = characterAppearances.begin(); it != characterAppearances.end();) {
+        if (!all && frames - it->second.checked < 180) {
+            ++it;
+            continue;
+        }
+        releaseCharacter(it->second);
+        it = characterAppearances.erase(it);
+    }
+}
+static bool extraCharacterLayer(const Sprite &s, const Texture &t) {
+    return s.kind == 30 || t.characterHint.role == CharacterLayers::Role::Overlay;
+}
+
+// Only the visible, already-decoded MapIcon layers are inputs. Type 1 alone
+// also includes animals, vehicles' occupants, ghosts and disguises and is not
+// evidence of a human. A real body atlas must contain a recognised torso.
+static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
+        const std::vector<Sprite> &sprites, const std::vector<unsigned> &entries,
+        uint64_t key, uint64_t hash, bool hasChest) {
+    using namespace CharacterLayers;
+    const auto &base = sprites[entries.front()];
+    if (!hasChest || !base.anchor.icon || base.anchor.width() != 32 || base.anchor.height() != 32 ||
+            base.lying || base.quarterTurn || base.unsupportedCharacterTransform || entries.size() > 96)
+        return nullptr;
+    hash = mixHash(hash, uint32_t(int(base.x - base.anchor.x)));
+    hash = mixHash(hash, uint32_t(int(base.y - base.anchor.y)));
+    auto it = characterAppearances.find(key);
+    if (it == characterAppearances.end()) {
+        // Bound extra managed textures even if a busy scene supplies hundreds
+        // of distinct Cids. Never evict a pointer already assigned this frame.
+        if (characterAppearances.size() >= 128) {
+            auto old = characterAppearances.end();
+            for (auto i = characterAppearances.begin(); i != characterAppearances.end(); ++i)
+                if (i->second.checked != frames && (old == characterAppearances.end() ||
+                    frames - i->second.checked > frames - old->second.checked))
+                    old = i;
+            if (old == characterAppearances.end())
+                return nullptr;
+            releaseCharacter(old->second);
+            characterAppearances.erase(old);
+        }
+        it = characterAppearances.try_emplace(key).first;
+    }
+    auto &cache = it->second;
+    cache.checked = frames;
+    if (cache.tested && cache.sourceHash == hash)
+        return cache.ready ? &cache : nullptr;
+    cache.sourceHash = hash;
+    cache.tested = true;
+    cache.ready = cache.hasExtras = false;
+    unsigned facingMask = 0xff, garmentMask = 0xff;
+    std::vector<Input> layers;
+    std::vector<const Texture *> sources;
+    for (auto i : entries) {
+        const auto &s = sprites[i];
+        auto t = texture(device, icons, pixels, field<unsigned>(s.data, 0));
+        if (!t || !(s.color >> 24))
+            continue;
+        const float *matrix = field<const float *>(s.data, 0xa4);
+        if ((!matrix && !t->hasSourceAlpha) || (matrix && t->w == 32 && t->h == 32 &&
+                !visibleAfterMatrix32(t->rgba.data(), uint32_t(s.color), matrix)))
+            continue; // A non-drawing native layer cannot grant a limb or a garment.
+        if (s.lying || s.quarterTurn || s.unsupportedCharacterTransform || s.mech)
+            return nullptr;
+        if (extraCharacterLayer(s, *t)) {
+            cache.hasExtras = true;
+            continue;
+        }
+        if (s.kind || t->w != 32 || t->h != 32 || t->rgba.size() != 32 * 32 * 4)
+            return nullptr;
+        const float dx = s.x - base.anchor.x, dy = s.y - base.anchor.y;
+        if (std::abs(dx) > 32 || std::abs(dy) > 32)
+            return nullptr;
+        auto hint = t->characterHint;
+        if (hint.role == Role::Unknown) {
+            // One-pixel irises are shared by unrelated DMI states. Paint a tiny
+            // observed mark onto existing parts only, never invent an outfit.
+            if (!t->tinyCharacterDetail || dx || dy || matrix)
+                return nullptr; // Unknown disguise/effect: preserve the complete sprite.
+            hint = {Role::Detail, Region::None, 0xff, 0};
+        }
+        layers.push_back({hint, int(dx), int(dy), uint32_t(s.color), matrix});
+        sources.push_back(t);
+        // Native art direction is fixed to the map, not the observer's yaw.
+        if (hint.role == Role::Body)
+            facingMask &= hint.mask;
+        else if (hint.role != Role::Detail)
+            garmentMask &= hint.mask;
+    }
+    if (!facingMask || layers.empty())
+        return nullptr;
+    if (facingMask & garmentMask)
+        facingMask &= garmentMask;
+    unsigned facing = 0;
+    while (!(facingMask & (1u << facing)))
+        ++facing;
+    constexpr unsigned cardinalFor[] = {0, 1, 2, 3, 0, 0, 1, 1};
+    std::vector<unsigned char> decoded;
+    const auto &views = DirectionalViews::index();
+    auto resolve = [&](size_t n, unsigned side, const unsigned char *&out) {
+        const auto &t = *sources[n];
+        out = nullptr;
+        if (t.characterHint.role == Role::Unknown) {
+            if (side == cardinalFor[facing])
+                out = t.rgba.data(); // A tiny unmatched mark is not new back/side art.
+            return true;
+        }
+        auto want = expectedViewHash(t.characterHint, side);
+        if (!want)
+            return true; // Intentionally blank on this side.
+        out = t.rgba.data();
+        if (want == t.hash || want == ambiguousView)
+            return true;
+        // The same facing is sometimes shared by several item states but
+        // their other sides differ. Resolve the exact other frame by its own
+        // fingerprint, not by the first directional family with the same face.
+        auto h = views.find(want, 32, 32);
+        if (h) {
+            for (unsigned d = 0; d < h->dirs; ++d) {
+                if (!(h->mask & (1u << d)))
+                    continue;
+                if (views.decode(views.offset(*h, d), 32 * 32, decoded) &&
+                        fingerprint32(decoded.data()) == want)
+                    out = decoded.data();
+                break;
+            }
+        }
+        return true; // Missing optional view: project only the current live pixels.
+    };
+    Atlas atlas;
+    if (!buildAtlas(layers, resolve, atlas) ||
+            atlas.rgba.size() != size_t(characterAtlasWidth) * characterAtlasHeight * 4)
+        return nullptr;
+    auto &t = cache.texture;
+    t.w = characterAtlasWidth;
+    t.h = characterAtlasHeight;
+    if (!t.gpu && FAILED(device->CreateTexture(t.w, t.h, 1, 0, D3DFMT_A8R8G8B8,
+            D3DPOOL_MANAGED, &t.gpu, nullptr))) {
+        cache.tested = false;
+        return nullptr;
+    }
+    D3DLOCKED_RECT lock = {};
+    if (FAILED(t.gpu->LockRect(0, &lock, nullptr, 0))) {
+        cache.tested = false;
+        return nullptr;
+    }
+    t.alpha.resize(size_t(t.w) * t.h);
+    for (unsigned y = 0; y < t.h; ++y) {
+        auto dst = static_cast<unsigned char *>(lock.pBits) + y * lock.Pitch;
+        for (unsigned x = 0; x < t.w; ++x, dst += 4) {
+            unsigned j = y * t.w + x;
+            auto src = atlas.rgba.data() + j * 4;
+            dst[0] = src[2]; dst[1] = src[1]; dst[2] = src[0];
+            t.alpha[j] = dst[3] = src[3];
+        }
+    }
+    if (FAILED(t.gpu->UnlockRect(0))) {
+        cache.tested = false;
+        return nullptr;
+    }
+    cache.roles = atlas.roles;
+    cache.regions = atlas.regions;
+    cache.facing = facing;
+    cache.ready = true;
+    return &cache;
+}
 static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
                                 std::vector<Sprite> &sprites, float eyeX, float eyeY, uint64_t selfCid) {
     // GetMapIcons may flatten an atom's overlays into siblings. Its native Cid,
     // rather than the scene-tree parent, identifies the complete appearance.
     std::unordered_map<uint64_t, std::vector<unsigned>> groups;
     const bool firstPerson = GetFirstPersonView().enabled;
+    const bool characterModels = firstPerson && StructureModelsEnabled();
+    if (frames % 180 == 0)
+        trimCharacters(false);
     if (frames % 600 == 0) {
         trimAppearances(appearances);
         trimAppearances(viewAppearances);
@@ -733,6 +933,9 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
         bool directional = false, wallFront = false;
         uint64_t hash = 14695981039346656037ull;
         float left = base.x, top = base.y, right = base.x, bottom = base.y;
+        const bool characterCandidate = characterModels && uint32_t(cid) == 1 && base.plane == -4 &&
+                base.anchor.icon && !base.lying && !base.quarterTurn;
+        bool hasChest = false;
         unsigned valid = 0;
         for (auto index : entries) {
             auto &s = sprites[index];
@@ -743,6 +946,11 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             if (!t)
                 continue;
             ++valid;
+            if (characterCandidate) {
+                hash = mixHash(hash, unsigned(s.kind) | (unsigned(s.unsupportedCharacterTransform) << 8));
+                hasChest |= (s.color >> 24) && t->characterHint.role == CharacterLayers::Role::Body &&
+                            t->characterHint.region == CharacterLayers::Region::Chest;
+            }
             if ((t->kind == 14 || t->kind == 36 || t->kind == 63) && !t->nativeArt.empty())
                 wallFront = true;
             if (billboard && t->directions && !s.kind) {
@@ -771,7 +979,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             continue;
         auto &composite = appearances[group.first];
         unsigned width = unsigned(right - left), height = unsigned(bottom - top);
-        auto compose = [&](Texture &composite, uint64_t hash, bool fromCamera) {
+        auto compose = [&](Texture &composite, uint64_t hash, bool fromCamera, bool extrasOnly = false) {
             composite.checked = frames;
             if (composite.gpu && composite.hash == hash && composite.w == width && composite.h == height)
                 return;
@@ -782,6 +990,8 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 auto &s = sprites[index];
                 auto t = texture(device, icons, pixels, field<unsigned>(s.data, 0));
                 if (!t)
+                    continue;
+                if (extrasOnly && !extraCharacterLayer(s, *t))
                     continue;
                 const unsigned char *rgba = t->rgba.data();
                 if (!fromCamera && wallFront && !t->nativeArt.empty())
@@ -846,7 +1056,13 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                         dst[3] = curtain && src[3] > 8 ? 255 : src[3];
                         composite.alpha[y * width + x] = src[3];
                     }
-                composite.gpu->UnlockRect(0);
+                if (SUCCEEDED(composite.gpu->UnlockRect(0)))
+                    return;
+            }
+            // A failed upload must not leave a stale/blank texture marked usable.
+            if (composite.gpu) {
+                composite.gpu->Release();
+                composite.gpu = nullptr;
             }
         };
         // Keep the north-up minimap and native overlays independent of the
@@ -872,7 +1088,18 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 viewHash = mixHash(viewHash, s.viewOffset);
             }
         }
-        if (changed) {
+        // Keep the original native composite for the 2D minimap and fallback.
+        // Do not discard speech or items just because their owner is a model.
+        if (characterCandidate && width <= 96 && height <= 96) {
+            auto model = prepareCharacter(device, icons, pixels, sprites, entries, group.first, hash, hasChest);
+            if (model && model->hasExtras) {
+                compose(model->extras, viewHash, true, true);
+                if (!model->extras.gpu)
+                    model = nullptr;
+            }
+            base.character = model;
+        }
+        if (changed && !base.character) {
             auto &view = viewAppearances[group.first];
             compose(view, viewHash, true);
             if (view.gpu)
@@ -994,7 +1221,7 @@ static bool nativeText(void *driver, const Sprite &s, Texture &t) {
 static void walk(const unsigned char *buffer, unsigned count, unsigned capacity, unsigned index, float x,
                  float y, DWORD color, std::vector<Sprite> &out, std::vector<unsigned char> &seen,
                  unsigned depth, int parent = -1, bool lying = false, float lyingTurn = 0,
-                 bool quarterTurn = false, AtomAnchor anchor = {}) {
+                 bool quarterTurn = false, AtomAnchor anchor = {}, bool unsupportedCharacterTransform = false) {
     if (index >= capacity || depth > 32 || seen[index])
         return;
     seen[index] = 1;
@@ -1014,6 +1241,8 @@ static void walk(const unsigned char *buffer, unsigned count, unsigned capacity,
     if (field<unsigned>(icon, 8) & 0x200) {
         float a = field<float>(icon, 0x8c), b = field<float>(icon, 0x90), d = field<float>(icon, 0x98),
               e = field<float>(icon, 0x9c);
+        unsupportedCharacterTransform |= !(std::abs(a - 1.f) < .0001f && std::abs(e - 1.f) < .0001f &&
+                std::abs(b) < .0001f && std::abs(d) < .0001f);
         quarterTurn =
             std::isfinite(b) && std::isfinite(d) && std::abs(b) > std::abs(a) && std::abs(d) > std::abs(e);
         if (field<uint32_t>(icon, 0xc) == 1) {
@@ -1037,6 +1266,7 @@ static void walk(const unsigned char *buffer, unsigned count, unsigned capacity,
             out.back().level = level;
             out.back().lying = lying;
             out.back().lyingTurn = lyingTurn;
+            out.back().unsupportedCharacterTransform = unsupportedCharacterTransform;
             out.back().quarterTurn = quarterTurn;
             out.back().anchor = anchor;
             parent = int(out.size()) - 1;
@@ -1046,7 +1276,7 @@ static void walk(const unsigned char *buffer, unsigned count, unsigned capacity,
         return;
     for (unsigned i = first; i < end; ++i)
         walk(buffer, count, capacity, i, x, y, color, out, seen, depth + 1, parent, lying, lyingTurn,
-             quarterTurn, anchor);
+             quarterTurn, anchor, unsupportedCharacterTransform);
 }
 struct Camera {
     float width, height;
@@ -1237,8 +1467,15 @@ static void pickTriangles(const Batch &batch, size_t first, const Sprite &s, con
             continue;
         nearestDepth = distance;
         hit.cid = field<uint64_t>(s.data, 0xc);
-        hit.x = s.x - s.visualOffsetX + x + .5f;
-        hit.y = s.y - s.visualOffsetY + y + .5f;
+        if (s.character && batch.texture == &s.character->texture) {
+            // Atlas row/column numbers have no meaning to BYOND's hit test.
+            // Convert the sampled opaque texel back into the native 32px icon.
+            hit.x = s.anchor.x - s.visualOffsetX + (x % CharacterLayers::cell) + .5f;
+            hit.y = s.anchor.y - s.visualOffsetY + (y % CharacterLayers::cell) + .5f;
+        } else {
+            hit.x = s.x - s.visualOffsetX + x + .5f;
+            hit.y = s.y - s.visualOffsetY + y + .5f;
+        }
         memcpy(hit.icon, s.data, 216);
         if (field<unsigned>(s.data, 8) & 2)
             hit.cid = 0; // Native mouse_opacity=0 still occludes if its artwork is solid.
@@ -1328,6 +1565,120 @@ static void quad(Batch &batch, const Vertex &a, const Vertex &b, const Vertex &c
     }
     batch.vertices.insert(batch.vertices.end(), {map(a), map(b), map(c), map(a), map(c), map(d)});
 }
+static CharacterModel::Mask characterParts(unsigned regions) {
+    using P = CharacterModel::Part;
+    using R = CharacterLayers::Region;
+    using CharacterModel::bit;
+    CharacterModel::Mask parts = 0;
+    if (regions & CharacterLayers::bit(R::Chest))
+        parts |= bit(P::Torso) | bit(P::Pelvis);
+    if (regions & CharacterLayers::bit(R::Head))
+        parts |= bit(P::Head) | bit(P::Neck);
+    if (regions & CharacterLayers::bit(R::LeftArm))
+        parts |= bit(P::UpperArmL) | bit(P::ForearmL) | bit(P::HandL);
+    if (regions & CharacterLayers::bit(R::RightArm))
+        parts |= bit(P::UpperArmR) | bit(P::ForearmR) | bit(P::HandR);
+    if (regions & CharacterLayers::bit(R::LeftLeg))
+        parts |= bit(P::ThighL) | bit(P::ShinL) | bit(P::FootL);
+    if (regions & CharacterLayers::bit(R::RightLeg))
+        parts |= bit(P::ThighR) | bit(P::ShinR) | bit(P::FootR);
+    return parts;
+}
+
+static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, bool local) {
+    using P = CharacterModel::Part;
+    using Role = CharacterLayers::Role;
+    using Kind = CharacterClothing::Kind;
+    auto &actor = *s.character;
+    auto parts = characterParts(actor.regions);
+    constexpr float q = .7071067812f;
+    constexpr float forwardX[] = {0, 0, 1, -1, q, -q, q, -q}, forwardY[] = {1, -1, 0, 0, q, q, -q, -q};
+    float fx = forwardX[actor.facing & 7], fy = forwardY[actor.facing & 7];
+    float cx = s.anchor.cx(), cy = s.anchor.cy();
+    if (local) {
+        // Same actual visible limbs, uniform and shoes as the other players.
+        // Keep head and chest out of the eye; the HUD-held item is independent.
+        parts &= CharacterModel::lowerBody | CharacterModel::bit(P::ForearmL) | CharacterModel::bit(P::ForearmR) |
+                 CharacterModel::bit(P::HandL) | CharacterModel::bit(P::HandR);
+        fx = std::sin(camera.view.yaw); fy = -std::cos(camera.view.yaw);
+        // The viewpoint is smoothed separately from the map's native anchor.
+        // Center the first-person legs on that viewpoint, not on its trailing tile.
+        cx = camera.eyeX + fx * 3.f; cy = camera.eyeY + fy * 3.f;
+    }
+    float baseZ = s.supportZ + (currentLevel - s.level) * 48.f;
+    if (!local) {
+        // Broad phase for a whole rig behind/outside the eye. The ring mesh,
+        // clothing and footwear fit in a 20px sphere about z=15.
+        auto center = camera.project(cx, cy, baseZ + 15.f, 0, 0, 0);
+        float tx = camera.width * .5f / camera.focal(), ty = camera.height * .5f / camera.focal();
+        if (center.cz < 1.25f - 20.f || center.cz > camera.clipDepth + 20.f ||
+            std::abs(center.cx) > center.cz * tx + 20.f * std::sqrt(1.f + tx * tx) ||
+            std::abs(center.cy) > center.cz * ty + 20.f * std::sqrt(1.f + ty * ty))
+            return;
+    }
+    const float eyeX = (camera.eyeX - cx) * fy - (camera.eyeY - cy) * fx;
+    const float eyeY = (camera.eyeX - cx) * fx + (camera.eyeY - cy) * fy;
+    const float eyeZ = camera.eyeZ - baseZ;
+    int row = CharacterLayers::row(Role::Body);
+    auto emit = [&](const CharacterModel::Face &face) {
+        // Each piece is a closed, convex mesh. Do not submit hidden backsides
+        // to the expensive eye clipping and CPU picking paths.
+        const auto &a = face.p[0], &b = face.p[1], &d = face.p[3];
+        const float ax = b.x-a.x, ay = b.y-a.y, az = b.z-a.z;
+        const float bx = d.x-a.x, by = d.y-a.y, bz = d.z-a.z;
+        float nx = ay*bz-az*by, ny = az*bx-ax*bz, nz = ax*by-ay*bx;
+        if (nx*(eyeX-a.x) + ny*(eyeY-a.y) + nz*(eyeZ-a.z) < -.0001f)
+            return;
+        unsigned col = CharacterModel::atlasColumn(face.side);
+        DWORD color = tinted(s.color, face.shade);
+        Vertex vertices[4];
+        for (int j = 0; j < 4; ++j) {
+            auto &p = face.p[j];
+            float x = cx + p.x * fy + p.y * fx, y = cy - p.x * fx + p.y * fy;
+            // Half-texel inset at the cell edges prevents sampling a neighbour.
+            float u = (col * 32.f + std::clamp(face.uv[j].u * 32.f, .5f, 31.5f)) / characterAtlasWidth;
+            float v = (row * 32.f + std::clamp(face.uv[j].v * 32.f, .5f, 31.5f)) / characterAtlasHeight;
+            vertices[j] = camera.project(x, y, baseZ + p.z, u, v, color);
+            vertices[j].lu = x / lightWidth;
+            vertices[j].lv = y / lightHeight;
+        }
+        quad(batch, vertices[0], vertices[1], vertices[2], vertices[3]);
+    };
+    CharacterModel::emitBody(parts, emit);
+    auto garment = [&](Role r, Kind k) {
+        if (actor.roles & CharacterLayers::bit(r)) {
+            row = CharacterLayers::row(r);
+            CharacterClothing::emit(k, parts, emit);
+        }
+    };
+    garment(Role::Uniform, Kind::Uniform);
+    garment(Role::Outer, Kind::Outer);
+    garment(Role::Shoes, Kind::Shoes);
+    garment(Role::Gloves, Kind::Gloves);
+    garment(Role::Headwear, Kind::Headwear);
+}
+
+// A known held item/speech graphic stays a directional cutout in front of the
+// volume. It uses its unmodified source extent (not the atlas grid). All other
+// unrecognised potentially covering layers cause whole-appearance fallback.
+static void drawCharacterExtras(Batch &batch, const Sprite &s, const Camera &camera) {
+    auto &t = *batch.texture;
+    const float rx = std::cos(camera.view.yaw), ry = std::sin(camera.view.yaw);
+    float dx = camera.eyeX - s.anchor.cx(), dy = camera.eyeY - s.anchor.cy();
+    float len = std::sqrt(dx*dx + dy*dy);
+    float lift = s.supportZ + (currentLevel - s.level) * 48.f;
+    float cx = s.anchor.cx(), cy = s.anchor.cy();
+    if (len > .01f) {cx += 5.f * dx/len; cy += 5.f * dy/len;}
+    auto project = [&](float u, float v) {
+        float x = s.x + t.w * u - s.anchor.cx();
+        float z = s.anchor.y + s.anchor.height() - (s.y + t.h * v);
+        auto p = camera.project(cx + rx*x, cy + ry*x, lift + z, u, v, tinted(s.color, 1.f));
+        p.lu = cx / lightWidth; p.lv = cy / lightHeight;
+        return p;
+    };
+    quad(batch, project(0,0), project(1,0), project(1,1), project(0,1));
+}
+
 // Hand artwork comes from the selected HUD slot. Fit its visible pixels in
 // render-target space so changes in FOV, canvas padding or aspect cannot
 // push the grip off screen. Leave the centre and bottom HUD row clear.
@@ -3074,6 +3425,7 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
             firstPersonLightingShader = nullptr;
         }
         doorAxes.clear();
+        trimCharacters(true);
         stairConnections.clear();
         for (auto &light : levelLighting)
             if (light.second)
@@ -3460,6 +3812,9 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
         levelSurfaceLighting[level] = lightingTexture;
     }
     assembleAppearances(device, icons, pixels, sprites, camera.eyeX, camera.eyeY, selfCid);
+    bool modeledSelf = selfCid && std::any_of(sprites.begin(), sprites.end(), [&](const Sprite &s) {
+        return s.character && s.level == currentLevel && field<uint64_t>(s.data, 0xc) == selfCid;
+    });
     const auto tileOrigins = findTileOrigins(sprites);
     for (auto &s : sprites)
         if (((s.model && (s.kind == 10 || s.kind == 9 || s.kind == 51 || s.kind == 2)) || s.kind == 6 ||
@@ -3810,7 +4165,9 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
                 textTextures.emplace_back();
                 if (nativeText(driver, s, textTextures.back()))
                     t = &textTextures.back();
-            } else if (s.viewAppearance)
+            } else if (s.character)
+                t = &s.character->texture;
+            else if (s.viewAppearance)
                 t = s.viewAppearance;
             else
                 t = s.appearance ? s.appearance : texture(device, icons, pixels, image);
@@ -3838,6 +4195,8 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
             size_t firstVertex = batch.vertices.size();
             if (pass == 2)
                 worldText(batch, s, camera, sprites, tileOrigins);
+            else if (s.character)
+                drawCharacter(batch, s, camera, field<uint64_t>(s.data, 0xc) == selfCid && s.level == currentLevel);
             else if (camera.view.enabled && selfCid && field<uint64_t>(s.data, 0xc) == selfCid && s.plane < 34) {
                 if (uint32_t(selfCid) == 2)
                     continue; // The cockpit is the viewpoint, not a pair of human legs.
@@ -3858,6 +4217,12 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
                 drawnMachines += (s.model->flags & StructureModels::machine) != 0;
             }
             pickTriangles(batch, firstVertex, s, camera, aim, aimDepth);
+            if (s.character && s.character->hasExtras && field<uint64_t>(s.data, 0xc) != selfCid) {
+                batches.push_back({&s.character->extras, {}, false, false, s.level, nullptr, s.emissive});
+                auto &extras = batches.back();
+                drawCharacterExtras(extras, s, camera);
+                pickTriangles(extras, 0, s, camera, aim, aimDepth);
+            }
         }
         if (camera.view.enabled && pass == 0) {
             // Original metal wall panel, repeated above actual station floors.
@@ -4078,7 +4443,7 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
         // The gap between two feet is transparent in the original sprite.
         // Treat the small region occupied by our feet as our body, so looking
         // down through that gap does not silently select the floor instead.
-        if (uint32_t(selfCid) == 1 && camera.view.pitch < -.65f) {
+        if (!modeledSelf && uint32_t(selfCid) == 1 && camera.view.pitch < -.65f) {
             float ownDepth = 4.f / std::cos(camera.view.pitch);
             float height = camera.eyeZ + ownDepth * std::sin(camera.view.pitch);
             bool body = height >= 0 && height <= 17;
