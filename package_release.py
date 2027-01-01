@@ -3,6 +3,8 @@
 from pathlib import Path
 import argparse
 import hashlib
+import json
+import re
 import subprocess
 import zipfile
 
@@ -17,10 +19,52 @@ FILES = {
     'licenses/THIRD_PARTY.md': 'THIRD_PARTY.md',
     'licenses/ASSET_CREDITS.txt': 'ASSET_CREDITS.txt',
     'README.md': 'README.md',
+    'BUILD_INFO.txt': 'bin/BUILD_INFO.txt',
 }
 
 
+def write_build_info(root=None):
+    """Record the checked-out source and expected compatibility, not the machine or account."""
+    root = ROOT if root is None else root
+    compatibility = json.loads((root / 'compatibility.json').read_text(encoding='utf-8'))
+    lines = [
+        'Primera 3D - character development build',
+        'BYOND target: ' + compatibility['byondVersion'] + ' ' + compatibility['architecture'],
+        'Asset repository: ' + compatibility['assetRepository'],
+        'Expected asset revision: ' + compatibility['assetBaselineCommit'],
+    ]
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, text=True,
+                                       stderr=subprocess.DEVNULL).strip()
+    try:
+        if Path(git('rev-parse', '--show-toplevel')).resolve() != root.resolve():
+            raise ValueError('Source export, not repository root')
+        revision = git('rev-parse', '--verify', 'HEAD')
+        dirty = bool(git('status', '--porcelain'))
+        # Do not reference a commit merely because it is the current parent of dirty edits.
+        if not dirty and re.fullmatch(r'[0-9a-f]{40}', revision):
+            lines.append('Source revision at packaging: ' + revision)
+            try:
+                origin = git('remote', 'get-url', 'origin')
+            except subprocess.CalledProcessError:
+                origin = ''
+            if origin in ('https://github.com/Perohai/Primera-3D-Mod.git',
+                          'https://github.com/Perohai/Primera-3D-Mod',
+                          'git@github.com:Perohai/Primera-3D-Mod.git'):
+                lines.append('Source: https://github.com/Perohai/Primera-3D-Mod/tree/' + revision)
+        else:
+            lines.append('Source revision: dirty or invalid checkout; retain the exact source separately')
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        lines.append('Source revision: unavailable (source export); retain the exact source separately')
+    info = root / 'bin/BUILD_INFO.txt'
+    info.parent.mkdir(parents=True, exist_ok=True)
+    if info.is_symlink() or info.resolve() != info.absolute():
+        raise ValueError('Refusing symlinked build information')
+    info.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
 def package(destination):
+    write_build_info()
     destination.parent.mkdir(parents=True,exist_ok=True)
     for name,relative in FILES.items():
         path = ROOT / relative

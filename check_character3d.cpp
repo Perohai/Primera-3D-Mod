@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Portable production-geometry check. No D3D, game installation or process is used.
 #include "character_clothing.h"
+#include "character_hair.h"
 #include "character_model.h"
 #include "character_layers.h"
 #include <algorithm>
@@ -78,6 +79,30 @@ void run() {
         const auto bb=checkFaces(one,single,true);
         for(int k=0;k<3;++k) require(bb.hi[k]>bb.lo[k]+.1f,"flat individual body part");
     }
+    const auto head=body(bit(Part::Head));
+    Faces rectangular;
+    emitPart(Part::Head,0,[&](const Face& f) {
+        for(unsigned j=0;j<4;++j) {
+            auto uv=projectRectUV(f.part,f.p[j],f.side);
+            require(f.uv[j].u==uv.u && f.uv[j].v==uv.v,"rectangular UV no longer matches hat reference");
+        }
+        rectangular.push_back(f);
+    },UVProjection::Rectangular);
+    require(rectangular.size()==head.size(),"UV profile changed head topology");
+    bool remapped=false;
+    for(size_t i=0;i<head.size();++i)for(unsigned j=0;j<4;++j)
+        remapped|=head[i].uv[j].u!=rectangular[i].uv[j].u || head[i].uv[j].v!=rectangular[i].uv[j].v;
+    require(remapped,"face UV profile did not change");
+    Faces hair;
+    CharacterHair::Profile absent{};
+    CharacterHair::emit(absent,allParts,[&](const Face& f){hair.push_back(f);});
+    require(hair.empty(),"absent hair emitted");
+    CharacterHair::Profile longHair{15,0,22,5,27,{5,5,5,5},{27,27,27,27},{0,0,0,0},{22,22,22,22}};
+    CharacterHair::emit(longHair,lowerBody,[&](const Face& f){hair.push_back(f);});
+    require(hair.empty(),"hair visible in own lower-only model");
+    CharacterHair::emit(longHair,allParts,[&](const Face& f){hair.push_back(f);});
+    auto hairBounds=checkFaces(hair,bit(Part::Head),true);
+    require(hairBounds.hi[2]>bounds.hi[2] && hairBounds.lo[2]<20,"tall/long hair lost native silhouette");
     require(garment(Kind::Unknown,allParts).empty(),"unknown garment should use caller fallback");
     for(Kind k:{Kind::Uniform,Kind::Outer,Kind::Headwear,Kind::Shoes,Kind::Gloves}) {
         require(garment(k,Mask{}).empty(), "garment ignores empty mask");
@@ -120,10 +145,12 @@ void dump(const char* layer,const Faces& fs) {
 }
 }
 #include "check_character_atlas.h"
+#include "check_character_hair.h"
 int main(int argc, char** argv) {
     try {
         run();
         checkActorAtlas();
+        checkCharacterHair();
         if (argc==2 && std::strcmp(argv[1],"--dump")==0) {
             dump("body",body(allParts)); dump("uniform",garment(Kind::Uniform,allParts));
             dump("outer",garment(Kind::Outer,allParts)); dump("shoes",garment(Kind::Shoes,allParts));

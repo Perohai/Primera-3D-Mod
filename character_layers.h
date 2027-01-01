@@ -11,7 +11,12 @@
 
 namespace CharacterLayers {
 // Role and region come from the image that is already drawn, not from a mob type or inventory.
-enum class Role : uint8_t { Unknown, Body, Detail, Uniform, Outer, Shoes, Gloves, Headwear, Overlay };
+// Keep the old numeric roles stable (including Overlay); new face classes are
+// distinct evidence for the renderer but do not mint body or garment parts.
+enum class Role : uint8_t {
+    Unknown, Body, Detail, Uniform, Outer, Shoes, Gloves, Headwear, Overlay,
+    Hair, FacialHair, Eyes, Lips
+};
 enum class Region : uint8_t { None, Head, Chest, LeftArm, RightArm, LeftLeg, RightLeg };
 struct Hint {
     Role role = Role::Unknown;
@@ -100,15 +105,23 @@ inline bool visibleAfterMatrix32(const unsigned char *rgba, uint32_t tint, const
     return false;
 }
 
-inline constexpr unsigned cell = 32, width = cell * 4, height = cell * 6;
+inline constexpr unsigned cell = 32, width = cell * 4, height = cell * 7;
+inline constexpr bool isFaceDetail(Role r) {
+    return r == Role::FacialHair || r == Role::Eyes || r == Role::Lips;
+}
+inline constexpr bool isFlatDetail(Role r) {
+    return r == Role::Detail || isFaceDetail(r);
+}
 inline constexpr int row(Role role) {
     switch (role) {
-    case Role::Body: case Role::Detail: return 0;
+    case Role::Body: case Role::Detail:
+    case Role::FacialHair: case Role::Eyes: case Role::Lips: return 0;
     case Role::Uniform: return 1;
     case Role::Outer: return 2;
     case Role::Shoes: return 3;
     case Role::Gloves: return 4;
     case Role::Headwear: return 5;
+    case Role::Hair: return 6;
     default: return -1;
     }
 }
@@ -126,6 +139,41 @@ struct Atlas {
     std::vector<unsigned char> rgba; // top-down, straight alpha, not BGRA or premultiplied
     unsigned roles = 0, regions = 0; // only parts with pixels after tint and matrix
 };
+
+// Native top-down, 32x32 bounds of the assembled visible hair, not the
+// player's hairstyle identifier or an assumption about hair under a helmet.
+// right/bottom are exclusive; sides uses bits S,N,E,W. All fields remain
+// empty/zero when no hair survives composition and the native alpha test.
+struct HairExtent {
+    uint8_t sides = 0, top = 32, bottom = 0, left = 32, right = 0;
+    // Separate front/back and side silhouettes avoid widening a compact
+    // scalp to the full depth of an observed ponytail in a profile view.
+    std::array<uint8_t,4> leftBySide{{32,32,32,32}}, rightBySide{};
+    std::array<uint8_t,4> topBySide{{32,32,32,32}}, bottomBySide{};
+};
+inline HairExtent hairExtent(const Atlas &atlas) {
+    HairExtent result;
+    if (!(atlas.roles & bit(Role::Hair)) || atlas.rgba.size() != size_t(width) * height * 4)
+        return result;
+    const unsigned first = unsigned(row(Role::Hair)) * cell;
+    for (unsigned side = 0; side < 4; ++side)
+        for (unsigned y = 0; y < cell; ++y)
+            for (unsigned x = 0; x < cell; ++x) {
+                size_t offset = (size_t(first + y) * width + side * cell + x) * 4;
+                if (atlas.rgba[offset+3] <= 8)
+                    continue;
+                result.sides |= uint8_t(1u << side);
+                result.top = std::min(result.top, uint8_t(y));
+                result.bottom = std::max(result.bottom, uint8_t(y+1));
+                result.left = std::min(result.left, uint8_t(x));
+                result.right = std::max(result.right, uint8_t(x+1));
+                result.leftBySide[side] = std::min(result.leftBySide[side], uint8_t(x));
+                result.rightBySide[side] = std::max(result.rightBySide[side], uint8_t(x+1));
+                result.topBySide[side] = std::min(result.topBySide[side], uint8_t(y));
+                result.bottomBySide[side] = std::max(result.bottomBySide[side], uint8_t(y+1));
+            }
+    return result;
+}
 
 // Resolve(index, side, rgba) returns true with nullptr for a known blank view (e.g. the
 // reverse of a face detail), false on decoding failure. The pointer must span 4096 bytes until
@@ -196,10 +244,37 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                         return false; // Never silently lose extended/transformed art.
                     const size_t offset = size_t(py) * width + side * cell + unsigned(px);
                     unsigned target = baseRow;
-                    if (l.hint.role == Role::Detail)
+                    if (isFlatDetail(l.hint.role))
                         target = surface[offset];
                     else
                         surface[offset] = static_cast<uint8_t>(target);
+                    // Hair is now on a separate enlarged shell. A later
+                    // opaque native overlay (e.g. helmet) must occlude it at
+                    // exactly the corresponding cardinal texel, rather than
+                    // relying on approximate cap/helmet depth to hide it.
+                    // Partial coverage is still blended by the renderer.
+                    if (alpha * 255.f >= 254.5f) {
+                        auto erase = [&](Role role) {
+                            auto *hidden = result.rgba.data() +
+                                (size_t(row(role)) * cell * width + offset) * 4;
+                            std::fill_n(hidden, 4, uint8_t(0));
+                        };
+                        if (target != unsigned(row(Role::Hair)))
+                            erase(Role::Hair);
+                        // Back the separate helmet shell with the exact
+                        // observed, tinted opaque helmet texel where the
+                        // existing body was visible. Its approximate UVs
+                        // can differ from the tapered face: don't let that
+                        // expose a hidden eye/skin, or punch a head-shaped
+                        // gap. Never add coverage in an empty body texel;
+                        // open visors/partial-alpha native art remain intact.
+                        if (l.hint.role == Role::Headwear) {
+                            auto *backing = result.rgba.data() + offset * 4; // body row 0
+                            if (backing[3] > 8)
+                                for (unsigned c = 0; c < 4; ++c)
+                                    backing[c] = static_cast<uint8_t>(color[c] * 255.f + .5f);
+                        }
+                    }
                     auto *dst = result.rgba.data() + (size_t(target) * cell * width + offset) * 4;
                     float oldAlpha = dst[3] / 255.f, newAlpha = alpha + oldAlpha * (1.f - alpha);
                     for (unsigned c = 0; c < 3; ++c) {
@@ -218,6 +293,13 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
     }
     if (!eligible(result.regions))
         return false;
+    if (result.roles & bit(Role::Hair)) {
+        auto extent = hairExtent(result);
+        if (!extent.sides)
+            result.roles &= ~bit(Role::Hair);
+        else if (!(result.regions & bit(Region::Head)))
+            return false; // Don't reconstruct hair floating above a missing/hidden head.
+    }
     out = std::move(result); // atomic replacement; a rejected candidate cannot corrupt a prior atlas.
     return true;
 }

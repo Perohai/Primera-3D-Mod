@@ -125,7 +125,8 @@ void emit(Kind kind, CharacterModel::Mask parts, Emit &&callback) {
             for (auto &point : face.p)
                 detail::shape(kind, part, point);
             callback(face);
-        });
+        }, kind == Kind::Headwear ? CharacterModel::UVProjection::Rectangular :
+                                   CharacterModel::UVProjection::Body);
     }
 }
 

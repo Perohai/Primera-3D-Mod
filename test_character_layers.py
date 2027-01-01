@@ -97,6 +97,56 @@ class SourceHints(unittest.TestCase):
                 merge(table, 12, label, 1, (12, 13, 14, 15))
             self.assertIsNone(table[12])
 
+    def test_hair_never_promotes_face_or_ambiguous_turn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p = [tile(100+x) for x in range(16)]
+            blank = Image.new('RGBA', (32,32))
+            fixture(root, 'icons/mob/human/human_face.dmi', [
+                ('hair_known', [a,b,c,blank]),
+                ('facial_watson', [d]),
+                ('lips_lipstick', [e]),
+                ('hair_shared_slot', [f,g,h,i]),
+                ('facial_shared_slot', [f]),     # same key isn't proof of hair
+                ('hair_alias_1', [j,k,l,m]),
+                ('hair_alias_2', [j,k,n,o]),     # exact front but different back/profile
+            ])
+            fixture(root, 'icons/mob/human/human_eyes.dmi', [('eyes_l', [p])])
+            table = collect(root)
+            for art in (a,b,c):
+                self.assertEqual(table[fingerprint(art)][0], ('Hair','None'))
+            self.assertEqual(table[fingerprint(a)][2][-1], 0)
+            self.assertEqual(table[fingerprint(d)][0], ('FacialHair','None'))
+            self.assertEqual(table[fingerprint(e)][0], ('Lips','None'))
+            self.assertEqual(table[fingerprint(p)][0], ('Eyes','None'))
+            # Do not pop back into a 3D cap merely because the actor turns to
+            # a formerly unambiguous side of an ambiguous haircut.
+            for art in (f,g,h,i,j,k,l,m,n,o):
+                self.assertEqual(table[fingerprint(art)][0], ('Detail','None'))
+            self.assertIn(UNKNOWN_VIEW, table[fingerprint(j)][2])
+
+    def test_hair_mask_and_held_are_not_hair(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a,b,c,d = [tile(230+x) for x in range(4)]
+            fixture(root, 'icons/mob/human/human_face.dmi', [('hair_a', [a,b,c,d])])
+            fixture(root, 'icons/mob/human/hair_masks.dmi', [('hide_hoodie', [a])])
+            fixture(root, 'icons/mob/inhands/item.dmi', [('held', [b])])
+            table = collect(root)
+            self.assertNotIn(fingerprint(a), table)
+            self.assertNotIn(fingerprint(b), table)
+            self.assertEqual(table[fingerprint(c)][0], ('Detail','None'))
+            self.assertEqual(table[fingerprint(d)][0], ('Detail','None'))
+
+    def test_visual_regression_denylist_is_narrow(self):
+        from compile_character_layers import tag
+        for state in ('hair_dreads', 'hair_braid', 'hair_braid_a1',
+                      'hair_braid2_a1o', 'hair_shortbraid', 'hair_shortbraid_a1'):
+            self.assertEqual(tag('face-sheet',state), ('Detail','None'))
+        for state in ('hair_long_dreads','hair_braided','hair_braidfront','hair_hbraid',
+                      'hair_braidtail','hair_ponytail','hair_long'):
+            self.assertEqual(tag('face-sheet',state), ('Hair','None'))
+
 
 class PinnedSources(unittest.TestCase):
     """Optional: samples must survive ambiguity resolution against the *complete* live asset tree."""
@@ -114,7 +164,11 @@ class PinnedSources(unittest.TestCase):
              dict(human_chest_m='Body', human_chest_f='Body', human_head_m='Body', human_head_f='Body',
                   human_l_arm='Body', human_r_arm='Body', human_l_leg='Body', human_r_leg='Body')),
             ('icons/mob/human/human_face.dmi',
-             dict(hair_a='Detail', hair_long='Detail', facial_watson='Detail', lips_lipstick='Detail')),
+             dict(hair_a='Hair', hair_long='Hair', facial_watson='FacialHair', lips_lipstick='Lips',
+                  hair_dreads='Detail', hair_braid='Detail', hair_braid2='Detail', hair_shortbraid='Detail')),
+            ('modular_bandastation/customization/icons/sprite_accessories/hair.dmi',
+             dict(hair_rockstar='Hair', hair_ponytail_strict='Hair', hair_longwavy='Hair',
+                  very_long_alt='Detail', ponytail_long='Detail')),
             ('icons/mob/clothing/under/engineering.dmi', {'engine':'Uniform'}),
             ('icons/mob/clothing/suits/labcoat.dmi', {'labcoat':'Outer'}),
             ('icons/mob/clothing/feet.dmi', {'sneakers_back':'Shoes'}),
@@ -140,7 +194,7 @@ class PinnedSources(unittest.TestCase):
         eyes = dict(frames(root/'icons/mob/human/human_eyes.dmi'))
         for state, conflicting in [('eyes_l',2), ('eyes_r',3)]:
             art = eyes[state]
-            self.assertEqual(table[art[0]][0], 'Detail')
+            self.assertEqual(table[art[0]][0], 'Eyes')
             self.assertEqual(art[1], 0)
             self.assertNotIn(art[conflicting], table)
 

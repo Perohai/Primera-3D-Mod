@@ -21,6 +21,7 @@
 #include "structure_models.h"
 #include "character_model.h"
 #include "character_clothing.h"
+#include "character_hair.h"
 #include "character_layers.h"
 #include "geometry.generated.h"
 #include "metal.generated.h"
@@ -208,6 +209,7 @@ struct AtomAnchor {
 // and garment faces. Opaque-texel hits always use the original mob's Cid.
 struct CharacterAppearance {
     Texture texture, extras;
+    CharacterHair::Profile hairProfile{};
     unsigned roles = 0, regions = 0, checked = 0;
     uint64_t sourceHash = 0;
     bool ready = false, tested = false, hasExtras = false;
@@ -772,10 +774,20 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     std::vector<const Texture *> sources;
     for (auto i : entries) {
         const auto &s = sprites[i];
-        auto t = texture(device, icons, pixels, field<unsigned>(s.data, 0));
-        if (!t || !(s.color >> 24))
+        if (!(s.color >> 24))
             continue;
+        auto image = field<unsigned>(s.data, 0);
+        auto t = texture(device, icons, pixels, image);
+        if (!t) {
+            if (image < 65535)
+                return nullptr; // A received drawable layer could not be decoded.
+            continue;
+        }
         const float *matrix = field<const float *>(s.data, 0xa4);
+        if (matrix)
+            for (unsigned j = 0; j < 20; ++j)
+                if (!std::isfinite(matrix[j]))
+                    return nullptr;
         if ((!matrix && !t->hasSourceAlpha) || (matrix && t->w == 32 && t->h == 32 &&
                 !visibleAfterMatrix32(t->rgba.data(), uint32_t(s.color), matrix)))
             continue; // A non-drawing native layer cannot grant a limb or a garment.
@@ -786,6 +798,13 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             continue;
         }
         if (s.kind || t->w != 32 || t->h != 32 || t->rgba.size() != 32 * 32 * 4)
+            return nullptr;
+        // Layer-level fading/alpha transforms are native blend operations.
+        // Rendering the resulting semi-transparent shell with depth writes
+        // would occlude underlying sprites differently; retain the native card.
+        if ((s.color >> 24) != 255 || (matrix &&
+                (matrix[3] != 0.f || matrix[7] != 0.f || matrix[11] != 0.f ||
+                 matrix[15] != 1.f || matrix[19] != 0.f)))
             return nullptr;
         const float dx = s.x - base.anchor.x, dy = s.y - base.anchor.y;
         if (std::abs(dx) > 32 || std::abs(dy) > 32)
@@ -803,7 +822,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         // Native art direction is fixed to the map, not the observer's yaw.
         if (hint.role == Role::Body)
             facingMask &= hint.mask;
-        else if (hint.role != Role::Detail)
+        else if (!isFlatDetail(hint.role))
             garmentMask &= hint.mask;
     }
     if (!facingMask || layers.empty())
@@ -819,16 +838,26 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     auto resolve = [&](size_t n, unsigned side, const unsigned char *&out) {
         const auto &t = *sources[n];
         out = nullptr;
-        if (t.characterHint.role == Role::Unknown) {
-            if (side == cardinalFor[facing])
-                out = t.rgba.data(); // A tiny unmatched mark is not new back/side art.
+        if (side == cardinalFor[facing]) {
+            out = t.rgba.data(); // Always retain the actual received frame, even at a diagonal.
             return true;
         }
+        const auto role = t.characterHint.role;
+        if (role == Role::Unknown)
+            return true; // A tiny unmatched mark is not new back/side art.
         auto want = expectedViewHash(t.characterHint, side);
         if (!want)
             return true; // Intentionally blank on this side.
-        out = t.rgba.data();
-        if (want == t.hash || want == ambiguousView)
+        // A face detail / hairstyle must never become a duplicate decoration
+        // on an unverified side. Base skin and covering garments retain the
+        // already received art if an optional alternate cannot be decoded.
+        if (want == t.hash) {
+            out = t.rgba.data();
+            return true;
+        }
+        if (!isFlatDetail(role) && role != Role::Hair)
+            out = t.rgba.data();
+        if (want == ambiguousView)
             return true;
         // The same facing is sometimes shared by several item states but
         // their other sides differ. Resolve the exact other frame by its own
@@ -844,7 +873,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                 break;
             }
         }
-        return true; // Missing optional view: project only the current live pixels.
+        return true; // An unresolved cosmetic view deliberately contains no pixels.
     };
     Atlas atlas;
     if (!buildAtlas(layers, resolve, atlas) ||
@@ -877,6 +906,9 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         cache.tested = false;
         return nullptr;
     }
+    const auto hair = hairExtent(atlas);
+    cache.hairProfile = {hair.sides, hair.top, hair.bottom, hair.left, hair.right,
+                         hair.leftBySide, hair.rightBySide, hair.topBySide, hair.bottomBySide};
     cache.roles = atlas.roles;
     cache.regions = atlas.regions;
     cache.facing = facing;
@@ -884,12 +916,13 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     return &cache;
 }
 static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
-                                std::vector<Sprite> &sprites, float eyeX, float eyeY, uint64_t selfCid) {
+                                std::vector<Sprite> &sprites, float eyeX, float eyeY, uint64_t selfCid,
+                                bool allowCharacterModels = true) {
     // GetMapIcons may flatten an atom's overlays into siblings. Its native Cid,
     // rather than the scene-tree parent, identifies the complete appearance.
     std::unordered_map<uint64_t, std::vector<unsigned>> groups;
     const bool firstPerson = GetFirstPersonView().enabled;
-    const bool characterModels = firstPerson && StructureModelsEnabled();
+    const bool characterModels = firstPerson && StructureModelsEnabled() && allowCharacterModels;
     if (frames % 180 == 0)
         trimCharacters(false);
     if (frames % 600 == 0) {
@@ -937,17 +970,26 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 base.anchor.icon && !base.lying && !base.quarterTurn;
         bool hasChest = false;
         unsigned valid = 0;
+        if (characterCandidate)
+            hash = mixHash(hash, entries.size());
         for (auto index : entries) {
             auto &s = sprites[index];
             // Furniture and doors can start with a generic underlay.
             if (uint32_t(cid) == 2 && s.kind)
                 billboard = false;
             auto t = texture(device, icons, pixels, field<unsigned>(s.data, 0));
-            if (!t)
+            if (!t) {
+                if (characterCandidate) {
+                    hash = mixHash(hash, ~0ull);
+                    hash = mixHash(hash, field<unsigned>(s.data, 0));
+                    hash = mixHash(hash, s.color);
+                }
                 continue;
+            }
             ++valid;
             if (characterCandidate) {
                 hash = mixHash(hash, unsigned(s.kind) | (unsigned(s.unsupportedCharacterTransform) << 8));
+                hash = mixHash(hash, t->w | (uint64_t(t->h) << 32));
                 hasChest |= (s.color >> 24) && t->characterHint.role == CharacterLayers::Role::Body &&
                             t->characterHint.region == CharacterLayers::Region::Chest;
             }
@@ -968,6 +1010,8 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             hash = mixHash(hash, s.color);
             hash = mixHash(hash, uint32_t(int(s.x - base.x)) | (uint64_t(uint32_t(int(s.y - base.y))) << 32));
             auto matrix = field<const float *>(s.data, 0xa4);
+            if (characterCandidate)
+                hash = mixHash(hash, matrix != nullptr);
             if (matrix)
                 for (unsigned j = 0; j < 20; ++j) {
                     uint32_t bits;
@@ -1331,7 +1375,8 @@ struct Camera {
 };
 // A seated pilot disappears from the map. Only an occupied chassis in
 // the centre of the view can take the place of the local mob.
-static uint64_t locateViewer(Camera &camera, const std::vector<Sprite> &sprites) {
+static uint64_t locateViewer(Camera &camera, const std::vector<Sprite> &sprites, uint64_t preferred = 0,
+                             bool stable = false, bool *ambiguous = nullptr) {
     const float cx = camera.width * .5f, cy = camera.height * .5f;
     camera.eyeX = cx;
     camera.eyeY = cy;
@@ -1339,27 +1384,45 @@ static uint64_t locateViewer(Camera &camera, const std::vector<Sprite> &sprites)
     float best = 32.f * 32.f;
     uint64_t viewer = 0;
     MechDrive mode = MechDrive::none;
+    bool tied = false;
     for (const auto &s : sprites) {
         if (s.plane != -4 || s.level != currentLevel || !s.anchor.icon || !(s.color >> 24))
             continue;
         bool mech = camera.view.enabled && s.mech >= 2;
-        if (!mech && field<uint32_t>(s.data, 0xc) != 1)
+        if (!mech && (field<uint32_t>(s.data, 0xc) != 1 || (stable && s.kind == 30)))
             continue;
         float x = s.anchor.cx(), y = mech ? s.anchor.y + s.anchor.height() - 16 : s.anchor.cy();
         float dist = (x - cx) * (x - cx) + (y - cy) * (y - cy);
         // A visible player on the same tile wins a tie with another
         // player's vehicle. A neighbouring mech must never steal the view.
         bool preferMob = !mech && mode != MechDrive::none;
-        if ((mech && dist > 8.f * 8.f) || dist > best || (dist == best && !preferMob))
+        const uint64_t candidate = field<uint64_t>(s.data, 0xc);
+        if ((mech && dist > 8.f * 8.f) || dist > best)
             continue;
+        if (dist == best && !preferMob) {
+            if (!stable || !viewer || candidate == viewer || (mech && mode == MechDrive::none))
+                continue;
+            if (viewer == preferred)
+                continue; // Already selected the previously confirmed visible viewer.
+            if (candidate != preferred) {
+                tied = true;
+                continue;
+            }
+            // A stable, already-known candidate wins only an otherwise exact tie.
+            // With no such evidence, retain camera behaviour and disable modelled
+            // characters this frame instead of assigning somebody else's body to self.
+        }
+        tied = false;
         best = dist;
-        viewer = field<uint64_t>(s.data, 0xc);
+        viewer = candidate;
         camera.eyeX = x;
         camera.eyeY = y;
         camera.eyeZ = mech ? 32.f : 24.f;
         mode = !mech ? MechDrive::none : s.mech == 3 ? MechDrive::cardinal : MechDrive::standard;
     }
     SetFirstPersonDrive(mode);
+    if (ambiguous)
+        *ambiguous = tied;
     return viewer;
 }
 // BYOND scrolls the map under the player. Measure motion relative to a
@@ -1431,6 +1494,43 @@ struct CameraMotion {
     }
 };
 static const Camera *activeCamera = nullptr;
+// A native MapIcon is not a six/seven-row texture atlas. Prefer the actual
+// received composite texel at that body coordinate; when the new view shows
+// its opposite side, find a nearest opaque point on the very same 32px actor.
+// This never looks outside the native icon or at another Cid.
+static bool nearestNativeCharacterPixel(const Sprite &s, unsigned x, unsigned y, float &outX, float &outY) {
+    const float nativeX = s.anchor.x + (x % CharacterLayers::cell) + .5f;
+    const float nativeY = s.anchor.y + (y % CharacterLayers::cell) + .5f;
+    if (!s.appearance)
+        return false; // No native opaque pixel to authorize this mesh hit.
+    const auto &native = *s.appearance;
+    if (!native.w || !native.h || native.alpha.size() != size_t(native.w) * native.h)
+        return false;
+    const int left = std::max(0, int(std::ceil(s.anchor.x - s.x - .5f)));
+    const int top = std::max(0, int(std::ceil(s.anchor.y - s.y - .5f)));
+    const int right = std::min(int(native.w), int(std::ceil(s.anchor.x + 32.f - s.x - .5f)));
+    const int bottom = std::min(int(native.h), int(std::ceil(s.anchor.y + 32.f - s.y - .5f)));
+    const int tx = int(std::floor(nativeX - s.x)), ty = int(std::floor(nativeY - s.y));
+    int bestX = -1, bestY = -1, best = 0x7fffffff;
+    auto sample = [&](int px, int py) { return native.alpha[size_t(py) * native.w + px] > 8; };
+    if (tx >= left && tx < right && ty >= top && ty < bottom && sample(tx, ty)) {
+        bestX = tx; bestY = ty;
+    } else {
+        for (int py = top; py < bottom; ++py)
+            for (int px = left; px < right; ++px) {
+                if (!sample(px, py))
+                    continue;
+                const int dx = tx - px, dy = ty - py, dist = dx * dx + dy * dy;
+                if (dist < best) { best = dist; bestX = px; bestY = py; }
+            }
+    }
+    if (bestX < 0)
+        return false;
+    outX = s.x + bestX + .5f - s.visualOffsetX;
+    outY = s.y + bestY + .5f - s.visualOffsetY;
+    return true;
+}
+
 static void pickTriangles(const Batch &batch, size_t first, const Sprite &s, const Camera &camera,
                           AimHit &hit, float &nearestDepth) {
     if (!camera.view.enabled || s.plane >= 34 || s.spaceMask)
@@ -1468,10 +1568,8 @@ static void pickTriangles(const Batch &batch, size_t first, const Sprite &s, con
         nearestDepth = distance;
         hit.cid = field<uint64_t>(s.data, 0xc);
         if (s.character && batch.texture == &s.character->texture) {
-            // Atlas row/column numbers have no meaning to BYOND's hit test.
-            // Convert the sampled opaque texel back into the native 32px icon.
-            hit.x = s.anchor.x - s.visualOffsetX + (x % CharacterLayers::cell) + .5f;
-            hit.y = s.anchor.y - s.visualOffsetY + (y % CharacterLayers::cell) + .5f;
+            if (!nearestNativeCharacterPixel(s, x, y, hit.x, hit.y))
+                hit.cid = 0; // Model depth can occlude, but no invented native target.
         } else {
             hit.x = s.x - s.visualOffsetX + x + .5f;
             hit.y = s.y - s.visualOffsetY + y + .5f;
@@ -1602,18 +1700,21 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
                  CharacterModel::bit(P::HandL) | CharacterModel::bit(P::HandR);
         fx = std::sin(camera.view.yaw); fy = -std::cos(camera.view.yaw);
         // The viewpoint is smoothed separately from the map's native anchor.
-        // Center the first-person legs on that viewpoint, not on its trailing tile.
-        cx = camera.eyeX + fx * 3.f; cy = camera.eyeY + fy * 3.f;
+        // Center the legs slightly forward of that viewpoint, still inside
+        // its tile. This keeps the near pelvis from hiding the feet through
+        // most of the downward field of view.
+        cx = camera.eyeX + fx * 6.f; cy = camera.eyeY + fy * 6.f;
     }
     float baseZ = s.supportZ + (currentLevel - s.level) * 48.f;
     if (!local) {
-        // Broad phase for a whole rig behind/outside the eye. The ring mesh,
-        // clothing and footwear fit in a 20px sphere about z=15.
+        // Broad phase for a whole rig behind/outside the eye. Tall/wide
+        // visible hair may exceed the ordinary body's 20px bounding sphere.
+        const float radius = actor.hairProfile.valid() ? 25.f : 20.f;
         auto center = camera.project(cx, cy, baseZ + 15.f, 0, 0, 0);
         float tx = camera.width * .5f / camera.focal(), ty = camera.height * .5f / camera.focal();
-        if (center.cz < 1.25f - 20.f || center.cz > camera.clipDepth + 20.f ||
-            std::abs(center.cx) > center.cz * tx + 20.f * std::sqrt(1.f + tx * tx) ||
-            std::abs(center.cy) > center.cz * ty + 20.f * std::sqrt(1.f + ty * ty))
+        if (center.cz < 1.25f - radius || center.cz > camera.clipDepth + radius ||
+            std::abs(center.cx) > center.cz * tx + radius * std::sqrt(1.f + tx * tx) ||
+            std::abs(center.cy) > center.cz * ty + radius * std::sqrt(1.f + ty * ty))
             return;
     }
     const float eyeX = (camera.eyeX - cx) * fy - (camera.eyeY - cy) * fx;
@@ -1655,6 +1756,10 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
     garment(Role::Outer, Kind::Outer);
     garment(Role::Shoes, Kind::Shoes);
     garment(Role::Gloves, Kind::Gloves);
+    if (actor.roles & CharacterLayers::bit(Role::Hair)) {
+        row = CharacterLayers::row(Role::Hair);
+        CharacterHair::emit(actor.hairProfile, parts, emit);
+    }
     garment(Role::Headwear, Kind::Headwear);
 }
 
@@ -3742,7 +3847,14 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
                 footprints.push_back(
                     {s.x, s.y, s.kind ? s.kind : static_cast<unsigned char>(5), s.axis, s.level});
         }
-    uint64_t selfCid = locateViewer(camera, sprites);
+    static CameraMotion motion;
+    static bool previousViewerCertain = false;
+    const double nowMs = 1000.0 * renderStarted.QuadPart / frequency.QuadPart;
+    const bool canPrefer = useModels && previousViewerCertain && motion.window == graphicsWindow &&
+                           motion.level == currentLevel && nowMs > motion.timeMs && nowMs - motion.timeMs < 120;
+    bool ambiguousViewer = false;
+    uint64_t selfCid = locateViewer(camera, sprites, canPrefer ? motion.viewer : 0, useModels, &ambiguousViewer);
+    previousViewerCertain = useModels && selfCid && !ambiguousViewer;
     if (camera.view.enabled && selfCid)
         for (auto &s : sprites)
             if (field<uint64_t>(s.data, 0xc) == selfCid && s.plane == -4) {
@@ -3750,8 +3862,7 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
                                          s.level, camera.eyeX, camera.eyeY);
                 break;
             }
-    static CameraMotion motion;
-    motion.update(camera, sprites, selfCid, 1000.0 * renderStarted.QuadPart / frequency.QuadPart);
+    motion.update(camera, sprites, selfCid, nowMs);
     bool naturalEnvironment = false;
     float environmentDistance = 1e30f;
     for (auto &ground : sprites)
@@ -3811,7 +3922,7 @@ bool DrawNativeVolume(void *driver, void *list, void *icons, NativePixels pixels
         uploadLighting(device, camera.view.enabled ? lightLift : 0.f);
         levelSurfaceLighting[level] = lightingTexture;
     }
-    assembleAppearances(device, icons, pixels, sprites, camera.eyeX, camera.eyeY, selfCid);
+    assembleAppearances(device, icons, pixels, sprites, camera.eyeX, camera.eyeY, selfCid, !ambiguousViewer);
     bool modeledSelf = selfCid && std::any_of(sprites.begin(), sprites.end(), [&](const Sprite &s) {
         return s.character && s.level == currentLevel && field<uint64_t>(s.data, 0xc) == selfCid;
     });

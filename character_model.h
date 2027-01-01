@@ -112,9 +112,55 @@ constexpr Extents extent(Shape s) {
     }
     return e;
 }
+// A head's source sprite has a narrower crown and jaw than its cheeks. A
+// single bounding rectangle projects transparent pixels onto solid geometry.
+// Map the four rings to interior scanline intervals of the common m/f head
+// silhouette. Values are DMI pixel centres, interpolated between the rings.
+// Unlike a whole-face stretch, this keeps eyes (row 6) and short facial hair
+// in their native directional artwork.
+struct HeadBand { float frontLo, frontHi, eastLo, eastHi, westLo, westHi, row, profileRow; };
+constexpr HeadBand headBands[] = {
+    {13.5f,17.5f,14.5f,18.5f,13.5f,17.5f, 9.5f,10.5f},
+    {11.5f,19.5f,12.5f,19.5f,12.5f,19.5f, 7.5f, 8.f},
+    {12.5f,18.5f,12.5f,19.5f,12.5f,19.5f, 5.5f, 6.f},
+    {14.5f,16.5f,14.5f,17.5f,14.5f,17.5f, 3.5f, 3.5f}
+};
+constexpr float lerp(float a, float b, float t) { return a + (b-a)*t; }
+constexpr UV headUV(const Shape &s, Point p, Side side) {
+    unsigned k = 0;
+    while (k+2 < s.n && p.z > s.rings[k+1].z) ++k;
+    const Ring &a = s.rings[k], &b = s.rings[k+1];
+    const float t = clamp((p.z-a.z)/(b.z-a.z),0.f,1.f);
+    const float x = clamp((p.x-lerp(a.x,b.x,t))/lerp(a.w,b.w,t),-1.f,1.f);
+    const float y = clamp((p.y-lerp(a.y,b.y,t))/lerp(a.d,b.d,t),-1.f,1.f);
+    const auto &p0 = headBands[k], &p1 = headBands[k+1];
+    float horizontal = (x+1.f)*.5f;
+    float lo = lerp(p0.frontLo,p1.frontLo,t), hi = lerp(p0.frontHi,p1.frontHi,t);
+    float v = lerp(p0.row,p1.row,t);
+    if (side == Side::Back)
+        horizontal = 1.f-horizontal;
+    else if (side == Side::Right || side == Side::Left) {
+        const bool east = side == Side::Right;
+        // Cardinal profile artwork belongs to the main side facet. Reserve
+        // the chamfers for front/back texture; don't lose the eye near the
+        // forward edge of the narrow profile face.
+        horizontal = (1.f+clamp((east ? y : -y)/(1.f-s.chamfer),-1.f,1.f))*.5f;
+        lo = east ? lerp(p0.eastLo,p1.eastLo,t) : lerp(p0.westLo,p1.westLo,t);
+        hi = east ? lerp(p0.eastHi,p1.eastHi,t) : lerp(p0.westHi,p1.westHi,t);
+        v = lerp(p0.profileRow,p1.profileRow,t);
+    } else if (side == Side::Top || side == Side::Bottom) {
+        // No eye/nose texture on caps: stick to the interior of crown/chin.
+        lo = 14.5f;
+        hi = 16.5f;
+        v = side == Side::Top ? 3.5f+(y+1.f)*.25f : 9.5f;
+    }
+    return {lerp(lo,hi,horizontal)/32.f,v/32.f};
+}
+
 } // namespace detail
 
-constexpr UV projectUV(Part part, Point p, Side side) {
+// Rectangular projection retained for hats/helmets, whose wider DMI frame is not a skin silhouette.
+constexpr UV projectRectUV(Part part, Point p, Side side) {
     const unsigned i = static_cast<unsigned>(part);
     if (i >= partCount) return {.5f, .5f};
     const auto &s = detail::shapes[i];
@@ -143,6 +189,14 @@ constexpr UV projectUV(Part part, Point p, Side side) {
     return {u/32.f, v/32.f};
 }
 
+constexpr UV projectUV(Part part, Point p, Side side) {
+    if (part == Part::Head)
+        return detail::headUV(detail::shapes[static_cast<unsigned>(Part::Head)],p,side);
+    return projectRectUV(part,p,side);
+}
+// Garment UVs can intentionally span a larger area than the head silhouette.
+enum class UVProjection { Body, Rectangular };
+
 namespace detail {
 struct ShellPoint { Point p, grow; };
 struct LocalFace { Face base; Point grow[4]; };
@@ -161,7 +215,7 @@ constexpr float shade(Side s) {
     return s == Side::Top ? 1.f : s == Side::Bottom ? .70f : s == Side::Front ? .98f :
            s == Side::Back ? .80f : s == Side::Left ? .91f : .86f;
 }
-constexpr PartMesh build(Part part) {
+constexpr PartMesh build(Part part, UVProjection projection = UVProjection::Body) {
     PartMesh mesh{};
     const Shape &s = shapes[static_cast<unsigned>(part)];
     const unsigned n = s.chamfer ? 8u : 4u;
@@ -173,7 +227,8 @@ constexpr PartMesh build(Part part) {
         const ShellPoint corners[] = {a,b,c,d};
         for (unsigned k = 0; k < 4; ++k) {
             f.base.p[k] = corners[k].p;
-            f.base.uv[k] = projectUV(part, corners[k].p, side);
+            f.base.uv[k] = projection == UVProjection::Rectangular ?
+                projectRectUV(part,corners[k].p,side) : projectUV(part,corners[k].p,side);
             f.grow[k] = corners[k].grow;
         }
     };
@@ -210,12 +265,15 @@ inline constexpr PartMesh pieces[] = {
     build(Part::HandL), build(Part::HandR), build(Part::ThighL), build(Part::ThighR),
     build(Part::ShinL), build(Part::ShinR), build(Part::FootL), build(Part::FootR)
 };
+inline constexpr PartMesh rectangularHead = build(Part::Head, UVProjection::Rectangular);
 } // namespace detail
 
-template <class Emit> inline void emitPart(Part part, float inflate, Emit &&emit) {
+template <class Emit> inline void emitPart(Part part, float inflate, Emit &&emit,
+                                           UVProjection projection = UVProjection::Body) {
     const unsigned i = static_cast<unsigned>(part);
     if (i >= partCount) return;
-    const auto &mesh = detail::pieces[i];
+    const auto &mesh = part == Part::Head && projection == UVProjection::Rectangular ?
+                       detail::rectangularHead : detail::pieces[i];
     for (unsigned j = 0; j < mesh.count; ++j) {
         const auto &f = mesh.faces[j];
         if (!(inflate > 0)) { emit(f.base); continue; }

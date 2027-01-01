@@ -28,7 +28,7 @@ static void checkActorAtlas() {
     };
     Atlas atlas;
     require(buildAtlas(sources,resolve,atlas),"visible chest plus outfit should build");
-    require(atlas.rgba.size()==size_t(128*192*4),"atlas dimensions changed");
+    require(atlas.rgba.size()==size_t(CharacterLayers::width)*CharacterLayers::height*4,"atlas dimensions changed");
     auto at=[&](int row,int dir,int x,int y,int c) {
         return atlas.rgba[size_t((row*32+y)*width+dir*32+x)*4+c];
     };
@@ -62,4 +62,64 @@ static void checkActorAtlas() {
     };
     require(buildAtlas(same,transparent,atlas),"known empty facing is a valid directional cutout");
     require(at(1,1,17,16,3)==0 && at(1,0,17,16,3)==128, "blank facing borrowed another side");
+
+    // Hair coverage, per-direction and native layer-order occlusion.
+    tex.resize(5);
+    for(auto& l:tex) for(auto& d:l) d.fill(uint8_t(0));
+    std::vector<Input> hair{
+        {{Role::Body,Region::Chest,1},0,0,~0u,nullptr},
+        {{Role::Body,Region::Head,1},0,0,~0u,nullptr},
+        {{Role::Hair,Region::None,1},0,0,~0u,nullptr},
+        {{Role::Headwear,Region::None,1},0,0,~0u,nullptr}};
+    for(unsigned d=0;d<4;++d) {
+        put(0,d,16,16,150,100,90,255);
+        put(1,d,16,6,150,100,90,255);
+        put(2,d,16,6,20,10,30,255);
+        put(2,d,17,5,20,10,30,255);
+        put(3,d,16,6,70,80,90,255);
+    }
+    require(buildAtlas(hair,resolve,atlas),"hair with visible head");
+    auto h=hairExtent(atlas);
+    require(h.sides==15 && h.top==5 && h.bottom==6 && h.left==17 && h.right==18,
+            "opaque headwear didn't hide precisely intersecting hair");
+    require(at(6,0,16,6,3)==0 && at(6,0,17,5,3)==255,"hair alpha masked incorrectly");
+    hair[1].tint=0x00ffffffu;
+    require(!buildAtlas(hair,resolve,atlas),"hair floating without a head");
+    hair[1].tint=~0u;
+    hair[2].tint=0x00ffffffu;
+    require(buildAtlas(hair,resolve,atlas) && !(atlas.roles&bit(Role::Hair)) && !hairExtent(atlas).sides,
+            "invisible hair minted geometry");
+
+    // What the delivered sprite actually conceals must remain concealed
+    // despite differences between the helmet and facial UV projections.
+    tex.resize(7);
+    std::vector<Input> helmet{
+        {{Role::Body,Region::Chest,1},0,0,~0u,nullptr},
+        {{Role::Body,Region::Head,1},0,0,~0u,nullptr},
+        {{Role::Eyes,Region::None,1},0,0,~0u,nullptr},
+        {{Role::FacialHair,Region::None,1},0,0,~0u,nullptr},
+        {{Role::Lips,Region::None,1},0,0,~0u,nullptr},
+        {{Role::Headwear,Region::None,1},0,0,~0u,nullptr}};
+    for(auto& l:tex) for(auto& d:l) d.fill(uint8_t(0));
+    for(unsigned d=0;d<4;++d) {
+        put(0,d,16,16,170,120,100,255);
+        put(1,d,16,6,170,120,100,255);
+        put(1,d,16,8,170,120,100,255);
+        put(1,d,16,9,170,120,100,255);
+        put(2,d,16,6,50,170,240,255); // eyes
+        put(3,d,16,8,30,40,20,255); // beard
+        put(4,d,16,9,220,40,50,255); // lips
+        put(5,d,16,6,60,60,60,d==0?255:(d==1?128:0));
+        put(5,d,16,8,60,60,60,255);
+        put(5,d,16,9,60,60,60,255);
+        put(5,d,10,3,60,60,60,255); // Source-space outside all body art.
+    }
+    require(buildAtlas(helmet,resolve,atlas),"helmet atop real visible head");
+    require(at(0,0,16,6,3)==255 && at(0,0,16,6,0)==60 && at(0,0,16,6,2)==60 &&
+            at(0,0,16,8,0)==60 && at(0,0,16,9,0)==60,
+            "closed helmet leaked eye, beard or lips through body UV");
+    require(at(5,0,16,6,3)==255 && at(0,2,16,6,0)==50 && at(0,2,16,6,2)==240,
+            "open face or helmet layer missing");
+    require(at(0,1,16,6,3)==255 && at(5,1,16,6,3)==128,"fractional helmet erased underlying head");
+    require(at(0,0,10,3,3)==0 && at(5,0,10,3,3)==255,"helmet minted previously invisible face pixels");
 }

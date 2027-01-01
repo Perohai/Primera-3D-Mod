@@ -9,8 +9,7 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
     <Icon Id="Primera.ico" SourceFile="ss13_3d.ico"/>
     <Property Id="ARPPRODUCTICON" Value="Primera.ico"/>
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Namen-n/Primera-3D-Mod"/>
-    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/Namen-n/Primera-3D-Mod/releases/latest"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Perohai/Primera-3D-Mod/tree/character-3d"/>
     <Property Id="ARPNOMODIFY" Value="1"/>
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="DesktopFolder"/>
@@ -22,6 +21,7 @@
             <File Id="Launcher" Source="bin\Primera-3D.exe"/>
             <File Id="Compatibility" Source="compatibility.json"/>
             <File Id="Readme" Source="README.md"/>
+            <File Id="BuildInfo" Source="bin\BUILD_INFO.txt"/>
             <Shortcut Id="Desktop" Directory="DesktopFolder" Name="Primera 3D" Target="[#Launcher]" WorkingDirectory="INSTALLDIR" Icon="Primera.ico"/>
             <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="Primera 3D" Target="[#Launcher]" WorkingDirectory="INSTALLDIR" Icon="Primera.ico"/>
             <RemoveFolder Id="RemoveApp" On="uninstall"/>

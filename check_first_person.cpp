@@ -1260,6 +1260,7 @@ int main() {
     checkHeldItem();
     checkModelPreference();
     checkCharacterRenderer();
+    checkLocalViewerTie();
     checkCharacterDevice();
     timeCharacterRenderer();
     checkAimToggle();

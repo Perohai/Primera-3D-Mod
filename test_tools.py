@@ -12,6 +12,8 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+from xml.etree import ElementTree
+import zipfile
 
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
@@ -23,11 +25,64 @@ from compile_machinery import recipe, variants
 from machinery_meshes import machine_mesh, MACHINE
 from compile_views import collect_views
 from export_source import export_source
+import package_release
+from create_character_fixture import ASSETS as FIXTURE_ASSETS, prepare as prepare_character_fixture
 
 ROOT = Path(__file__).resolve().parent
 
 
 class ToolTests(unittest.TestCase):
+    def test_character_fixture_preparation_is_source_only_and_non_overwriting(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / 'assets'
+            for dest, relative in FIXTURE_ASSETS.items():
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(dest.encode('ascii'))
+            fixture = Path(folder) / 'fixture'
+            prepare_character_fixture(root, fixture)
+            expected = set(FIXTURE_ASSETS) | {'fixture.dm', 'fixture.dme'}
+            self.assertEqual({p.name for p in fixture.iterdir()}, expected)
+            for dest, relative in FIXTURE_ASSETS.items():
+                self.assertEqual((fixture / dest).read_bytes(), (root / relative).read_bytes())
+            self.assertEqual((fixture / 'fixture.dm').read_bytes(),
+                             (ROOT / 'tests/character_fixture.dm').read_bytes())
+            self.assertFalse((fixture / 'fixture.dmb').exists())
+            with self.assertRaises(FileExistsError):
+                prepare_character_fixture(root, fixture)
+
+    def test_package_build_information_and_installer_allowlist(self):
+        tree = ElementTree.parse(ROOT/'Installer.wxs')
+        files = {item.attrib['Source'].replace('\\', '/')
+                 for item in tree.findall('.//{http://schemas.microsoft.com/wix/2006/wi}File')}
+        self.assertEqual(files, set(package_release.FILES.values()))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for relative in package_release.FILES.values():
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if relative != 'bin/BUILD_INFO.txt':
+                    path.write_bytes((ROOT/'compatibility.json').read_bytes() if relative == 'compatibility.json' else b'fixture')
+            revision = 'a' * 40
+            expected = [str(root.resolve()), revision, '', 'https://github.com/Perohai/Primera-3D-Mod.git']
+            with mock.patch.object(package_release, 'ROOT', root), \
+                 mock.patch('package_release.subprocess.check_output', side_effect=expected):
+                package_release.package(root/'archive.zip')
+            with zipfile.ZipFile(root/'archive.zip') as archive:
+                self.assertEqual(set(archive.namelist()), set(package_release.FILES))
+                self.assertIsNone(archive.testzip())
+                info = archive.read('BUILD_INFO.txt').decode('utf8')
+                self.assertIn('Source: https://github.com/Perohai/Primera-3D-Mod/tree/' + revision, info)
+                self.assertIn('BYOND target: 516.1694 x86', info)
+                self.assertIn('Expected asset revision: 756b2da5568a2cc42aa68a8c1c3b505f83e68a93', info)
+                self.assertNotIn(str(root), info)
+            with mock.patch('package_release.subprocess.check_output',
+                            side_effect=[str(root.resolve()), revision, ' M changed']):
+                package_release.write_build_info(root)
+            dirty_info = (root/'bin/BUILD_INFO.txt').read_text(encoding='utf8')
+            self.assertIn('dirty', dirty_info)
+            self.assertNotIn(revision, dirty_info)
+
     def test_girder_and_pane(self):
         tex = Image.new('RGBA',(32,32),(100,123,156,255))
         def parts(style):
@@ -323,9 +378,10 @@ class ToolTests(unittest.TestCase):
                          'station_devices.py','facility_meshes.py','process_meshes.py','door_meshes.py',
                          'industrial_meshes.py','research_meshes.py','service_meshes.py',
                          'flora_meshes.py','flag_meshes.py',
-                         'character_model.h', 'character_clothing.h', 'character_layers.h',
+                         'character_model.h', 'character_clothing.h', 'character_layers.h', 'character_hair.h',
                          'compile_character_layers.py', 'check_character3d.cpp',
-                         'check_character_atlas.h', 'check_character_renderer.h', 'test_character_layers.py',
+                         'check_character_atlas.h', 'check_character_renderer.h', 'check_character_hair.h', 'test_character_layers.py',
+                         'tests/character_fixture.dm', 'create_character_fixture.py',
                          'preview_character3d.py', 'docs/CHARACTER_3D.md', 'docs/character-turnaround.png'):
                 self.assertIn(name, manifest)
             self.assertNotIn('servers.txt', manifest)

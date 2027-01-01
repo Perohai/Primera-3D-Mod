@@ -23,8 +23,16 @@ _REGIONS = {'head': 'Head', 'chest': 'Chest',
             'l_hand': 'LeftArm', 'r_hand': 'RightArm',
             'l_leg': 'LeftLeg', 'r_leg': 'RightLeg'}
 _BODIES = {'icons/mob/human/bodyparts.dmi', 'icons/mob/human/bodyparts_greyscale.dmi'}
-_DETAILS = {'icons/mob/human/human_face.dmi', 'icons/mob/human/human_eyes.dmi',
-            'modular_bandastation/customization/icons/sprite_accessories/hair.dmi'}
+_FACE = 'icons/mob/human/human_face.dmi'
+_HAIR = 'modular_bandastation/customization/icons/sprite_accessories/hair.dmi'
+_EYES = {'icons/mob/human/human_eyes.dmi',
+         'modular_bandastation/augmentation_preferences/icons/human_face.dmi'}
+_FACE_ROLES = {'Detail', 'Hair', 'FacialHair', 'Eyes', 'Lips'}
+# Specific stock hairstyles with detached ribbon/strand geometry in the
+# oblique CPU visual fixture. Keep these visible as flat native art until
+# a real separate-strand mesh exists. Include that state's colour overlays,
+# not every hairstyle with 'braid'/'dread' in its name.
+_FLAT_STOCK_HAIR = re.compile(r'hair_(?:dreads|braid|braid2|shortbraid)(?:_a\d+o?)?$')
 _EFFECTS = {'icons/mob/human/emote_visuals.dmi', 'icons/mob/effects/talk.dmi'}
 
 
@@ -32,8 +40,16 @@ def family(name):
     """Classify the source, not the actor's inventory. Unknown states can veto shared art."""
     if name in _BODIES:
         return 'body-sheet'
-    if name in _DETAILS:
-        return 'Detail'
+    if name == _FACE:
+        return 'face-sheet'
+    if name == _HAIR:
+        return 'hair-sheet'
+    if name in _EYES:
+        return 'eyes-sheet'
+    if name in ('icons/mob/human/hair_masks.dmi', 'icons/mob/human/species/hair_gradients.dmi'):
+        # Alpha/cutout masks are not worn hair art. Their matching pixels cannot
+        # establish a hair mesh; veto the key if also used in a positive source.
+        return 'veto'
     if name in _EFFECTS or '/mob/inhands/' in name:
         return 'Overlay'
     if name.startswith('modular_bandastation/objects/icons/onbody/'):
@@ -66,6 +82,20 @@ def tag(kind, state):
     if kind == 'body-sheet':
         match = _BODY.fullmatch(state)
         return ('Body', _REGIONS[match[1]]) if match else None
+    if kind == 'face-sheet':
+        if state.startswith('hair_'):
+            if _FLAT_STOCK_HAIR.fullmatch(state):
+                return ('Detail', 'None')
+            return ('Hair', 'None')
+        if state.startswith('facial_'):
+            return ('FacialHair', 'None')
+        if state.startswith('lips_'):
+            return ('Lips', 'None')
+        return ('Detail', 'None')
+    if kind == 'hair-sheet':
+        return ('Hair', 'None') if state and state != 'bald' else ('Detail', 'None')
+    if kind == 'eyes-sheet':
+        return ('Eyes', 'None') if state else ('Detail', 'None')
     return (kind, 'None') if kind and kind != 'veto' else None
 
 
@@ -114,9 +144,17 @@ def merge(table, key, label, mask, views):
         table[key] = (label, mask, views) if label is not None else None
         return
     prev = table[key]
-    if prev is None or prev[0] != label:
+    if prev is None or label is None:
         table[key] = None
         return
+    if prev[0] != label:
+        if prev[0][0] in _FACE_ROLES and label[0] in _FACE_ROLES:
+            # A mark shared by hair and a face/accessory is still valid visible
+            # artwork, but cannot identify a 3D hair shell. Keep it flat.
+            label = ('Detail', 'None')
+        else:
+            table[key] = None
+            return
     complete = tuple(a if a == b else UNKNOWN_VIEW for a, b in zip(prev[2], views))
     table[key] = (label, prev[1] | mask, complete)
 
@@ -136,7 +174,26 @@ def collect(root):
                     mask = sum(1 << d for d, h in enumerate(group) if key == h) if len(group) != 1 else 255
                     merge(table, key, label, mask, views)
     pixel_key.cache_clear()
-    return {key: entry for key, entry in table.items() if entry is not None}
+    # Same live image can be shared by several hairstyles (with incompatible
+    # opposite sides). Promote an entire set of *matching* cardinal views or
+    # none of them, so ordinary turns cannot switch that cut between separate
+    # geometry and flat art. A genuinely blank view is valid; an unresolvable
+    # or semantically conflicting view is not. Diagonal hashes also carry this
+    # same cardinal group, and never license arbitrary side pixels.
+    def whole_hair_group(entry):
+        group = entry[2]
+        if UNKNOWN_VIEW in group:
+            return False
+        for h in group:
+            if not h:
+                continue
+            other = table.get(h)
+            if not other or other[0] != ('Hair', 'None') or other[2] != group:
+                return False
+        return True
+    return {key: (('Detail', 'None'), entry[1], entry[2])
+            if entry[0][0] == 'Hair' and not whole_hair_group(entry) else entry
+            for key, entry in table.items() if entry is not None}
 
 
 def write_table(table, output):
