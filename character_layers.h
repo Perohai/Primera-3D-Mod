@@ -208,13 +208,24 @@ inline constexpr NativeIris irisAt(unsigned side,int x,int y) {
     if (!eyeTexel(side,x,y)) return NativeIris::None;
     return x == irisX(NativeIris::Left,side) ? NativeIris::Left : NativeIris::Right;
 }
+inline constexpr uint16_t eyeZoneBit(NativeIris iris,unsigned side,int x,int y) {
+    const int ix=irisX(iris,side),dx=x-ix,dy=y-6;
+    return ix>=0&&dx>=-1&&dx<=1&&dy>=-1&&dy<=1?uint16_t(1u<<((dy+1)*3+dx+1)):0;
+}
+inline constexpr uint16_t eyeCenterBit=1u<<4,allEyeZoneBits=0x1ffu;
 inline constexpr bool eyeArtZone(unsigned side,int x,int y) {
-    if(y<5||y>7)return false;
-    for(auto iris:{NativeIris::Left,NativeIris::Right}) {
-        const int ix=irisX(iris,side);
-        if(ix>=0&&x>=ix-1&&x<=ix+1)return true;
-    }
-    return false;
+    return eyeZoneBit(NativeIris::Left,side,x,y)||eyeZoneBit(NativeIris::Right,side,x,y);
+}
+enum FaceCover : uint8_t { NoseCover=1, MouthCover=2, AllFaceCover=3 };
+inline constexpr uint8_t faceZone(unsigned side,int x,int y) {
+    if(side==0)
+        return uint8_t((x>=15&&x<=16&&y>=6&&y<=7?NoseCover:0)|
+                       (x>=14&&x<=17&&y>=8&&y<=9?MouthCover:0));
+    const bool profile=side==2?(x>=18&&x<=19):side==3?(x>=12&&x<=13):false;
+    return profile?uint8_t((y==7?NoseCover:0)|(y>=8&&y<=9?MouthCover:0)):0;
+}
+inline constexpr int featureX(unsigned side) {
+    return side==0?15:side==2?18:side==3?13:-1;
 }
 // The canonical one-texel receipt at y=6 remains untouched. The otherwise
 // unused eye row has two 11x7 material glyphs for the fitted eye surfaces.
@@ -334,6 +345,12 @@ struct Input {
     uint8_t approximateColorSides = 0; // separately audited neutral accent omission, exact alpha
     bool detailedEye = false; // positively proven open-iris styling; otherwise native-colour crease
     uint8_t unresolvedAlternateSides = 0; // separate exact-art proof for neutral accessory gate
+    // Approved all-source same-native hair alias consensus. These masks
+    // contain the UNION of actual source alpha in the target face zones,
+    // not a reconstructed hairstyle or invented alternate texture.
+    uint8_t consensusCoverSides = 0;
+    std::array<std::array<uint16_t,2>,4> consensusEyeCover{};
+    std::array<uint8_t,4> consensusFaceCover{};
 };
 struct Atlas {
     std::vector<unsigned char> rgba; // top-down, straight alpha, not BGRA or premultiplied
@@ -345,7 +362,10 @@ struct Atlas {
     std::array<unsigned,4> approximateRoles{}; // per-side material rows with borrowed, not exact art
     std::array<unsigned,4> approximateColorRoles{}; // proven mask, neutral unseen accents
     std::array<uint8_t,4> detailedEyeSides{}; // actual detailed iris bits (Left=1, Right=2)
-    bool eyeAreaCovered = false; // other material overlaps possible head/eye zone
+    bool eyeAreaCovered = false; // any actual material overlaps a possible eye zone
+    std::array<std::array<uint16_t,2>,4> eyeCover{}; // any-alpha union for neutral art
+    std::array<std::array<uint16_t,2>,4> eyeClip{}; // opaque or unresolved neighbor for observed iris
+    std::array<uint8_t,4> faceCover{}; // exact or conservatively unproved nose/mouth cover
     // A generic cut is allowed only when all visible sources in that slot
     // independently agree. Exact old layers and conflicting cuts keep the
     // pre-existing generic geometry, never grant a new material or region.
@@ -361,18 +381,43 @@ inline bool hasEyeArtwork(const Atlas &atlas,unsigned side,NativeIris iris) {
     return atlas.rgba[(size_t(eyeRow*cell+eyeArtY+3)*width+side*cell+eyeArtX(iris)+5)*4+3]>8;
 }
 inline void writeEyeArtwork(Atlas &atlas,unsigned side,NativeIris iris,
-                            const unsigned char *color,const EyePalette &palette) {
+                            const unsigned char *color,const EyePalette &palette,uint16_t cover=0) {
     if(side>=4 || iris==NativeIris::None || !color || color[3]<=8) return;
     constexpr const char *glyph[eyeArtHeight] = {
         "...OOOOO...","..OWIIIWO..",".OWWIPIWWO.","OWWIIPIIWWO",
         ".OWWIPIWWO.","..OWIIIWO..","...OOOOO..."
     };
     for(unsigned y=0;y<eyeArtHeight;++y) for(unsigned x=0;x<eyeArtWidth;++x) {
-        const char ch=palette.detailed ? glyph[y][x] : (y==3 && x>=3 && x<=7 ? 'I' : '.');
+        char ch=palette.detailed ? glyph[y][x] : (y==3 && x>=3 && x<=7 ? 'I' : '.');
+        // The fitted glyph is wider than the single received texel. Outer
+        // synthetic edge columns/rows may fall into an adjacent source
+        // hair pixel; clip only that edge. The central received iris uses
+        // its exact native cover/blend, never this approximation.
+        const int dx=x<2?-1:x>=9?1:0,dy=y==0?-1:y==6?1:0;
+        if((dx||dy)&&(cover&(1u<<((dy+1)*3+dx+1))))ch='.';
         const unsigned char *src = ch=='I' ? color : ch=='O' ? palette.outline.data() :
             ch=='W' ? palette.sclera.data() : ch=='P' ? palette.pupil.data() : nullptr;
         auto *dst=eyeArtPixel(atlas,side,iris,x,y);
         if(src)std::copy_n(src,4,dst);
+        else std::fill_n(dst,4,uint8_t(0));
+    }
+}
+
+inline constexpr unsigned mouthArtX=11,mouthArtY=22,mouthArtWidth=11,mouthArtHeight=5;
+inline void writeMouthArtwork(Atlas &atlas,const unsigned char *skin) {
+    if(!skin||skin[3]<=8)return;
+    // Generic closed mouth, no expression or guessed makeup. Derive its
+    // small neutral shades entirely from actual observed visible head skin.
+    EyeRGBA lip{{uint8_t(skin[0]*.84f),uint8_t(skin[1]*.73f),uint8_t(skin[2]*.70f),255}};
+    EyeRGBA line{{uint8_t(skin[0]*.60f),uint8_t(skin[1]*.47f),uint8_t(skin[2]*.45f),255}};
+    constexpr const char *glyph[mouthArtHeight] = {
+        "...........","..SSSSSSS..",".SLLLLLLLS.","..SSSSSSS..","..........."
+    };
+    for(unsigned y=0;y<mouthArtHeight;++y)for(unsigned x=0;x<mouthArtWidth;++x) {
+        auto *dst=atlas.rgba.data()+(size_t(eyeRow*cell+mouthArtY+y)*width+mouthArtX+x)*4;
+        const char ch=glyph[y][x];
+        if(ch=='L')std::copy_n(line.data(),4,dst);
+        else if(ch=='S')std::copy_n(lip.data(),4,dst);
         else std::fill_n(dst,4,uint8_t(0));
     }
 }
@@ -534,10 +579,29 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
             if (l.unprovenEyeSides & (1u<<side)) {
                 for (auto iris : {NativeIris::Left,NativeIris::Right}) {
                     const int x=irisX(iris,side);
-                    if (x>=0)
+                    if(x<0)continue;
+                    std::fill_n(result.rgba.data()+
+                        (size_t(eyeRow*cell+6)*width+side*cell+unsigned(x))*4,4,uint8_t(0));
+                    if(l.hint.role!=Role::Body&&!l.eyePatch) {
+                        result.eyeCover[side][unsigned(iris)-1]|=allEyeZoneBits;
+                        result.eyeClip[side][unsigned(iris)-1]|=allEyeZoneBits;
+                    }
+                }
+                if(l.hint.role!=Role::Body&&!l.eyePatch)result.faceCover[side]|=AllFaceCover;
+            }
+            if(l.consensusCoverSides&(1u<<side)) {
+                for(auto iris:{NativeIris::Left,NativeIris::Right}) {
+                    const int x=irisX(iris,side);
+                    if(x<0)continue;
+                    const auto mask=l.consensusEyeCover[side][unsigned(iris)-1];
+                    result.eyeCover[side][unsigned(iris)-1]|=mask;
+                    result.eyeClip[side][unsigned(iris)-1]|=mask;
+                    if(mask&eyeCenterBit)
                         std::fill_n(result.rgba.data()+
                             (size_t(eyeRow*cell+6)*width+side*cell+unsigned(x))*4,4,uint8_t(0));
+                    if(mask)result.eyeAreaCovered=true;
                 }
+                result.faceCover[side]|=l.consensusFaceCover[side];
             }
             if (!image)
                 continue;
@@ -571,9 +635,21 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                     if (px < 0 || py < 0 || px >= int(cell) || py >= int(cell))
                         return false; // Never silently lose extended/transformed art.
                     const size_t offset = size_t(py) * width + side * cell + unsigned(px);
-                    if(!result.eyeAreaCovered && !l.eyePatch && l.hint.role!=Role::Body &&
-                            eyeArtZone(side,px,py))
-                        result.eyeAreaCovered=true;
+                    if(!l.eyePatch && l.hint.role!=Role::Body) {
+                        for(auto iris:{NativeIris::Left,NativeIris::Right}) {
+                            const auto mask=eyeZoneBit(iris,side,px,py);
+                            if(mask) {
+                                result.eyeCover[side][unsigned(iris)-1]|=mask;
+                                // A known translucent lens remains an exact
+                                // source-over material (including white and
+                                // pupil), not an opaque missing glyph edge.
+                                if(alpha*255.f>=254.5f)
+                                    result.eyeClip[side][unsigned(iris)-1]|=mask;
+                                result.eyeAreaCovered=true;
+                            }
+                        }
+                        result.faceCover[side]|=faceZone(side,px,py);
+                    }
                     unsigned target = baseRow;
                     if (isFlatDetail(l.hint.role))
                         target = surface[offset];
@@ -766,7 +842,7 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
         const auto *color=result.rgba.data()+(size_t(eyeRow*cell+6)*width+side*cell+unsigned(x))*4;
         if(color[3]<=8)continue;
         const auto &p=eyePalettes[side][unsigned(iris)-1];
-        writeEyeArtwork(result,side,iris,color,p);
+        writeEyeArtwork(result,side,iris,color,p,result.eyeClip[side][unsigned(iris)-1]);
         if(p.detailed)result.detailedEyeSides[side]|=uint8_t(iris);
     }
     out = std::move(result); // atomic replacement; a rejected candidate cannot corrupt a prior atlas.

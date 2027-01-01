@@ -443,18 +443,17 @@ template<class Emit> inline void emitEyes(Mask parts, EyeSource negativeX,
     constexpr float inner=.22f, seam=.47f, bend=1.f-detail::shapes[static_cast<unsigned>(Part::Head)].chamfer, outer=.80f;
     auto eye = [&](bool positive, EyeSource source, Side profileSide, EyeSource profileBit) {
         const bool front=has(source,EyeSource::Front), profile=has(source,profileBit);
-        if (front && profile) {
-            // The eye is one continuous image across three small facets;
-            // the iris straddles the seam instead of stamping two eyes.
-            // The first shallow bevel meets the head's real chamfer; the
-            // last lies directly against it. Neither bevel faces rear.
+        if (front) {
+            // Front proof and front+profile proof use *identical* fitted
+            // surfaces and glyph proportions. A neutral front counterpart
+            // must not appear smaller than the observed anatomical eye.
+            // The three strips form one continuous iris across the shallow
+            // bevels. Front-only strips all sample Front; the renderer
+            // admits them only from the forward cone, not side/rear.
+            const Side outerSource=profile?profileSide:Side::Front;
             patch(Side::Front,positive,inner,seam,.035f,.105f,0.f,5.f);
-            patch(profileSide,positive,seam,bend,.105f,.025f,5.f,7.f);
-            patch(profileSide,positive,bend,outer,.025f,.025f,7.f,10.f);
-        } else if (front) {
-            // Front-only proof (incl. optional neutral anatomical eye)
-            // uses the complete glyph, never half an eye or a side stamp.
-            patch(Side::Front,positive,inner,.665f,.035f,.035f,0.f,10.f);
+            patch(outerSource,positive,seam,bend,.105f,.025f,5.f,7.f);
+            patch(outerSource,positive,bend,outer,.025f,.025f,7.f,10.f);
         } else if (profile) {
             // A real exposed profile remains visible even when its front
             // counterpart is unproved; fit it only on the true chamfer.
@@ -463,5 +462,61 @@ template<class Emit> inline void emitEyes(Mask parts, EyeSource negativeX,
     };
     eye(false,negativeX,Side::Right,EyeSource::Right);
     eye(true,positiveX,Side::Left,EyeSource::Left);
+}
+// Generic face surfaces belong to the same positively proven bare head.
+// These are stylistic neutral features, never decoded hidden anatomy.
+namespace detail {
+constexpr Point facePoint(float x,float z,float offset) {
+    const auto &head=shapes[static_cast<unsigned>(Part::Head)];
+    unsigned k=0;
+    while(k+2<head.n && z>head.rings[k+1].z) ++k;
+    const auto &a=head.rings[k],&b=head.rings[k+1];
+    const float t=clamp((z-a.z)/(b.z-a.z),0.f,1.f);
+    // Features near the centre of the face are all within the flat front
+    // of each tapered ring. Follow the same surface, not a detached box.
+    return {x,lerp(a.y+a.d,b.y+b.d,t)+offset,z};
+}
+}
+template<class Emit> inline void emitNose(Mask parts,unsigned sides,Emit &&emit) {
+    if (!(parts&bit(Part::Head)) || !(sides&1u)) return;
+    // Narrow neutral bridge, short rounded tip and underside. The native
+    // actual regional head material supplies skin colour; no new nose tint.
+    constexpr float top=26.64f,tip=25.72f,bottom=25.43f;
+    auto p=[](float x,float z,float d){return detail::facePoint(x,z,d);};
+    auto face=[&](Side side,Point a,Point b,Point c,Point d,float shade){
+        const float u=side==Side::Right?18.5f:side==Side::Left?13.5f:15.5f;
+        const UV uv{u/32.f,7.5f/32.f};
+        emit(Face{Part::Head,side,{a,b,c,d},{uv,uv,uv,uv},shade});
+    };
+    constexpr float bridge=.18f,peak=.31f,base=.24f;
+    constexpr float tipDepth=.39f;
+    face(Side::Front,p(peak,tip,tipDepth),p(-peak,tip,tipDepth),
+         p(-bridge,top,.035f),p(bridge,top,.035f),.99f);
+    face(Side::Front,p(base,bottom,.05f),p(-base,bottom,.05f),
+         p(-peak,tip,tipDepth),p(peak,tip,tipDepth),.84f);
+    if(sides&4u) {
+        face(Side::Right,p(-peak,tip,tipDepth),p(-.57f,tip,.025f),
+             p(-.36f,top,.025f),p(-bridge,top,.035f),.88f);
+        face(Side::Right,p(-base,bottom,.05f),p(-.42f,bottom,.025f),
+             p(-.57f,tip,.025f),p(-peak,tip,tipDepth),.84f);
+    }
+    if(sides&8u) {
+        face(Side::Left,p(.57f,tip,.025f),p(peak,tip,tipDepth),
+             p(bridge,top,.035f),p(.36f,top,.025f),.91f);
+        face(Side::Left,p(.42f,bottom,.025f),p(base,bottom,.05f),
+             p(peak,tip,tipDepth),p(.57f,tip,.025f),.86f);
+    }
+}
+template<class Emit> inline void emitMouth(Mask parts,unsigned sides,Emit &&emit) {
+    if (!(parts&bit(Part::Head)) || !(sides&1u)) return;
+    // A small, closed neutral lip line. The existing atlas carries a
+    // skin-derived 11x5 mouth glyph, or actual proven native lip color.
+    constexpr float w=.78f,lo=24.62f,hi=25.04f;
+    const Face f{Part::Head,Side::Front,
+        {detail::facePoint(w,lo,.035f),detail::facePoint(-w,lo,.035f),
+         detail::facePoint(-w,hi,.035f),detail::facePoint(w,hi,.035f)},
+        {{21.5f/32.f,26.5f/32.f},{11.5f/32.f,26.5f/32.f},
+         {11.5f/32.f,22.5f/32.f},{21.5f/32.f,22.5f/32.f}},.98f};
+    emit(f);
 }
 } // namespace CharacterModel

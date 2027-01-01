@@ -33,7 +33,7 @@ static EyeQaAtlas readEyeQaAtlas(const CharacterAppearance* actor) {
                 const unsigned start=eyeQaAnatomical(unsigned(patch))?17u:1u;
                 const unsigned index=(y-qaEyeY)*qaEyeW+x-start;
                 memcpy(out.patches[patch].data()+4*index,src,4);
-            }else if(rgba>>24)++out.other;
+            }else if((rgba>>24)&&!(side==0&&x>=11&&x<=21&&y>=22&&y<=26))++out.other;
         }
     }
     return out;

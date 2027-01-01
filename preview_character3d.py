@@ -29,7 +29,7 @@ def sample(layer, side, u, v):
     colours = {
         'body': (202,153,118), 'uniform': (32,125,134), 'outer': (49,70,94),
         'gloves': (155,108,54), 'shoes': (62,61,66), 'headwear': (47,102,112),
-        'eyes': (52,84,66), 'control': (49,70,94),
+        'eyes': (52,84,66), 'nose': (202,153,118), 'mouth': (132,95,80), 'control': (49,70,94),
     }
     c = colours[layer]
     if layer == 'body':
@@ -48,6 +48,20 @@ def sample(layer, side, u, v):
         ch = glyph[gy][gx]
         if ch == '.': return None
         c = {'W':(232,222,204),'P':(28,24,22),'O':(96,68,56),'I':(52,84,66)}[ch]
+        delta=0
+    elif layer == 'nose':
+        # Same observed skin material, represented by the schematic's
+        # synthetic skin sample. Geometry supplies the nose shading.
+        delta=0
+    elif layer == 'mouth':
+        # Neutral face glyph (schematic synthetic skin color).
+        glyph=("...........","...UUUUU...",".UCCCCCCCU.","..LLLLLLL..","....LLL....")
+        gx,gy=x-11,y-22
+        if not 0 <= gx < 11 or not 0 <= gy < 5:
+            return None
+        ch=glyph[gy][gx]
+        if ch=='.': return None
+        c={'U':(160,104,83),'C':(111,84,65),'L':(186,125,99)}[ch]
         delta=0
     elif layer == 'control':
         c=(103,126,145) if y in (10,18) else (49,70,94)
@@ -82,7 +96,7 @@ def raster(faces, angle, dressed, width=208, height=228):
     sy,cy,st,ct=math.sin(yaw),math.cos(yaw),math.sin(tilt),math.cos(tilt)
     sc=6.3
     for layer,_,side,shade,verts in faces:
-        if layer not in ('body','eyes') and not dressed: continue
+        if layer not in ('body','eyes','nose','mouth') and not dressed: continue
         # Match the renderer's outward-face rule, in particular don't show
         # a projected back-facing eye facet at a rear camera angle.
         a,b,d=verts[0],verts[1],verts[3]

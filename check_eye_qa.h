@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "check_eye_shape_qa.h"
+#include "check_face_qa.h"
 
 static bool eyeQaCase(const std::string& name){return name.rfind("eyeqa-",0)==0;}
 // Original raw y6 iris is independent evidence; anatomical material patch

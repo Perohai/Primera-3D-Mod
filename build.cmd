@@ -20,6 +20,10 @@ if not exist "clothing_presets.generated.h" (
     echo Missing clothing preset metadata. Run compile_clothing_presets.py or build.cmd without --code-only first.
     exit /b 1
 )
+if not exist "hair_eye_cover.generated.h" (
+    echo Missing exact hair face-cover metadata. Run build.cmd without --code-only first.
+    exit /b 1
+)
 call views-resource.cmd
 if errorlevel 1 exit /b 1
 call %PRIMERA_CXX% /nologo /W4 /O2 /std:c++17 /EHsc /LD /MT probe.cpp volume.cpp first_person.cpp /Fe"%PRIMERA_OUTPUT_DIR%\scene_probe.dll" /Fo"%PRIMERA_OUTPUT_DIR%\\" /link /OUT:"%PRIMERA_OUTPUT_DIR%\scene_probe.dll" "%PRIMERA_OUTPUT_DIR%\views.res" d3d9.lib d3dcompiler.lib user32.lib

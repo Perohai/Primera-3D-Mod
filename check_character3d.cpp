@@ -32,6 +32,16 @@ Faces eyes(Mask mask, EyeSource negativeX, EyeSource positiveX) {
     emitEyes(mask,negativeX,positiveX,[&](const Face& f) { rows.push_back(f); });
     return rows;
 }
+Faces nose(Mask mask,unsigned sides) {
+    Faces rows;
+    emitNose(mask,sides,[&](const Face& f){rows.push_back(f);});
+    return rows;
+}
+Faces mouth(Mask mask,unsigned sides) {
+    Faces rows;
+    emitMouth(mask,sides,[&](const Face& f){rows.push_back(f);});
+    return rows;
+}
 Faces garment(Kind kind, Mask mask) {
     Faces rows;
     CharacterClothing::emit(kind, mask, [&](const Face& f) { rows.push_back(f); });
@@ -128,7 +138,7 @@ void run() {
     const auto frontOnly=eyes(allParts,EyeSource::Front,EyeSource::None);
     const auto profileOnly=eyes(allParts,EyeSource::Right,EyeSource::None);
     const auto neutralPair=eyes(allParts,lr,EyeSource::Front);
-    require(frontOnly.size()==1 && profileOnly.size()==1 && neutralPair.size()==4 &&
+    require(frontOnly.size()==3 && profileOnly.size()==1 && neutralPair.size()==6 &&
             eyes(allParts,EyeSource::None,EyeSource::Left).size()==1,"eye directions are not independent");
     const Side expectedSide[]={Side::Front,Side::Right,Side::Right,Side::Front,Side::Left,Side::Left};
     for(size_t i=0;i<ocular.size();++i)
@@ -168,7 +178,27 @@ void run() {
     auto fullGlyph = [&](const Face &f) {
         require(std::abs(f.uv[1].u-f.uv[0].u)==10.f/32.f,"one-sided eye did not use full material glyph");
     };
-    fullGlyph(frontOnly.front());fullGlyph(profileOnly.front());fullGlyph(neutralPair.back());
+    fullGlyph(profileOnly.front());
+    // Front-only eyes (neutral or exact) differ solely in material source,
+    // never geometry or UV footprint. Mirrors of the paired eye remain
+    // exactly equal in the front projection apart from actual occlusion.
+    for(unsigned i=0;i<3;++i) {
+        require(frontOnly[i].side==Side::Front && neutralPair[3+i].side==Side::Front,
+                "front-only eye gained another native direction");
+        for(unsigned j=0;j<4;++j) {
+            const auto &a=ocular[i].p[j],&b=frontOnly[i].p[j];
+            const auto &c=ocular[3+i].p[j],&d=neutralPair[3+i].p[j];
+            require(a.x==b.x&&a.y==b.y&&a.z==b.z&&c.x==d.x&&c.y==d.y&&c.z==d.z,
+                    "neutral or exact front-only eye changed fitted footprint");
+            require(ocular[i].uv[j].u==frontOnly[i].uv[j].u && ocular[i].uv[j].v==frontOnly[i].uv[j].v &&
+                    ocular[3+i].uv[j].u==neutralPair[3+i].uv[j].u && ocular[3+i].uv[j].v==neutralPair[3+i].uv[j].v,
+                    "front-only eye changed complete glyph proportions");
+            // Winding is reversed on the mirrored eye.
+            const unsigned k=(j==0?1:j==1?0:j==2?3:2);
+            const auto &m=ocular[3+i].p[k];
+            require(a.x==-m.x&&a.y==m.y&&a.z==m.z,"paired eye geometry not mirror symmetric");
+        }
+    }
     auto same = [](const Face &a,unsigned i,const Face &b,unsigned j) {
         return a.p[i].x==b.p[j].x && a.p[i].y==b.p[j].y && a.p[i].z==b.p[j].z &&
                a.uv[i].u==b.uv[j].u && a.uv[i].v==b.uv[j].v;
@@ -176,6 +206,36 @@ void run() {
     for(unsigned i=0;i<2;++i) {
         require(same(ocular[i],1,ocular[i+1],0) && same(ocular[i],2,ocular[i+1],3),"negative eye cracked at material seam");
         require(same(ocular[3+i],0,ocular[4+i],1) && same(ocular[3+i],3,ocular[4+i],2),"positive eye cracked at material seam");
+    }
+    const auto noseFaces=nose(allParts,13), mouthFaces=mouth(allParts,1);
+    checkFaces(noseFaces,bit(Part::Head),true);
+    checkFaces(mouthFaces,bit(Part::Head),true);
+    require(noseFaces.size()==6 && mouthFaces.size()==1,"base face geometry not compact");
+    require(nose(lowerBody,13).empty() && mouth(lowerBody,1).empty(),"self view drew face features");
+    require(nose(allParts,12).empty() && mouth(allParts,12).empty(),"side-only source fabricated front face");
+    require(nose(allParts,1).size()==2 && nose(allParts,5).size()==4 &&
+            nose(allParts,9).size()==4,"nose sides not independently gated");
+    for(const auto &f:noseFaces) {
+        require(f.side==Side::Front||f.side==Side::Right||f.side==Side::Left,"nose exposed rear/cap");
+        const float u=f.side==Side::Right?18.5f:f.side==Side::Left?13.5f:15.5f;
+        for(unsigned j=0;j<4;++j) {
+            const auto &q=f.p[j];const auto &uv=f.uv[j];
+            const auto basePoint=detail::facePoint(q.x,q.z,0.f);
+            require(std::abs(q.x)<.60f && q.z>25.40f && q.z<26.70f &&
+                    q.y-basePoint.y>.01f && q.y-basePoint.y<.40f,"detached or oversize nose");
+            require(uv.u==u/32.f && uv.v==7.5f/32.f,"nose sampled unrelated skin material");
+        }
+    }
+    for(const auto &f:mouthFaces) {
+        require(f.side==Side::Front,"synthetic mouth leaked side/rear");
+        for(unsigned j=0;j<4;++j) {
+            const auto &q=f.p[j];const auto &uv=f.uv[j];
+            const auto basePoint=detail::facePoint(q.x,q.z,0.f);
+            require(std::abs(q.x)<.80f && q.z>24.60f && q.z<25.06f &&
+                    q.y-basePoint.y>.02f && q.y-basePoint.y<.05f,"detached or oversize mouth");
+            require((uv.u==11.5f/32.f||uv.u==21.5f/32.f) &&
+                    (uv.v==22.5f/32.f||uv.v==26.5f/32.f),"mouth escaped its own glyph");
+        }
     }
     const auto head=body(bit(Part::Head));
     Faces rectangular;
@@ -257,12 +317,13 @@ int main(int argc, char** argv) {
         if (argc==2 && std::strcmp(argv[1],"--dump")==0) {
             dump("body",body(allParts));
             dump("eyes",eyes(allParts,EyeSource::Front|EyeSource::Right,EyeSource::Front|EyeSource::Left));
+            dump("nose",nose(allParts,13)); dump("mouth",mouth(allParts,1));
             dump("uniform",garment(Kind::Uniform,allParts));
             dump("outer",garment(Kind::Outer,allParts)); dump("shoes",garment(Kind::Shoes,allParts));
             dump("gloves",garment(Kind::Gloves,allParts)); dump("headwear",garment(Kind::Headwear,allParts));
             dump("control",control(allParts));
         } else if (argc==1) {
-            std::puts("3D humanoid: regional body, native eye facets, garments and control, atlas colours and cutouts, nondegenerate faces, UV bounds and self masks OK");
+            std::puts("3D humanoid: regional body, native eyes and neutral face, garments and control, atlas colours and cutouts, nondegenerate faces, UV bounds and self masks OK");
         } else {
             std::fputs("Usage: check_character3d [--dump]\n",stderr); return 2;
         }

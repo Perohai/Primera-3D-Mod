@@ -26,6 +26,7 @@
 #include "character_clothing.h"
 #include "character_hair.h"
 #include "character_layers.h"
+#include "hair_eye_cover.h"
 #include "character_presets.h"
 #include "geometry.generated.h"
 #include "metal.generated.h"
@@ -230,6 +231,7 @@ struct CharacterAppearance {
                               eyePositive = CharacterModel::EyeSource::None;
     CharacterLayers::NativeIris neutralEye = CharacterLayers::NativeIris::None;
     std::array<uint8_t,4> detailedEyeSides{};
+    unsigned noseSides=0,mouthSides=0; // positively uncovered artistic base face
     unsigned roles = 0, regions = 0, checked = 0, presetRoles = 0;
     std::array<unsigned,4> approximateColorRoles{}, borrowedGarmentRoles{};
     uint64_t sourceHash = 0;
@@ -906,6 +908,43 @@ static bool potentialIrisCover(const CharacterLayers::Input &l,const Texture &t)
     return false;
 }
 
+// Extras are drawn separately from the body. A disjoint native canvas
+// cannot cover a face. Otherwise require its actual visible pixels and
+// every actual renderer alternate to be independently clear; do not assume
+// an unresolved held/status alternate leaves a synthetic nose/mouth open.
+// This proof runs only on an appearance cache miss.
+static bool extraFaceClear(const Sprite &s,const Texture &t,const AtomAnchor &anchor,const float *matrix) {
+    using namespace CharacterLayers;
+    const float dx=s.x-anchor.x,dy=s.y-anchor.y;
+    if(!std::isfinite(dx)||!std::isfinite(dy))return false;
+    if(dx+t.w<=7.f||dx>=25.f||dy+t.h<=3.f||dy>=11.f)return true;
+    if(dx!=std::floor(dx)||dy!=std::floor(dy)||!identityEyeMatrix(matrix)||
+            std::abs(dx)>1024.f||std::abs(dy)>1024.f||t.w>512||t.h>512||
+            t.rgba.size()!=size_t(t.w)*t.h*4)return false;
+    auto clear=[&](const unsigned char *rgba) {
+        for(int y=3;y<=10;++y)for(int x=7;x<=24;++x) {
+            int px=x-int(dx),py=y-int(dy);
+            if(px>=0&&py>=0&&px<int(t.w)&&py<int(t.h)&&rgba[(size_t(py)*t.w+px)*4+3])
+                return false;
+        }
+        return true;
+    };
+    if(!clear(t.rgba.data()))return false;
+    if(t.singleDirectionArt)return true;
+    if(t.characterHint.role!=Role::Overlay||t.w!=32||t.h!=32||!t.directions||t.directions->dirs!=4)
+        return false;
+    const auto &views=DirectionalViews::index();
+    std::vector<unsigned char> decoded;
+    for(unsigned side=0;side<4;++side) {
+        const auto want=expectedViewHash(t.characterHint,side);
+        const auto at=views.offset(*t.directions,side);
+        if(!at) {if(want!=0)return false;continue;}
+        if(!want||want==ambiguousView||!views.decode(at,1024,decoded)||
+                fingerprint32(decoded.data())!=want||!clear(decoded.data()))return false;
+    }
+    return true;
+}
+
 // Only the visible, already-decoded MapIcon layers are inputs. Type 1 alone
 // also includes animals, vehicles' occupants, ghosts and disguises and is not
 // evidence of a human. A real body atlas must contain a recognised torso.
@@ -963,6 +1002,8 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.approximateColorRoles = cache.borrowedGarmentRoles = {};
     cache.neutralEye=NativeIris::None;
     cache.detailedEyeSides={};
+    cache.noseSides=cache.mouthSides=0;
+    bool faceExtrasUncertain=false;
     unsigned facingMask = 0xff, garmentMask = 0xff;
     std::vector<Input> layers;
     std::vector<const Texture *> sources;
@@ -999,6 +1040,11 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         const bool provenEye = nativeCharacterEye(s,*t,base.anchor,nativeBodyFacing);
         if (extraCharacterLayer(s,*t,base.anchor,nativeBodyFacing)) {
             cache.hasExtras = true;
+            // Ordinary visible held art away from the face need not erase
+            // its base nose/mouth. A potential head cover or unreliable
+            // extra transform cannot prove an uncovered synthetic feature.
+            if(!faceExtrasUncertain&&!extraFaceClear(s,*t,base.anchor,matrix))
+                faceExtrasUncertain=true;
             continue;
         }
         // A proven recoloured worn layer may inherit the owner's speech
@@ -1232,9 +1278,25 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         }
         const auto role = t.characterHint.role;
         auto unprovedCover = [&] {
-            layers[n].unresolvedAlternateSides |= uint8_t(1u<<side);
-            if (potentialIrisCover(layers[n],t))
-                layers[n].unprovenEyeSides |= uint8_t(1u<<side);
+            auto &layer=layers[n];
+            layer.unresolvedAlternateSides |= uint8_t(1u<<side);
+            // Seven exact pinned same-cardinal hair aliases have complete
+            // global source-cover consensus. They still have NO unique
+            // alternate hairstyle. Use only the union of actual possible
+            // eye/face alpha at the known target coordinates, not guessed art.
+            const auto &received=sprites[entries[nativeOrder[n]]];
+            if(role==Role::Detail&&cardinalBody&&nativeBodyFacing==(1u<<nativeSide)&&
+                    received.x==base.anchor.x&&received.y==base.anchor.y&&identityEyeMatrix(layer.matrix)) {
+                const auto proof=HairEyeCover::find(t.hash,t.w,t.h,nativeSide,side);
+                if(proof.valid) {
+                    layer.consensusCoverSides|=uint8_t(1u<<side);
+                    layer.consensusEyeCover[side]={{proof.left,proof.right}};
+                    layer.consensusFaceCover[side]=proof.face;
+                    return;
+                }
+            }
+            if (potentialIrisCover(layer,t))
+                layer.unprovenEyeSides |= uint8_t(1u<<side);
         };
         if (role == Role::Unknown || eyeLiveOnly[n]) {
             unprovedCover();
@@ -1343,32 +1405,62 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     // plausible head cover or abnormal face mark, or unresolved extras.
     if(cardinalBody && (nativeSide==2||nativeSide==3) &&
             nativeBodyFacing==(1u<<nativeSide) && (atlas.regions&regularBody)==regularBody &&
-            !atlas.eyeAreaCovered && !cache.hasExtras) {
+            !faceExtrasUncertain) {
         const auto nearIris=nativeSide==2?NativeIris::Left:NativeIris::Right;
         const auto farIris=nativeSide==2?NativeIris::Right:NativeIris::Left;
         bool safe=atlas.detailedEyeSides[0]==uint8_t(nearIris) &&
             (atlas.detailedEyeSides[nativeSide]&uint8_t(nearIris)) &&
-            !hasEyeArtwork(atlas,0,farIris);
+            !hasEyeArtwork(atlas,0,farIris) &&
+            !(atlas.eyeCover[0][unsigned(nearIris)-1]&eyeCenterBit) &&
+            !(atlas.eyeCover[0][unsigned(farIris)-1]&eyeCenterBit);
         for(size_t n=0;safe&&n<layers.size();++n) {
             const auto &l=layers[n];
             if(l.hint.role==Role::Body||l.eyePatch)continue;
-            // A positively known short hairstyle or harmless facial detail
-            // is not itself an occluder: permit only exact all-cardinal art
-            // and no actual source pixels in either glyph's eye-band.
-            // Helmets, noncanonical eye states, and unknown marks still
-            // cannot authorize an artistic second eye.
+            // Exact hair or known non-covering facial detail may overlap
+            // only an edge of the enlarged synthetic glyph. Both central
+            // texels must be proven open; the edge opacity is clipped.
+            // Unknown alts can use only the explicit source-cover consensus.
             if(l.hint.role==Role::Headwear || l.hint.role==Role::Control || l.hint.role==Role::Eyes ||
                     sources[n]->characterHint.role==Role::Unknown)
                 safe=false;
             else if((isFlatDetail(l.hint.role)||l.hint.role==Role::Hair||potentialIrisCover(l,*sources[n]))&&
-                    (l.unresolvedAlternateSides||l.approximateSides||l.approximateColorSides))
+                    ((l.unresolvedAlternateSides & (1u|4u|8u) & ~l.consensusCoverSides)||
+                     l.approximateSides||l.approximateColorSides))
                 safe=false;
         }
         if(safe) {
             EyePalette palette;
             palette.detailed=true;
-            writeEyeArtwork(atlas,0,farIris,neutralIrisColor.data(),palette);
+            writeEyeArtwork(atlas,0,farIris,neutralIrisColor.data(),palette,
+                            atlas.eyeCover[0][unsigned(farIris)-1]);
             cache.neutralEye=farIris;
+        }
+    }
+    // A neutral base face is artwork, not a server-provided identity.
+    // Use actual visible skin at the current native front/profile facial
+    // landmarks to authorize this generic nose/closed mouth. A rear-only
+    // receipt or unproved/covered feature grants none. Exact native lips,
+    // beard, hair, helmet and mask material already occupy their face zones
+    // and suppress the generic addition rather than being overwritten.
+    if(cardinalBody&&nativeSide!=1&&nativeBodyFacing==(1u<<nativeSide)&&
+            (atlas.regions&bit(Region::Head))&&!faceExtrasUncertain) {
+        const int x=featureX(nativeSide);
+        auto skinAt=[&](unsigned y,uint8_t cover)->const unsigned char* {
+            if(x<0||(atlas.faceCover[nativeSide]&cover)||
+                    !(atlas.bodySupport[unsigned(Region::Head)-1][nativeSide][y]&(uint32_t(1)<<unsigned(x))))
+                return nullptr;
+            const auto *rgba=atlas.rgba.data()+
+                (size_t(bodyRow(Region::Head)*cell+y)*width+nativeSide*cell+unsigned(x))*4;
+            return rgba[3]>8?rgba:nullptr;
+        };
+        if(skinAt(7,NoseCover)) {
+            for(unsigned side:{0u,2u,3u})if(!(atlas.faceCover[side]&NoseCover))
+                cache.noseSides|=1u<<side;
+            if(!(cache.noseSides&1u))cache.noseSides=0;
+        }
+        if(const auto *skin=skinAt(8,MouthCover);skin&&!(atlas.faceCover[0]&MouthCover)) {
+            writeMouthArtwork(atlas,skin);
+            cache.mouthSides=1u;
         }
     }
     using E = CharacterModel::EyeSource;
@@ -2298,6 +2390,14 @@ static bool nearestNativeCharacterPixel(const Sprite &s, unsigned x, unsigned y,
             ny=6;
         }
     }
+    if(s.character && y/CharacterLayers::cell==CharacterLayers::eyeRow &&
+            nx>=CharacterLayers::mouthArtX&&nx<CharacterLayers::mouthArtX+CharacterLayers::mouthArtWidth&&
+            ny>=CharacterLayers::mouthArtY&&ny<CharacterLayers::mouthArtY+CharacterLayers::mouthArtHeight) {
+        constexpr unsigned cardinalFor[]={0,1,2,3,0,0,1,1};
+        const int native=CharacterLayers::featureX(cardinalFor[s.character->facing&7u]);
+        nx=native>=0?unsigned(native):15u;
+        ny=8;
+    }
     const float nativeX = s.anchor.x + nx + .5f;
     const float nativeY = s.anchor.y + ny + .5f;
     if (!s.appearance)
@@ -2561,8 +2661,21 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
         row = CharacterLayers::bodyRow(characterRegion(face.part));
         emit(face);
     });
+    const bool frontOnlyVisible=eyeY>0.f&&eyeY>=.5f*std::abs(eyeX);
+    const unsigned featureSide=eyeY>=std::abs(eyeX)?1u:(eyeX<0.f?4u:8u);
+    if(eyeY>=0.f&&(actor.noseSides&featureSide)) {
+        row=CharacterLayers::bodyRow(CharacterLayers::Region::Head);
+        CharacterModel::emitNose(parts,actor.noseSides,emit);
+    }
     row = CharacterLayers::eyeRow;
-    CharacterModel::emitEyes(parts, actor.eyeNegative, actor.eyePositive, emit);
+    if(frontOnlyVisible)CharacterModel::emitMouth(parts,actor.mouthSides,emit);
+    using E=CharacterModel::EyeSource;
+    // Front-only evidence uses the same attached shape as the paired eye
+    // for equal frontal proportions. Do not make its outer facets a newly
+    // inferred pure-profile or rear eye.
+    const E left=!frontOnlyVisible&&actor.eyeNegative==E::Front?E::None:actor.eyeNegative;
+    const E right=!frontOnlyVisible&&actor.eyePositive==E::Front?E::None:actor.eyePositive;
+    CharacterModel::emitEyes(parts,left,right,emit);
     auto garment = [&](Role r, Kind k) {
         if (actor.roles & CharacterLayers::bit(r)) {
             row = CharacterLayers::row(r);

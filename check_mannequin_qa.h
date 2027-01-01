@@ -151,7 +151,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
     assert(_wfopen_s(&report,reportPath.c_str(),L"wb")==0&&report);
     fprintf(report,"case\tnative\televation\toctant\tmodel\treason\tactual_facing\tregions\troles\trequire_model\tpick\tvisible\t"
                    "red\tred_largest\tblue\tblue_largest\tgreen\tgreen_largest\tgreen_top\tgreen_bottom\tcyan\tcyan_top\tcyan_bottom\tbbox_top\tbbox_bottom\n");
-    FILE* perf=nullptr; FILE* gags=nullptr; FILE* eyes=nullptr; FILE* eyeRaster=nullptr; FILE* wardrobe=nullptr;
+    FILE* perf=nullptr; FILE* gags=nullptr; FILE* eyes=nullptr; FILE* eyeRaster=nullptr; FILE* wardrobe=nullptr; FILE* face=nullptr; FILE* faceRaster=nullptr;
 #ifndef PRIMERA_GAGS_LEGACY_QA
     bool testedGagsTransitions=false;
 #endif
@@ -187,6 +187,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         const std::wstring wide(name.begin(),name.end());
         const bool isGags=gagsCase(name);
         const bool isEye=eyeQaCase(name);
+        const bool isFace=faceQaCase(name);
         const bool isWardrobe=wardrobeQaCase(name);
         const bool projectionOnly=isWardrobe&&wardrobeFast;
         if(isWardrobe&&!wardrobe){
@@ -201,6 +202,13 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
                 "full-D3D9: visible=rendered foreground pixels; selected captures\n",mode);fclose(mode);
         }
 
+        if(isFace&&!face){
+            const auto path=outputDir+L"\\face.tsv",raster=outputDir+L"\\face-raster.tsv";
+            assert(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES&&GetFileAttributesW(raster.c_str())==INVALID_FILE_ATTRIBUTES);
+            assert(_wfopen_s(&face,path.c_str(),L"wb")==0&&face&&_wfopen_s(&faceRaster,raster.c_str(),L"wb")==0&&faceRaster);
+            fprintf(face,"case\tnative\tmodel\tnose_sides\tmouth_sides\tmouth_rgba\thead_rgba\n");
+            fprintf(faceRaster,"case\televation\toctant\tnose_triangles\tmouth_triangles\tnose_width\tnose_height\tmouth_width\tmouth_height\traster_ab_measured\tnose_diff_pixels\tmouth_diff_pixels\tmouth_focus_pick\n");
+        }
         if(isEye&&!eyes){
             const auto path=outputDir+L"\\eyes.tsv";
             assert(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES);
@@ -280,6 +288,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
         if(isWardrobe)wardrobeOk=writeWardrobeQa(wardrobe,name,native,result,actor,received,targetIndex,targetTexture);
         const auto eyeAtlas=isEye?readEyeQaAtlas(actor.character):EyeQaAtlas{};
         if(isEye)writeEyeQa(eyes,name,native,actor,eyeAtlas);
+        if(isFace)writeFaceQa(face,name,native,actor);
         if(isGags){
             assert(targetTexture);
             writeGagsEvidence(gags,name,native,actor,received[targetIndex],*targetTexture);
@@ -319,6 +328,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
                     auto pixels=captureCharacterTarget(device,observed,model?facing:0,false,label.c_str(),0,&cam,nullptr,
                                                         false,&pick,false);
                     if(isEye)writeEyeRasterQa(eyeRaster,name,elevation,side,observed,cam,eyeAtlas,pixels);
+                    if(isFace)writeFaceRasterQa(device,faceRaster,name,elevation,side,observed,cam,pixels);
                     m=mannequinMasks(pixels,name.rfind("diagnostic-",0)==0||
                         name.rfind("missing-",0)==0||name.rfind("hand-only",0)==0);
                     // Fixed framing, no per-silhouette zoom or crop.
@@ -358,7 +368,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             }
         }
     }
-    assert(reader.pos==bytes.size());fclose(report);if(perf)fclose(perf);if(gags)fclose(gags);if(eyes)fclose(eyes);if(eyeRaster)fclose(eyeRaster);if(wardrobe)fclose(wardrobe);
+    assert(reader.pos==bytes.size());fclose(report);if(perf)fclose(perf);if(gags)fclose(gags);if(eyes)fclose(eyes);if(eyeRaster)fclose(eyeRaster);if(wardrobe)fclose(wardrobe);if(face)fclose(face);if(faceRaster)fclose(faceRaster);
     mannequinPixels.clear();activeCamera=oldCamera;lightWidth=oldWidth;lightHeight=oldHeight;
     enabled=oldEnabled;modelPreference().active=oldActive;modelPreference().facePlayer=oldFace;
     printf("Mannequin QA rendered %u cases (%u 3D, %u native fallback), %u actual camera samples\n",

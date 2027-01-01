@@ -104,7 +104,7 @@ static bool writeWardrobeQa(FILE* report,const std::string& name,unsigned native
                 uint32_t v=0;memcpy(&v,bytes.data()+4*(y*32+x),4);
                 if(y==6&&side==0&&x==14)eyes[0]=v;else if(y==6&&side==0&&x==16)eyes[1]=v;
                 else if(y==6&&side==2&&x==18)eyes[2]=v;else if(y==6&&side==3&&x==13)eyes[3]=v;
-                else if((v>>24)&&eyeQaPatchIndex(side,x,y)<0)++otherEye;
+                else if((v>>24)&&eyeQaPatchIndex(side,x,y)<0&&!faceQaMouthTexel(side,x,y))++otherEye;
             }
         }
     }
