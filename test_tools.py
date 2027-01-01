@@ -40,16 +40,22 @@ class ToolTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(dest.encode('ascii'))
             fixture = Path(folder) / 'fixture'
-            prepare_character_fixture(root, fixture)
-            expected = set(FIXTURE_ASSETS) | {'fixture.dm', 'fixture.dme'}
-            self.assertEqual({p.name for p in fixture.iterdir()}, expected)
-            for dest, relative in FIXTURE_ASSETS.items():
-                self.assertEqual((fixture / dest).read_bytes(), (root / relative).read_bytes())
-            self.assertEqual((fixture / 'fixture.dm').read_bytes(),
-                             (ROOT / 'tests/character_fixture.dm').read_bytes())
-            self.assertFalse((fixture / 'fixture.dmb').exists())
-            with self.assertRaises(FileExistsError):
+            with self.assertRaises(ValueError):
                 prepare_character_fixture(root, fixture)
+            self.assertFalse(fixture.exists()) # reject unexpected art before writing
+            mock_hashes = {dest: hashlib.sha256(dest.encode('ascii')).hexdigest()
+                           for dest in FIXTURE_ASSETS}
+            with mock.patch('create_character_fixture.PINNED_SHA256', mock_hashes):
+                prepare_character_fixture(root, fixture)
+                expected = set(FIXTURE_ASSETS) | {'fixture.dm', 'fixture.dme'}
+                self.assertEqual({p.name for p in fixture.iterdir()}, expected)
+                for dest, relative in FIXTURE_ASSETS.items():
+                    self.assertEqual((fixture / dest).read_bytes(), (root / relative).read_bytes())
+                self.assertEqual((fixture / 'fixture.dm').read_bytes(),
+                                 (ROOT / 'tests/character_fixture.dm').read_bytes())
+                self.assertFalse((fixture / 'fixture.dmb').exists())
+                with self.assertRaises(FileExistsError):
+                    prepare_character_fixture(root, fixture)
 
     def test_package_build_information_and_installer_allowlist(self):
         tree = ElementTree.parse(ROOT/'Installer.wxs')
