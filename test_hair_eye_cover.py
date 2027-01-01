@@ -35,6 +35,10 @@ class HairEyeCover(unittest.TestCase):
         group2[0].putpixel((15,9),(10,20,30,255)) # possible mouth coverage
         self.assertEqual(hair.opacity_union([group1,group2],0,14),1|hair.CENTER)
         self.assertEqual(hair.face_union([group1,group2],0),2)
+        # A real neighboring security collar cannot cover the central mouth.
+        group2[0].putpixel((15,9),(0,0,0,0))
+        group2[0].putpixel((17,9),(10,20,30,255))
+        self.assertEqual(hair.face_union([group1,group2],0),0)
         group2[2].putpixel((19,7),(0,0,0,1))
         self.assertEqual(hair.face_union([group1,group2],2),1)
         self.assertEqual(hair.opacity_union([group1,group2],2,18),1<<8)
@@ -53,10 +57,18 @@ class HairEyeCover(unittest.TestCase):
             synthetic_sheet(root/'modular_bandastation'/'unknown.dmi',[('third',[shared])])
             self.assertEqual(hair.exclusive(root,{key:record},minimum=0),((),9))
 
+    def test_held_clearance_rejects_covered_alternate(self):
+        group=[Image.new('RGBA',(32,32)) for _ in range(4)]
+        for im in group:im.putpixel((17,24),(30,80,120,255))
+        self.assertTrue(hair.held_head_clear(group))
+        group[2].putpixel((14,6),(1,2,3,1))
+        self.assertFalse(hair.held_head_clear(group))
+
     @unittest.skipUnless(ROOT and Path('character_layers.generated.h').is_file(),'set PRIMERA_ROOT and exact character metadata')
     def test_actual_pinned_7_aliases_reproducible(self):
         root=Path(ROOT);table=semantic_table(Path('character_layers.generated.h'))
-        rows=hair.collect_hair_eye_cover(root,table);self.assertEqual(len(rows),21)
+        rows,held=hair.collect_face_cover_proofs(root,table);self.assertEqual(len(rows),21)
+        self.assertEqual(held,(0x69811ce7d0645a9a,0x8dfa50aea6aceaf6))
         front={r[0]:r for r in rows if r[2]==0}
         expected={0x3a9f3ee71c89b313:(3,0xdf,0x005),0x8b2e9d1eff2b67e6:(2,1,4),
                   0x5e51124b28a5a93e:(3,1,4),0x6497c7559373ea8a:(2,5,0x37),

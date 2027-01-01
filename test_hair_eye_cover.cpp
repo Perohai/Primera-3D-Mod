@@ -15,5 +15,9 @@ int main(){
     assert(!find(0xbc1fc9b8bd4a98c1ull,32,32,2,1).valid);
     assert(!find(0xbc1fc9b8bd4a98c1ull,64,32,2,0).valid);
     assert(!find(0x12345678ull,32,32,2,0).valid);
-    std::puts("Hair eye cover lookup: exact cardinal, 9-bit eye union and feature flags; unknown/size/rear rejected.");
+    assert(HairEyeCover::provenHeldHeadClear(0x8dfa50aea6aceaf6ull,32,32));
+    assert(HairEyeCover::provenHeldHeadClear(0x69811ce7d0645a9aull,32,32));
+    assert(!HairEyeCover::provenHeldHeadClear(0x8dfa50aea6aceaf6ull,64,32));
+    assert(!HairEyeCover::provenHeldHeadClear(0xbc1fc9b8bd4a98c1ull,32,32));
+    std::puts("Hair/held source cover: exact cardinal, face union, two verified flashlight aliases.");
 }

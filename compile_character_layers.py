@@ -17,7 +17,7 @@ from asset_utils import default_assets_root, fingerprint
 from compile_views import _sheet_description
 from compile_vest_consensus import (collect_vest_consensus, write_vest_consensus,
                                     collect_glove_consensus, write_glove_consensus)
-from hair_eye_cover import collect_hair_eye_cover, write_hair_eye_cover
+from hair_eye_cover import collect_face_cover_proofs, write_hair_eye_cover
 
 
 UNKNOWN_VIEW = 0xFFFFFFFFFFFFFFFF
@@ -713,7 +713,7 @@ def compile_character_layers(root, output):
     neutral_vest = collect_vest_consensus(root, table)
     neutral_glove = collect_glove_consensus(root, table)
     cardinal_garments = collect_cardinal_garment_views(root, table)
-    hair_cover = collect_hair_eye_cover(root, table)
+    hair_cover, held_clear = collect_face_cover_proofs(root, table)
     # Write into a sibling then replace. A partial catalogue cannot be read
     # by the C++ compiler if another local tool starts a build concurrently.
     pending = output.with_suffix(output.suffix + '.tmp')
@@ -724,7 +724,7 @@ def compile_character_layers(root, output):
     write_cardinal_garment_views(pending, cardinal_garments)
     # Independent, fail-closed face cover metadata; ordinary role/view table
     # remains byte-identical for the same source corpus.
-    write_hair_eye_cover(output.with_name('hair_eye_cover.generated.h'),hair_cover)
+    write_hair_eye_cover(output.with_name('hair_eye_cover.generated.h'),hair_cover,held_clear)
     pending.replace(output)
     print(f'{len(table):,} character layer fingerprints, {len(large):,} large held overlays, '
           f'{len(native_only):,} native-only control aliases, '

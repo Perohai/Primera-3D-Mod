@@ -933,14 +933,21 @@ static bool extraFaceClear(const Sprite &s,const Texture &t,const AtomAnchor &an
     if(t.singleDirectionArt)return true;
     if(t.characterHint.role!=Role::Overlay||t.w!=32||t.h!=32||!t.directions||t.directions->dirs!=4)
         return false;
+    // A reviewed flashlight S/N source alias is not enough to identify
+    // the hand or reconstruct a different DMI frame. It is enough for
+    // clearance only: all actual global same-raw source groups are clear,
+    // and the actual resource frames the renderer could choose must also
+    // independently pass the same alpha-band check.
+    const bool aliasClear=dx==0.f&&dy==0.f&&HairEyeCover::provenHeldHeadClear(t.hash,t.w,t.h);
     const auto &views=DirectionalViews::index();
     std::vector<unsigned char> decoded;
     for(unsigned side=0;side<4;++side) {
         const auto want=expectedViewHash(t.characterHint,side);
         const auto at=views.offset(*t.directions,side);
-        if(!at) {if(want!=0)return false;continue;}
-        if(!want||want==ambiguousView||!views.decode(at,1024,decoded)||
-                fingerprint32(decoded.data())!=want||!clear(decoded.data()))return false;
+        if(!at) {if(!aliasClear&&want!=0)return false;continue;}
+        if(!views.decode(at,1024,decoded)||!clear(decoded.data()))return false;
+        if(!aliasClear&&(!want||want==ambiguousView||fingerprint32(decoded.data())!=want))
+            return false;
     }
     return true;
 }

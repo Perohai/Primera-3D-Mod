@@ -217,10 +217,13 @@ inline constexpr bool eyeArtZone(unsigned side,int x,int y) {
     return eyeZoneBit(NativeIris::Left,side,x,y)||eyeZoneBit(NativeIris::Right,side,x,y);
 }
 enum FaceCover : uint8_t { NoseCover=1, MouthCover=2, AllFaceCover=3 };
+// The fitted closed mouth is centered on native x15. Its actual
+// three-texel support is x14..16; adjacent x17 collar pixels must not
+// suppress an otherwise uncovered mouth.
 inline constexpr uint8_t faceZone(unsigned side,int x,int y) {
     if(side==0)
         return uint8_t((x>=15&&x<=16&&y>=6&&y<=7?NoseCover:0)|
-                       (x>=14&&x<=17&&y>=8&&y<=9?MouthCover:0));
+                       (x>=14&&x<=16&&y>=8&&y<=9?MouthCover:0));
     const bool profile=side==2?(x>=18&&x<=19):side==3?(x>=12&&x<=13):false;
     return profile?uint8_t((y==7?NoseCover:0)|(y>=8&&y<=9?MouthCover:0)):0;
 }

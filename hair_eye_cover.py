@@ -21,6 +21,17 @@ STOCK='icons/mob/human/human_face.dmi'
 MODULAR='modular_bandastation/customization/icons/sprite_accessories/hair.dmi'
 PIN={STOCK:'cd1aec4e3fb080a53c8b2faaea452aa0c1ff98edc0acf7523d11800f27a16e40',
      MODULAR:'f7424d87fccf5ff790288cb68e56e090549c5db484c740cb91712e06f1f01fb5'}
+HELD_LEFT='icons/mob/inhands/items/devices_lefthand.dmi'
+HELD_RIGHT='icons/mob/inhands/items/devices_righthand.dmi'
+HELD_PIN={HELD_LEFT:'e4a04daecfd0205ff38792ba32b26e817d1177896876c395dbabe6464db08274',
+          HELD_RIGHT:'4ba309dd46c3ee3a4917b3ea890b565174c0a173dde432fa372b1a26e6bad199'}
+# Identical native flashlight S/N frames occur in opposite hands. Both
+# actual source groups remain below the head in every direction; no hand
+# identity or alternate artwork is selected by this clearance proof.
+HELD_ROSTER={
+    0x8dfa50aea6aceaf6:((HELD_LEFT,0),(HELD_RIGHT,1)),
+    0x69811ce7d0645a9a:((HELD_LEFT,1),(HELD_RIGHT,0)),
+}
 # (native raw hash, received cardinal, source, exact competing state names)
 ROSTER=(
     (0x3a9f3ee71c89b313,3,STOCK,('hair_longest','hair_longest2')),
@@ -39,7 +50,7 @@ PIN_MIN_FRAMES=207813
 EYE_VIEWS={0:(14,16),2:(18,None),3:(None,13)}
 # Exact native region conservative union for synthetic base-face features.
 # Unobserved/possibly covered feature stays suppressed; no hair texture choice.
-FACE_ZONES={0:((15,6,17,8),(14,8,18,10)),
+FACE_ZONES={0:((15,6,17,8),(14,8,17,10)),
             2:((18,7,20,8),(18,8,20,10)),
             3:((12,7,14,8),(12,8,14,10))}
 CENTER=1<<4
@@ -129,6 +140,31 @@ def candidates(root,table):
     return proof
 
 
+def held_head_clear(group):
+    return all(im.crop((7,3,25,11)).getchannel('A').getbbox() is None for im in group)
+
+
+def held_candidates(root,table):
+    """Only the two exact unshifted flashlight aliases; no generic Overlay grant."""
+    selected={}
+    for source,digest in HELD_PIN.items():
+        path=root/source
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=digest:return {}
+        group=_selected(path,{'flashlight'}).get('flashlight')
+        if not group or not held_head_clear(group):return {}
+        selected[source]=group
+    proof={}
+    for key,aliases in HELD_ROSTER.items():
+        entry=table.get(key)
+        if not entry or entry[0]!=('Overlay','None') or entry[1]!=3:continue
+        images=[selected[source][native] for source,native in aliases]
+        raw=_normalized(images[0]);alpha=images[0].getchannel('A').tobytes()
+        if any(fingerprint(im)!=key or _normalized(im)!=raw for im in images):continue
+        expected={(source,'flashlight',0,native,4,1) for source,native in aliases}
+        proof[key]=(((key,),),alpha,raw,expected)
+    return proof
+
+
 def exclusive(root,proof,minimum=PIN_MIN_FRAMES):
     """Global actual 32px DMI identity, normalized RGBA and exact roster."""
     if not proof or not all((root/folder).is_dir() for folder in FOLDERS):return (),0
@@ -158,16 +194,24 @@ def exclusive(root,proof,minimum=PIN_MIN_FRAMES):
     return tuple(row for k in sorted(proof) if k not in bad and observed[k]==proof[k][3] for row in proof[k][0]),scanned
 
 
-def collect_hair_eye_cover(root,table):
+def collect_face_cover_proofs(root,table):
     try:
-        root=Path(root);rows,scanned=exclusive(root,candidates(root,table))
-        if rows:print(f'{len(rows)} exact ambiguous-hair face-cover rows ({len(rows)//3} native aliases); {scanned} native raw frames globally checked')
-        return rows
+        root=Path(root)
+        # One global actual source scan proves both narrow rosters.
+        rows,scanned=exclusive(root,{**candidates(root,table),**held_candidates(root,table)})
+        hair=tuple(r for r in rows if len(r)==6)
+        held=tuple(r[0] for r in rows if len(r)==1)
+        if rows:print(f'{len(hair)} exact ambiguous-hair face-cover rows, {len(held)} exact clear flashlight aliases; {scanned} native raw frames globally checked')
+        return hair,held
     except (OSError,ValueError,KeyError,ZeroDivisionError):
-        return ()
+        return (),()
 
 
-def write_hair_eye_cover(output,records=()):
+def collect_hair_eye_cover(root,table):
+    return collect_face_cover_proofs(root,table)[0]
+
+
+def write_hair_eye_cover(output,records=(),held=()):
     """Separate generated metadata: no ordinary character view rewrite."""
     pending=output.with_suffix(output.suffix+'.tmp')
     with pending.open('w',encoding='ascii',newline='\n') as stream:
@@ -175,5 +219,7 @@ def write_hair_eye_cover(output,records=()):
         stream.write('namespace HairEyeCover::Catalog {\ninline constexpr uint64_t rows[][6] = {{0,0,0,0,0,0},\n')
         for key,native,target,left,right,face in sorted(records):
             stream.write('{'+','.join([f'0x{key:016x}ull',str(native),str(target),str(left),str(right),str(face)])+'},\n')
+        stream.write('};\ninline constexpr uint64_t heldFaceClear[] = {0,')
+        for key in sorted(held):stream.write(f'0x{key:016x}ull,')
         stream.write('};\n}\n')
     pending.replace(output)
