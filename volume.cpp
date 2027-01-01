@@ -20,6 +20,7 @@
 #include "first_person.h"
 #include "directional_views.h"
 #include "structure_models.h"
+#include "folder_frames.h"
 #include "decorative_stairs.h"
 #include "vent_plan_frames.h"
 #include "character_model.h"
@@ -1770,6 +1771,7 @@ static bool prepareFloorPlanExtras(Texture &composite,const Texture &owner,int o
     }
     return !composite.floorPlanRects.empty();
 }
+static uint64_t supportCid(const unsigned char *icon);
 static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
                                 std::vector<Sprite> &sprites, float eyeX, float eyeY, uint64_t selfCid,
                                 bool allowCharacterModels = true) {
@@ -1778,6 +1780,11 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
     std::unordered_map<uint64_t, std::vector<unsigned>> groups;
     const bool firstPerson = GetFirstPersonView().enabled;
     const bool modelsEnabled = firstPerson && StructureModelsEnabled();
+    // Refuse a layered folder before composition/upload. Native/F9-off
+    // scenes are not scanned or reclassified.
+    const auto rejectedFolders = modelsEnabled
+        ? FolderFrames::keepStandalone(sprites, StructureModels::portableItem, supportCid)
+        : std::unordered_set<uint64_t>{};
     const bool characterModels = modelsEnabled && allowCharacterModels;
     // The option is configured before the client launches. Leave the default
     // off path free of these extra per-layer checks/allocations.
@@ -1848,7 +1855,15 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                       !base.anchor.icon ? CharacterResult::Anchor : CharacterResult::NoChest;
         // Mob layers (body, clothes, held items) and flat objects can have
         // directional art. Structural geometry already has its own world axes.
-        bool billboard = firstPerson && cid != selfCid && (uint32_t(cid) == 1 || uint32_t(cid) == 2);
+        // A rejected portable-only canvas must use the actually received
+        // artwork, not a camera-picked alternate of a labeled sibling. A
+        // real structure/machine owner retains all its established behavior.
+        const bool nativeFolder = !rejectedFolders.empty() && rejectedFolders.count(supportCid(base.data)) &&
+            std::none_of(entries.begin(), entries.end(), [&](unsigned i) {
+                const auto &s=sprites[i];
+                return s.kind || s.model || s.mech || s.barSign || s.griddle || s.stove || s.shutter || s.stairMarker;
+            });
+        bool billboard = !nativeFolder && firstPerson && cid != selfCid && (uint32_t(cid) == 1 || uint32_t(cid) == 2);
         unsigned sharedMask = 0xff;
         bool directional = false, wallFront = false;
         uint64_t hash = 14695981039346656037ull;
@@ -1890,7 +1905,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                     }
                 }
             }
-            if ((t->kind == 14 || t->kind == 36 || t->kind == 63) && !t->nativeArt.empty())
+            if (!nativeFolder && (t->kind == 14 || t->kind == 36 || t->kind == 63) && !t->nativeArt.empty())
                 wallFront = true;
             if (billboard && t->directions && !s.kind &&
                     !(characterCandidate && t->nativeOnlyCharacterOverlay)) {
@@ -2976,6 +2991,9 @@ static bool portableItemCandidate(const Sprite &s, const std::vector<Sprite> &sp
     if (matrix && (matrix[3] != 0.f || matrix[7] != 0.f || matrix[11] != 0.f ||
                    matrix[15] != 1.f || matrix[19] != 0.f))
         return false;
+    if (FolderFrames::body(hint.hash) && (matrix || s.color != 0xffffffffu || !s.anchor.icon ||
+            supportCid(s.anchor.icon) != supportCid(s.data)))
+        return false; // Only the five unmodified source appearances are certified.
     for (int i = s.parent; i >= 0; i = sprites[i].parent) {
         const auto &parent = sprites[i];
         if (parent.plane >= 34 || parent.level != s.level)

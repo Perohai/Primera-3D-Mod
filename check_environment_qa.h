@@ -44,7 +44,8 @@ struct EnvironmentScene {
         Sprite s{p,-16.f+dx,-48.f+dy,plane,unsigned(sprites.size()),color,-1};
         s.anchor={p,s.x,s.y};s.level=currentLevel;s.appearance=t;s.kind=t->kind;s.axis=t->axis;
         if(s.kind==66){s.kind=30;s.stairMarker=true;}
-        if(t->model&&portableItemCandidate(s,sprites,*t->model)&&StructureModels::object(p[0xc],plane,t->model->kind)) {
+        if(s.kind==65){s.stove=true;s.kind=18;}
+        if(GetFirstPersonView().enabled&&StructureModelsEnabled()&&t->model&&portableItemCandidate(s,sprites,*t->model)&&StructureModels::object(p[0xc],plane,t->model->kind)) {
             s.model=t->model;s.kind=t->model->kind;s.axis=t->model->facing;
         }
         sprites.push_back(s);return unsigned(sprites.size()-1);
@@ -108,7 +109,7 @@ static EnvironmentBounds environmentOpaqueCardBounds(const Sprite& s,const Camer
     }
     activeCamera=old;return out;
 }
-static bool environmentPick(const Sprite& s,const Camera& camera) {
+static bool environmentPick(const Sprite& s,const Camera& camera,bool requireNativeAlpha=false) {
     const auto* old=activeCamera;activeCamera=&camera;Batch b{s.appearance,{}};::sprite(b,s,camera);
     const float sy=std::sin(camera.view.yaw),cy=std::cos(camera.view.yaw),sp=std::sin(camera.view.pitch),cp=std::cos(camera.view.pitch);
     for(size_t i=0;i+2<b.vertices.size();i+=3){
@@ -117,7 +118,16 @@ static bool environmentPick(const Sprite& s,const Camera& camera) {
         float ahead=z*cp-y*sp,dz=y*cp+z*sp,dx=x*cy+ahead*sy,dy=x*sy-ahead*cy;
         Camera probe=camera;probe.view.yaw=std::atan2(dx,-dy);probe.view.pitch=std::atan2(dz,std::hypot(dx,dy));
         activeCamera=&probe;Batch p{s.appearance,{}};::sprite(p,s,probe);AimHit hit{};float depth=1e30f;pickTriangles(p,0,s,probe,hit,depth);
-        if(hit.cid){assert(hit.cid==field<uint64_t>(s.data,0xc));activeCamera=old;return true;}
+        if(hit.cid){
+            assert(hit.cid==field<uint64_t>(s.data,0xc));
+            if(requireNativeAlpha){
+                int px=int(hit.x-s.x+s.visualOffsetX),py=int(hit.y-s.y+s.visualOffsetY);
+                auto& art=*s.appearance;
+                assert(px>=0&&py>=0&&unsigned(px)<art.w&&unsigned(py)<art.h);
+                assert(art.alpha[size_t(py)*art.w+px]>8);
+            }
+            activeCamera=old;return true;
+        }
     }
     activeCamera=old;return false;
 }
@@ -156,6 +166,101 @@ static void checkEnvironmentDevice(IDirect3DDevice9* device) {
     environmentFailures=0;
     unsigned serial=92000;
     auto scene=[&](){serial+=40;return EnvironmentScene(device,serial);};
+    // Only complete empty-folder artwork is modeled: 5 appearances × 8
+    // views on 2 supports, in groups of independent visible objects. The
+    // original source coordinate of every accepted pick must be opaque.
+    for (bool table : {false,true}) for (unsigned octant=0; octant<8; ++octant) {
+        auto s=scene(); auto cam=environmentCamera(octant,35,54,table?12.f:1.f);
+        if (table) s.add("table",2.8f);
+        unsigned first=static_cast<unsigned>(s.sprites.size());
+        for (auto name : {"folder","folder_red","folder_blue","folder_white","folder_yellow"}) s.add(name,3.1f);
+        s.assemble(cam); s.place(cam);
+        for(unsigned i=first; i<first+5; ++i) {
+            const auto& item=s.sprites[i]; auto bounds=environmentBounds(item,cam);
+            ENV_CHECK(item.model && item.kind==StructureModels::portableItem && item.slot.modelAllowed);
+            ENV_CHECK(std::abs(item.supportZ-(table?12.25f:0.f))<.03f);
+            ENV_CHECK(bounds.vertices && bounds.lowZ>=item.supportZ-.03f && bounds.highZ<item.supportZ+1.f);
+            ENV_CHECK(environmentPick(item,cam,true));
+        }
+        environmentCapture(device,s,first,cam,std::string("env-folder-")+(table?"table-":"floor-")+std::to_string(octant));
+    }
+    for (std::string name : {"folder","folder_red","folder_blue","folder_white","folder_yellow"}) {
+        auto cam=environmentCamera(0);
+        const auto* reference=envTexture(device,name+"-with-paper");
+        ENV_CHECK(!envTexture(device,"folder_paper")->model && !reference->model);
+        for(bool flat : {false,true}) {
+            auto s=scene(); auto i=s.add(flat?name+"-with-paper":name,3.1f,-4,0,0,serial+30);
+            if(!flat) s.add("folder_paper",3.2f,-4,0,0,serial+30);
+            s.assemble(cam); s.place(cam); const auto &item=s.sprites[i];
+            ENV_CHECK(!item.model && item.kind==0);
+            ENV_CHECK(item.appearance->alpha==reference->alpha);
+            // Ignore RGB on fully transparent background texels.
+            for(size_t p=0; p<reference->alpha.size(); ++p)
+                if(reference->alpha[p]>8)
+                    ENV_CHECK(!memcmp(&item.appearance->rgba[4*p],&reference->rgba[4*p],4));
+            ENV_CHECK(environmentPick(item,cam,true));
+        }
+    }
+    // Same 32x32 canvas with two registered portable owners: preserve the
+    // whole native composite, not its colors wrapped onto the other mesh.
+    // Compare both stacking orders +/- a visibly tinted source paper layer.
+    for (bool reverse : {false,true}) for (bool paper : {false,true}) {
+        std::vector<unsigned char> original, originalAlpha;
+        for (bool models : {false,true}) {
+            enabled.store(models); modelPreference().active.store(models); // native 2D reference, then F8/F9 on
+            auto cam=environmentCamera(1);
+            auto s=scene();const unsigned cid=serial+30;
+            auto i=s.add(reverse?"battery":"folder",3.f,-4,0,0,cid);
+            s.add(reverse?"folder":"battery",3.1f,-4,0,0,cid);
+            if (paper) s.add("folder_paper",3.2f,-4,0,0,cid,0xff00ffffu);
+            auto neighbor=s.add("battery",3.1f), table=s.add("table",2.8f);
+            s.assemble(cam);
+            const auto &item=s.sprites[i];
+            ENV_CHECK(!item.model && !item.kind && !item.viewAppearance);
+            if (!models) {original=item.appearance->rgba; originalAlpha=item.appearance->alpha;}
+            else {
+                ENV_CHECK(item.appearance->rgba==original && item.appearance->alpha==originalAlpha);
+                ENV_CHECK(environmentPick(item,cam,true));
+                ENV_CHECK(s.sprites[neighbor].model==envTexture(device,"battery")->model);
+                ENV_CHECK(s.sprites[table].model==envTexture(device,"table")->model);
+            }
+        }
+    }
+    // A true non-portable structure is not a replacement portable owner.
+    // Keep its usual support geometry even should it share this receipt.
+    {
+        auto cam=environmentCamera(1); auto s=scene(); const unsigned cid=serial+30;
+        auto top=s.add("table",2.8f,-4,0,0,cid); s.add("folder",3.1f,-4,0,0,cid);
+        s.assemble(cam);
+        ENV_CHECK(s.sprites[top].model==envTexture(device,"table")->model && s.sprites[top].kind==3);
+    }
+    // Existing open-container and stove presentation stays a flat, native-
+    // targetable item; a neighboring empty folder never becomes a support.
+    for (bool stove : {false,true}) {
+        auto s=scene(); auto cam=environmentCamera(1,35,56,14);
+        auto fixture=s.add(stove?"folder-qa-stove":"folder-qa-locker",2.8f);
+        auto body=s.add("folder",3.1f); s.assemble(cam); s.place(cam);
+        ENV_CHECK(stove?s.sprites[fixture].stove:
+                  (s.sprites[fixture].model && (s.sprites[fixture].model->flags&StructureModels::open)));
+        const auto &item=s.sprites[body];
+        ENV_CHECK(item.slot.size>0 && !item.slot.modelAllowed);
+        ENV_CHECK(environmentPick(item,cam,true));
+    }
+    for (auto mode : {0,1}) { // F8-off / F9-off, independently
+        enabled.store(mode!=0); modelPreference().active.store(mode==0);
+        auto s=scene();auto i=s.add("folder");
+        ENV_CHECK(!s.sprites[i].model && !s.sprites[i].kind);
+        ENV_CHECK(s.sprites[i].appearance->rgba==envTexture(device,"folder")->rgba);
+    }
+    enabled.store(true); modelPreference().active.store(true);
+    {
+        auto s=scene(); auto cam=environmentCamera(0);
+        auto hud=s.add("folder",3.f,40), body=s.add("folder",3.1f,-4,0,0,serial+30);
+        auto label=s.add("folder_paper",3.2f,-4,0,0,serial+30,0xffddaa99u);
+        s.assemble(cam);
+        ENV_CHECK(!s.sprites[hud].model && !s.sprites[body].model);
+        ENV_CHECK(!(s.sprites[label].color>>24)); // original full tinted composite
+    }
     // The visible battery body is ordinary loose portable art, not a machine.
     auto* cell=envTexture(device,"battery");auto* big=envTexture(device,"battery-big");auto* charger=envTexture(device,"charger");
     ENV_CHECK(cell->hash==0x46faadde4f599022ull&&big->hash==0xcc356af94cdcc67dull);

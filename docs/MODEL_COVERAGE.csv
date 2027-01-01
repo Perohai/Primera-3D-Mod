@@ -125,6 +125,11 @@ new_portable,/obj/item/extinguisher,icons/obj/tools.dmi,fire_extinguisher0,porta
 new_portable,/obj/item/extinguisher/advanced,icons/obj/tools.dmi,foam_extinguisher0,portable_extinguisher,bound
 new_portable,/obj/item/extinguisher/crafted,icons/obj/tools.dmi,coolant0,portable_extinguisher,bound
 new_portable,/obj/item/extinguisher/mini,icons/obj/tools.dmi,miniFE0,portable_extinguisher,bound
+new_portable,/obj/item/folder,icons/obj/service/bureaucracy.dmi,folder,portable_folder,bound
+new_portable,/obj/item/folder/blue,icons/obj/service/bureaucracy.dmi,folder_blue,portable_folder,bound
+new_portable,/obj/item/folder/red,icons/obj/service/bureaucracy.dmi,folder_red,portable_folder,bound
+new_portable,/obj/item/folder/white,icons/obj/service/bureaucracy.dmi,folder_white,portable_folder,bound
+new_portable,/obj/item/folder/yellow,icons/obj/service/bureaucracy.dmi,folder_yellow,portable_folder,bound
 new_portable,/obj/item/food/baguette,icons/obj/food/burgerbread.dmi,baguette,food_baguette,bound
 new_portable,/obj/item/food/bread/banana,icons/obj/food/burgerbread.dmi,bananabread,food_loaf,bound
 new_portable,/obj/item/food/bread/meat,icons/obj/food/burgerbread.dmi,meatbread,food_loaf,bound

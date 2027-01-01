@@ -63,6 +63,13 @@ def prepare(assets, repository, output):
         ('microwave', 'modular_bandastation/aesthetics/kitchen/icons/microwave.dmi','mw_complete'),
         ('arrow', 'icons/hud/screen_gen.dmi','arrow_large_white_still'),
     ): source(name, icon, state)
+    import folder_meshes as folders
+    source('folder_paper', folders.ICON, 'folder_paper')
+    source('folder-qa-stove', 'icons/obj/machines/kitchen_stove.dmi', 'stove')
+    source('folder-qa-locker', 'icons/obj/storage/closet.dmi', 'generic_open')
+    for state in folders.FRAMES:
+        source(state, folders.ICON, state)
+        compose(state+'-with-paper', [(state, (255,255,255)), ('folder_paper', (255,255,255))])
     charge='icons/obj/machines/cell_charger.dmi'
     for name,state in (('battery','cell'),('battery-big','cellbig'),('charged','cell-standard-o1'),
                        ('charged-big','cellbig-standard-o1'),('battery-wires','grown_wires'),('charger','ccharger')):

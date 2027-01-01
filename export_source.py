@@ -40,6 +40,7 @@ SOURCE_FILES = (
     'preview_character3d.py', 'docs/CHARACTER_3D.md', 'docs/character-turnaround.png',
     'tests/character_fixture.dm', 'create_character_fixture.py',
     'test_local_pose_cpu.cpp', 'docs/FIRST_PERSON_PLAYTEST.md',
+    'folder_meshes.py', 'preview_folders.py', 'folder_frames.h', 'test_folder_meshes.py', 'test_folder_scene.cpp',
     'additional_models.py', 'portable_item_meshes.py', 'equipment_meshes.py',
     'power_cell_meshes.py', 'test_power_cell_meshes.py', 'preview_power_cells.py', 'prepare_environment_qa.py', 'check_environment_qa.h',
     'wooden_barricade_meshes.py', 'test_wooden_barricade_meshes.py',
