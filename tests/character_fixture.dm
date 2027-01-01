@@ -38,6 +38,11 @@ world
     other.rebuild(NORTH)
     other.overlays += image('floors.dmi', icon_state = "checker")
     new /turf/wall(locate(11,10,1))
+    // Isolated L-corner for local movement/camera tests. The original
+    // mannequin lineup, spawn and its comparison wall stay in place.
+    new /turf/wall(locate(4,6,1))
+    new /turf/wall(locate(5,6,1))
+    new /turf/wall(locate(5,5,1))
     world.log << "Fixture initialized"
 
 /world/IsBanned(key,address,computer_id,type)
@@ -45,6 +50,14 @@ world
     if(address && address != "127.0.0.1" && address != "::1")
         return list("reason" = "Offline QA only", "desc" = "Local connections only")
     return ..()
+
+// An explicit server-side acknowledgement separates an actual turf click
+// from dropped input or a click on the local mob. Only this QA world logs it.
+/turf/Click()
+    var/target = "QA turf: [type] ([x],[y],[z])"
+    world.log << target
+    if(usr)
+        usr << target
 
 /turf/floor
     icon = 'floors.dmi'
