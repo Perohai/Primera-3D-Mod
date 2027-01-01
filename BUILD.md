@@ -35,6 +35,7 @@ $env:PRIMERA_BENCH_CHARACTERS = "1"      # Опционально: время п
 .\check_first_person.cmd
 .\build-launcher.cmd --test
 & $env:PRIMERA_PYTHON .\test_tools.py
+& $env:PRIMERA_PYTHON .\test_direction_art.py
 & $env:PRIMERA_PYTHON .\test_character_layers.py
 & $env:PRIMERA_PYTHON .\test_utility_meshes.py
 & $env:PRIMERA_PYTHON .\test_equipment_meshes.py --assets-root $env:PRIMERA_ROOT
@@ -48,6 +49,15 @@ $env:PRIMERA_BENCH_CHARACTERS = "1"      # Опционально: время п
 Проверки развёртки одежды, геометрии и собственной модели, а также сценарий для настоящего DreamSeeker описаны в [памятке по персонажам](docs/CHARACTER_3D.md).
 
 Визуальные проверки переносимых предметов, точный охват и следующие задачи перечислены в [очереди моделей](docs/MODEL_BACKLOG.md). Для просмотра всех выбранных пищевых состояний можно запустить `preview_consumables.py --assets-root <путь-к-Primera> --output <новая-папка>` через Python с установленным NumPy. Это отдельная офлайн-проверка GLB, не запуск игры.
+
+Для проверки нового ограничения `FacePlayer` на реальных направлениях DMI подготовьте отдельные временные кадры из той же закреплённой ревизии, затем повторите нативный тест. Настоящий DreamSeeker не запускается.
+
+```powershell
+$env:PRIMERA_FACING_QA_DIR = Join-Path (Get-Location) ("bin\verify-facing-" + (Get-Date -Format yyyyMMddHHmmss))
+& $env:PRIMERA_PYTHON .\prepare_facing_qa.py $env:PRIMERA_ROOT $env:PRIMERA_FACING_QA_DIR
+$env:PRIMERA_TEST_CHARACTER_DEVICE = "1"
+.\check_first_person.cmd
+```
 
 ### Установщик Windows
 
@@ -64,6 +74,8 @@ $env:PRIMERA_BENCH_CHARACTERS = "1"      # Опционально: время п
 - Интерфейс описан в `Launcher.xaml`, отрисовка шапки в `Skyline.cs`, выбор клиента и подключение в `Launcher.cs`. Для пересборки окна достаточно `.\build-launcher.cmd`. Тесты используют временную папку. Если указать полный путь к официальному ZIP в `PRIMERA_TEST_BYOND_ZIP`, тесты также проверят распаковку клиента и отказ при подмене DLL.
 
 - Камера и ввод находятся в `first_person.cpp`, отрисовка в `volume.cpp`. После изменения только C++ можно использовать `.\build.cmd --code-only` при наличии уже сгенерированных данных.
+- Если изменился индекс направлений для `FacePlayer`, перед сборкой `--code-only` пересоздайте ресурс: `& $env:PRIMERA_PYTHON .\compile_views.py --assets-root $env:PRIMERA_ROOT`. Старый индекс не содержит положительных признаков отсутствия отдельных ракурсов и поэтому не разрешает новый поворот.
+
 - `compile_geometry.py` читает графику из `icons` и `modular_bandastation`, создаёт заголовки C++ и вызывает генераторы ракурсов и 3D-моделей. `views.rc` встраивает оба индекса в DLL. Генерация GLB не требует запуска игры.
 - Исходные описания объектов находятся в `models/primera.json` и `models/machinery.json`. Геометрию задают `structure_meshes.py`, `structure_parts.py`, `machinery_meshes.py`, `door_meshes.py`, `station_devices.py`, модули `*_meshes.py` для отделов станции, флагов и растений. После их изменения выполните полную сборку. Подробнее в [описании рендера](docs/RENDERING.md).
 - При распространении изменённой сборки обновите ссылки на исходники, дату и описание изменений. Сохраните [авторство](AUTHORS.md), [лицензию кода](LICENSE) и [условия для графики](THIRD_PARTY.md).

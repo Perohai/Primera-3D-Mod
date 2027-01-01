@@ -23,6 +23,11 @@ static class LauncherTests {
             Require(Client.Valid(Client.Host("  byond://game.example.com:1337 ")));
             foreach (string bad in new[] { "", "a:65536", "host:0", "host:3 /flag", "a&b", "https://host" })
                 Require(!Client.Valid(bad));
+            var defaults = Launcher.Layout();
+            new Launcher(defaults, client);
+            Require(((CheckBox)defaults.FindName("Models")).IsChecked == true);
+            Require(((CheckBox)defaults.FindName("Face")).IsChecked == false);
+            defaults.Close();
             File.WriteAllText("structure-models.ini", "[Models]\r\nEnabled=0\r\nFacePlayer=1\r\n");
             File.WriteAllText("servers.txt", "byond://game.example.com:1337\r\nbad host\r\n");
             var window = Launcher.Layout();
@@ -41,7 +46,10 @@ static class LauncherTests {
             var models = (CheckBox)window.FindName("Models");
             var face = (CheckBox)window.FindName("Face");
             Require(models.IsChecked == false && face.IsChecked == true);
+            Require((string)face.Content == "Поворачивать модели без ракурсов ко мне");
+            Require(!face.IsEnabled);
             models.IsChecked = true;
+            Require(face.IsEnabled && face.IsChecked == true);
             face.IsChecked = false;
             var view = (FrameworkElement)window.Content;
             view.Measure(new Size(552, 572));

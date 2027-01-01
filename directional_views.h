@@ -21,6 +21,7 @@ struct Hint {
 #pragma pack(pop)
 static_assert(sizeof(Hint) == 20);
 constexpr unsigned original = ~0u;
+constexpr uint16_t singleArt = 1; // positive-only DMI1 marker; legacy reserved bytes are zero
 
 struct Index {
     const Hint *hints = nullptr;
@@ -56,10 +57,31 @@ struct Index {
         auto end = hints + count;
         auto it = std::lower_bound(hints, end, hash, [](const Hint &a, uint64_t b) { return a.hash < b; });
         for (; it != end && it->hash == hash; ++it)
-            if (it->width == w && it->height == h && (it->dirs == 4 || it->dirs == 8) &&
+            if (it->width == w && it->height == h && it->reserved == 0 &&
+                (it->dirs == 4 || it->dirs == 8) &&
                 it->group <= size && it->dirs * 4u <= size - it->group)
                 return it;
         return nullptr;
+    }
+    // A positive source-art marker, NOT the absence of a directional hint.
+    // The compiler vetoes exact hashes used by any directional/unknown state,
+    // including a mixed-dir animation's identical phase. Reject malformed or
+    // duplicate exact entries defensively, and never treat a legacy zero flag
+    // as evidence that an object can face the viewer.
+    bool single(uint64_t hash, unsigned w, unsigned h) const {
+        if (!count || size < 4 || !w || !h)
+            return false;
+        auto end = hints + count;
+        auto it = std::lower_bound(hints, end, hash, [](const Hint &a, uint64_t b) { return a.hash < b; });
+        bool proven = false;
+        for (; it != end && it->hash == hash; ++it) {
+            if (it->width != w || it->height != h)
+                continue;
+            if (proven || it->reserved != singleArt || it->dirs || it->mask || it->group)
+                return false;
+            proven = true;
+        }
+        return proven;
     }
     unsigned offset(const Hint &hint, unsigned direction) const {
         unsigned result;

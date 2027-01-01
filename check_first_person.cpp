@@ -876,6 +876,7 @@ static void checkItemLayout() {
             s.model = lib.find(hash, 32, h);
             assert(s.model);
             s.kind = s.model->kind;
+            s.facePlayerEligible = s.model->turnable && DirectionalViews::index().single(hash,32,h);
         }
         return s;
     };
@@ -1114,7 +1115,9 @@ static void checkDoorsAndStairs() {
     // Within each sector the entire cabinet stays aligned with the tile grid.
     assert(cardinalFacing(0,0,4)==4 && cardinalFacing(0,0,6)==1);
     assert(cardinalFacing(32,32,0)==1 && cardinalFacing(-32,-32,0)==2);
-    d.model = lib.find(0xf4b75bb156841a4eull,32,32);
+    d.model = lib.find(0xdd4185bfd8df4f07ull,32,32);
+    assert(d.model && DirectionalViews::index().single(d.model->hash,32,32));
+    d.facePlayerEligible = true;
     d.kind = d.model->kind;
     auto &first = lib.faces[d.model->first];
     auto checkFacing = [&](float dx, float dy, float fx, float fy) {
@@ -1263,6 +1266,7 @@ int main() {
     checkLocalViewerTie();
     checkCharacterCameraOctants();
     checkPortableModels();
+    checkModelFacingMetadata();
     checkCharacterDevice();
     timeCharacterRenderer();
     checkAimToggle();

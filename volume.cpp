@@ -56,6 +56,7 @@ struct Texture {
     uint64_t hash = 0;
     unsigned char kind = 0, axis = 0;
     const DirectionalViews::Hint *directions = nullptr;
+    bool singleDirectionArt = false; // Positive resource evidence, not absence of a direction hint.
     CharacterLayers::Hint characterHint = {};
     bool hasSourceAlpha = false, tinyCharacterDetail = false;
     float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
@@ -253,6 +254,7 @@ struct Sprite {
     float cookingX = 0, cookingY = 0, cookingSize = 0;
     bool stove = false, stairMarker = false, flight = false;
     CharacterAppearance *character = nullptr;
+    bool facePlayerEligible = false; // Complete native appearance and topology allow it.
     struct {
         float x = 0, y = 0, rightX = 0, rightY = 0, size = 0;
         float lean = 0;
@@ -633,6 +635,7 @@ static Texture *texture(IDirect3DDevice9 *device, void *icons, NativePixels pixe
     t.h = pix[2];
     t.hash = hash;
     t.directions = DirectionalViews::index().find(hash, t.w, t.h);
+    t.singleDirectionArt = DirectionalViews::index().single(hash, t.w, t.h);
     t.characterHint = CharacterLayers::classify(hash, t.w, t.h);
     t.hasSourceAlpha = false;
     t.tinyCharacterDetail = t.w == 32 && t.h == 32 && t.characterHint.role == CharacterLayers::Role::Unknown &&
@@ -1008,6 +1011,102 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     if (out) *out = cache.result;
     return &cache;
 }
+// Rotation is optional only for a proven directionless appearance. A null
+// directional-index lookup by itself is not evidence. Unknown transforms,
+// an alpha-changing matrix or an undecoded visible layer veto the group.
+enum class FacingEvidence { Invisible, Single, Fixed };
+static FacingEvidence facingEvidence(const Sprite &s, const Texture *art) {
+    if (!(s.color >> 24))
+        return FacingEvidence::Invisible; // Native tint is multiplied after the matrix.
+    const float *matrix = field<const float *>(s.data, 0xa4);
+    if (!art && field<unsigned>(s.data, 0) >= 65535 && !field<const char *>(s.data, 0x18))
+        return FacingEvidence::Invisible; // Transform-only parent, no drawable art.
+    if (matrix) {
+        for (unsigned j = 0; j < 20; ++j)
+            if (!std::isfinite(matrix[j]))
+                return FacingEvidence::Fixed;
+        const bool alphaHasNoInput = matrix[3] == 0.f && matrix[7] == 0.f &&
+                                     matrix[11] == 0.f && matrix[15] == 0.f;
+        if (alphaHasNoInput && matrix[19] <= 0.f && (art || !field<const char *>(s.data, 0x18)))
+            return FacingEvidence::Invisible; // Exactly zero output alpha for every drawable image texel.
+        if (matrix[3] != 0.f || matrix[7] != 0.f || matrix[11] != 0.f ||
+                matrix[15] != 1.f || matrix[19] != 0.f)
+            return FacingEvidence::Fixed; // No per-frame pixel scan or guessed visibility.
+    }
+    if (!art)
+        return FacingEvidence::Fixed; // Visibly missing image/text and no proof of zero alpha.
+    if (!art->hasSourceAlpha)
+        return FacingEvidence::Invisible; // No alpha-changing matrix survived above.
+    if (s.unsupportedCharacterTransform || s.quarterTurn || s.lying ||
+            !art->singleDirectionArt || (s.model && !s.model->turnable))
+        return FacingEvidence::Fixed;
+    return FacingEvidence::Single;
+}
+
+struct FacingObjectKey {
+    uint64_t cid;
+    int level;
+    bool operator==(const FacingObjectKey &other) const { return cid == other.cid && level == other.level; }
+};
+struct FacingObjectHash {
+    size_t operator()(const FacingObjectKey &key) const {
+        return size_t(mixHash(key.cid, uint32_t(key.level)));
+    }
+};
+struct ObjectFacingEvidence {
+    bool allSingle = true, visible = false;
+    int visualPlane = 1000;
+};
+using ObjectFacingGroups = std::unordered_map<FacingObjectKey, ObjectFacingEvidence, FacingObjectHash>;
+
+static FacingObjectKey facingObjectKey(const Sprite &s) {
+    return {field<uint64_t>(s.data, 0xc), s.level};
+}
+static ObjectFacingGroups collectObjectFacingEvidence(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
+                                                       std::vector<Sprite> &sprites) {
+    ObjectFacingGroups groups;
+    // Only potentially rotatable existing 3D library objects need evidence.
+    // Cross-plane overlays and unrelated child objects are not merged by
+    // assembleAppearances; score every relevant layer of this Cid and level.
+    for (auto &s : sprites) {
+        s.facePlayerEligible = false;
+        if (s.model && s.model->turnable && (s.color >> 24) && s.plane >= -10 && s.plane < 34 &&
+                field<uint8_t>(s.data, 0xc) == 2)
+            groups.try_emplace(facingObjectKey(s));
+    }
+    if (groups.empty())
+        return groups;
+    for (const auto &s : sprites) {
+        if (s.plane < -10 || s.plane >= 34 || field<uint8_t>(s.data, 0xc) != 2)
+            continue; // No HUD, maptext or parallax/background decisions.
+        auto i = groups.find(facingObjectKey(s));
+        if (i == groups.end())
+            continue;
+        auto &e = i->second;
+        auto art = texture(device, icons, pixels, field<unsigned>(s.data, 0));
+        switch (facingEvidence(s, art)) {
+        case FacingEvidence::Fixed:
+            e.allSingle = false;
+            break;
+        case FacingEvidence::Single:
+            e.visible = true;
+            // Distinct physical planes are not assembled into one rotating
+            // geometry. Keep those compounds in native axes even if their
+            // individual artwork is single-direction; light maps themselves
+            // don't constitute independently positioned geometry.
+            if (s.plane != 10 && s.plane != 11) {
+                if (e.visualPlane != 1000 && e.visualPlane != s.plane)
+                    e.allSingle = false;
+                e.visualPlane = s.plane;
+            }
+            break;
+        case FacingEvidence::Invisible:
+            break;
+        }
+    }
+    return groups;
+}
+
 static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
                                 std::vector<Sprite> &sprites, float eyeX, float eyeY, uint64_t selfCid,
                                 bool allowCharacterModels = true) {
@@ -1017,6 +1116,31 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
     const bool firstPerson = GetFirstPersonView().enabled;
     const bool modelsEnabled = firstPerson && StructureModelsEnabled();
     const bool characterModels = modelsEnabled && allowCharacterModels;
+    // The option is configured before the client launches. Leave the default
+    // off path free of these extra per-layer checks/allocations.
+    ObjectFacingGroups facingGroups;
+    if (modelsEnabled && ModelsFacePlayer())
+        facingGroups = collectObjectFacingEvidence(device, icons, pixels, sprites);
+    auto rejectFacing = [&](const Sprite &s, const std::vector<unsigned> &failed) {
+        if (facingGroups.empty())
+            return;
+        auto i = facingGroups.find(facingObjectKey(s));
+        if (i == facingGroups.end() || !i->second.allSingle)
+            return;
+        // A failed composite only denies optional rotation if it could have
+        // presented visible art. A definitely invisible missing sibling
+        // (alpha zero, even on a separate plane) cannot affect this object.
+        for (unsigned index : failed) {
+            const auto &layer = sprites[index];
+            if (!(layer.color >> 24))
+                continue;
+            const auto *art = texture(device, icons, pixels, field<unsigned>(layer.data, 0));
+            if (facingEvidence(layer, art) != FacingEvidence::Invisible) {
+                i->second.allSingle = false;
+                return;
+            }
+        }
+    };
     if (frames % 180 == 0)
         trimCharacters(false);
     if (frames % 600 == 0) {
@@ -1120,6 +1244,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 }
         }
         if (!valid || right <= left || bottom <= top || right - left > 512 || bottom - top > 512) {
+            rejectFacing(base, entries);
             if (actorGroup)
                 characterReport().record(valid ? CharacterResult::Bounds : CharacterResult::MissingTexture);
             continue;
@@ -1216,6 +1341,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
         // viewer. Recompose the 3D variant only when a selected frame changes.
         compose(composite, hash, false);
         if (!composite.gpu) {
+            rejectFacing(base, entries);
             if (actorGroup) characterReport().record(CharacterResult::Upload);
             continue;
         }
@@ -1389,6 +1515,15 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
         for (unsigned j = 1; j < entries.size(); ++j)
             sprites[entries[j]].color = 0;
     }
+    // Apply the aggregate after all compositing attempts, so a failed or
+    // cross-plane sibling cannot leave an earlier group eligible.
+    if (!facingGroups.empty())
+        for (auto &s : sprites) {
+            if (!s.model || !s.model->turnable || !(s.color >> 24))
+                continue;
+            auto i = facingGroups.find(facingObjectKey(s));
+            s.facePlayerEligible = i != facingGroups.end() && i->second.allSingle && i->second.visible;
+        }
 }
 static bool nativeText(void *driver, const Sprite &s, Texture &t) {
     // Maptext has its own HTML raster cache; +CC is only the ordinary icon.
@@ -2009,10 +2144,33 @@ static TileOrigins findTileOrigins(const std::vector<Sprite> &sprites) {
     return origins;
 }
 static unsigned cardinalFacing(float dx, float dy, unsigned original);
+// One canonical center from the actual model owner rectangle. Native sprite
+// offsets and the established tall/storage anchors change the visual pivot,
+// not the real click coordinates. The item layout uses this same center.
+static std::pair<float, float> modelRotationPivot(const Sprite &s) {
+    if (s.doorW)
+        return {s.doorX + s.doorW * .5f, s.doorY + 16.f};
+    float x = s.x + s.modelX + s.model->width * .5f;
+    float y = s.y + s.modelY + s.model->height * .5f;
+    if (s.kind == 10 || (s.model->flags & StructureModels::tall))
+        y += (s.model->height - 32.f) * .5f;
+    return {x, y};
+}
+// Both mesh projection and the UI-independent placement of visible items
+// in/on fixtures must use this same effective orientation. The existing
+// topology allowlist remains mandatory; a directionless door is still a door.
+static unsigned facingForModel(const Sprite &s, const Camera &camera, float cx, float cy, unsigned nativeFacing) {
+    constexpr unsigned fixedFlags = StructureModels::wall | StructureModels::glazing |
+                                    StructureModels::door | StructureModels::windoor | StructureModels::firelock;
+    if (!camera.view.enabled || !ModelsFacePlayer() || !s.facePlayerEligible || !s.model ||
+            !s.model->turnable || (s.model->flags & fixedFlags) || !s.data || field<uint8_t>(s.data, 0xc) != 2)
+        return nativeFacing;
+    const auto pivot = modelRotationPivot(s);
+    cx = pivot.first; cy = pivot.second;
+    return cardinalFacing(camera.playerX - cx, camera.playerY - cy, nativeFacing);
+}
 static unsigned modelFacing(const Sprite &s, const Camera &camera, float cx, float cy) {
-    unsigned facing = s.model ? s.model->facing : 1;
-    if (s.model && s.model->turnable && ModelsFacePlayer())
-        return cardinalFacing(camera.playerX - cx, camera.playerY - cy, facing);
+    unsigned facing = facingForModel(s, camera, cx, cy, s.model ? s.model->facing : 1);
     return facing >= 1 && facing <= 4 ? facing : 1;
 }
 static uint64_t tileKey(const Sprite &s) {
@@ -2562,8 +2720,7 @@ static void sprite(Batch &batch, const Sprite &s, const Camera &camera) {
         constexpr float d = .70710678f;
         constexpr float forward[][2] = {{0,1},{0,1},{0,-1},{1,0},{-1,0},{d,d},{-d,d},{d,-d},{-d,-d}};
         auto &hint = *s.model;
-        if (hint.turnable && ModelsFacePlayer())
-            facing = cardinalFacing(camera.playerX - cx, camera.playerY - cy, facing);
+        facing = facingForModel(s, camera, cx, cy, facing);
         float fx = forward[facing][0], fy = forward[facing][1];
         auto faces = StructureModels::library().faces + hint.first;
         float vertical = s.kind == 7 && s.axis >= 3 ? 48.f / 25.f : s.stairScale;
@@ -2719,12 +2876,8 @@ static void sprite(Batch &batch, const Sprite &s, const Camera &camera) {
             }
             return;
         }
-        if (s.doorW) {
-            cx = s.doorX + s.doorW * .5f;
-            cy = s.doorY + 16;
-        } else if (s.kind == 10 || (s.model->flags & StructureModels::tall)) {
-            cy += (s.model->height - 32.f) * .5f;
-        }
+        const auto pivot = modelRotationPivot(s);
+        cx = pivot.first; cy = pivot.second;
         // Keep the player's own seat back and harness outside the eye.
         if (s.model->priority == 3 && s.level == currentLevel &&
             std::abs(camera.eyeX-cx) < 6 && std::abs(camera.eyeY-cy) < 6)

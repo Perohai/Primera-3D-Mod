@@ -129,7 +129,8 @@
                         </DockPanel>
                     </Border>
                     <CheckBox Name="Models" Content="3D-модели объектов и техники" IsChecked="True"/>
-                    <CheckBox Name="Face" Content="Разворачивать технику и шкафы ко мне" IsEnabled="{Binding IsChecked, ElementName=Models}"/>
+                    <CheckBox Name="Face" Content="Поворачивать модели без ракурсов ко мне" IsEnabled="{Binding IsChecked, ElementName=Models}"
+                              ToolTip="Только подходящие модели техники и шкафов с одинаковыми изображениями во всех направлениях; направленные и неопознанные объекты не поворачиваются."/>
                     <Grid Height="51">
                         <TextBlock Name="Notice" TextWrapping="Wrap" FontSize="13" Foreground="#F9C18A" VerticalAlignment="Center"/>
                     </Grid>

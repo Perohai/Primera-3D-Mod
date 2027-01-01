@@ -365,6 +365,8 @@ static std::vector<unsigned char> captureCharacterTarget(IDirect3DDevice9* devic
 }
 
 
+#include "check_model_facing.h"
+
 static void checkPortableDevice(IDirect3DDevice9* device) {
     wchar_t directory[MAX_PATH]{};
     DWORD n=GetEnvironmentVariableW(L"PRIMERA_PORTABLE_QA_DIR",directory,MAX_PATH);
@@ -561,6 +563,13 @@ static void checkCharacterDevice() {
     captureCharacterTarget(device,coat,5,false,L"dressed-quarter");
     auto capped=scene(16,false);
     auto hat=captureCharacterTarget(device,capped,0,false,L"hat-front");assert(hat!=dressed);
+    const bool savedFace=modelPreference().facePlayer;
+    modelPreference().facePlayer=true;
+    auto faceOptionActor=scene(16,false);
+    assert(faceOptionActor.character && !faceOptionActor.facePlayerEligible);
+    const auto faceOptionImage=captureCharacterTarget(device,faceOptionActor,0,false,L"stage4-character-on");
+    assert(hat==faceOptionImage);
+    modelPreference().facePlayer=savedFace;
     captureCharacterTarget(device,capped,0,true,L"own-view");
     captureCharacterTarget(device,capped,0,true,L"own-shallow",-.70f);
     auto bareHead=read(scene(15,false).character);
@@ -623,6 +632,7 @@ static void checkCharacterDevice() {
     }
     trimCharacters(true);
     checkPortableDevice(device);
+    checkModelFacingDevice(device);
     device->Release();d3d->Release();DestroyWindow(window);
     puts("D3D9 controlled actor: real body/garments/face/hair, culling/depth/alpha, native click, local and F9, translucent/unknown/prone fallback OK");
 }
