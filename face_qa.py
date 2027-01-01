@@ -19,7 +19,7 @@ BASE_POSITIVE={'male','female-pale','dark-male','dark-female','heterochromia-uni
 
 
 def feature_zone(side,feature):
-    if side=='s':return (range(15,17),range(6,8)) if feature=='nose' else (range(14,18),range(8,10))
+    if side=='s':return (range(15,17),range(6,8)) if feature=='nose' else (range(14,17),range(8,10))
     if side=='e':return (range(18,20),range(7,8)) if feature=='nose' else (range(18,20),range(8,10))
     if side=='w':return (range(12,14),range(7,8)) if feature=='nose' else (range(12,14),range(8,10))
     return (),()

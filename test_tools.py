@@ -49,6 +49,19 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(actual,expected)
         self.assertTrue(all(r['index_status']=='bound' for r in table))
 
+    def test_hair_audit_report_consistent(self):
+        report=json.loads((ROOT/'docs/HAIR_EYE_AUDIT.json').read_text(encoding='utf8'))
+        with (ROOT/'docs/HAIR_EYE_AUDIT.csv').open(encoding='utf8',newline='') as f:
+            rows=list(csv.DictReader(f))
+        counts=report['counts']
+        self.assertEqual(len(rows),counts['native_cases'])
+        self.assertEqual(len({r['id'] for r in rows}),len(rows))
+        self.assertEqual(len({(r['icon'],r['state']) for r in rows}),counts['distinct_hair_states'])
+        self.assertEqual(sum(int(r['model']) for r in rows),counts['modeled'])
+        self.assertEqual(sum(bool(r['issues']) for r in rows),report['hard_issue_cases'])
+        self.assertEqual(sum(bool(r['notes']) for r in rows),report['review_note_cases'])
+        self.assertTrue(all(r['icon'].startswith(('icons/','modular_bandastation/')) for r in rows))
+
     def test_additional_portable_conflict_preserves_existing_model(self):
         from compile_structures import remove_portable_conflicts
         structure, machine, ambiguous, shared, safe = [(i, 32, 32) for i in range(1, 6)]
@@ -419,7 +432,7 @@ class ToolTests(unittest.TestCase):
                          'hair_eye_cover.py', 'hair_eye_cover.h', 'test_hair_eye_cover.py', 'test_hair_eye_cover.cpp',
                          'compile_clothing_presets.py', 'character_presets.h', 'character_preset_types.h', 'character_preset_reference.h',
                          'test_clothing_presets.py', 'prepare_gags_qa.py', 'check_gags_renderer.h', 'gags_qa.py', 'tests/gags_qa_plan.json',
-                         'prepare_eye_qa.py', 'check_eye_qa.h', 'eye_qa.py', 'check_eye_shape_qa.h', 'eye_shape_qa.py', 'prepare_hair_eye_qa.py', 'hair_eye_qa.py', 'prepare_face_qa.py', 'check_face_qa.h', 'face_qa.py',
+                         'prepare_eye_qa.py', 'check_eye_qa.h', 'eye_qa.py', 'check_eye_shape_qa.h', 'eye_shape_qa.py', 'prepare_hair_eye_qa.py', 'hair_eye_qa.py', 'docs/HAIR_EYE_AUDIT.csv', 'docs/HAIR_EYE_AUDIT.json', 'prepare_face_qa.py', 'check_face_qa.h', 'face_qa.py',
                          'wardrobe_qa.py', 'test_wardrobe_qa.py', 'check_wardrobe_qa.h', 'tests/wardrobe_qa_priority.json', 'tests/wardrobe_qa_risk.json', 'docs/WARDROBE_AUDIT.csv', 'docs/WARDROBE_PRIORITY.csv',
                          'compile_vest_consensus.py', 'test_vest_consensus.py', 'docs/WORK_IN_PROGRESS.md',
                          'check_character_atlas.h', 'check_character_renderer.h', 'check_character_clothing_profile.h', 'check_character_hair.h', 'test_character_layers.py',

@@ -49,16 +49,24 @@ def blended(base,occluders):
         rgba=[(src[c]*a+rgba[c]*(255-a)+127)//255 for c in range(3)]+[255]
     return rgba
 
-def wanted_patch(iris,detailed,occluders=()):
+def wanted_patch(iris,detailed,occluders=(),cover=0):
     palette={k:blended(v,occluders) for k,v in PALETTE.items()};palette['I']=iris;palette['.']=[0,0,0,0]
-    return bytes(v for row in (GLYPH if detailed else FLAT) for ch in row for v in palette[ch])
+    output=[]
+    for y,row in enumerate(GLYPH if detailed else FLAT):
+        for x,ch in enumerate(row):
+            dx=-1 if x<2 else 1 if x>=9 else 0;dy=-1 if y==0 else 1 if y==6 else 0
+            # Edge candidate must respect its exact source opaque/neutral
+            # neighboring texel. Center iris remains exact source material.
+            if (dx or dy) and cover&(1<<((dy+1)*3+dx+1)):ch='.'
+            output.extend(palette[ch])
+    return bytes(output)
 
 def lid_color(c,head):
     if c is None or head is None:return False
     h=int(head,16)
     return any(all(abs(c[i]-((colour>>(8*i))&255))<=3 for i in range(3)) for colour in (h,lid_tint(h)))
 
-def inspect(expected,views,proof,raster,old=None,radius=62):
+def inspect(expected,views,proof,raster,old=None,radius=62,fit_face=False):
     counts=Counter();issues=[];omissions=[];face_metrics=[]
     def check(ok,case,issue):
         if not ok:issues.append({'case':case,'issue':issue})
@@ -86,6 +94,12 @@ def inspect(expected,views,proof,raster,old=None,radius=62):
         near_source=desc['expected_eyes'][near_eye]['sides'].get(native,{}) if near_id else {}
         near_base=near_source.get('base_rgba');near_visible=bool(near_source.get('rgba') and not lid_color(near_base,desc.get('head_tint')))
         source_clear=desc.get('neutral_source_clear',False)
+        neighbors=desc.get('eye_neighborhoods')
+        if fit_face:
+            if not neighbors:raise ValueError('Fitted face regression requires independent source eye neighborhoods')
+            center_clear=not any(neighbors[e]['s']['any_alpha_mask']&16 for e in ('eyes_l','eyes_r'))
+            veto=any(l['role'] in ('Headwear','Control','Unknown','Eyes') and not l['state'] in ('eyes_l','eyes_r') for l in desc['layers'])
+            source_clear=center_clear and not veto
         check(not neutral or (neutral==far_id and near_visible and source_clear),case,'neutral eye claimed despite visible cover/closed/missing native evidence or wrong direction')
         if source_clear and near_visible and name in FRONT_POSITIVE:
             check(neutral==far_id,case,'regular unobstructed profile did not receive the explicitly artistic front counterpart')
@@ -106,14 +120,14 @@ def inspect(expected,views,proof,raster,old=None,radius=62):
             nonzero=any(patch[3::4]);flags[which]|=flag if nonzero else 0
             if artistic:
                 check(not got[3] and not detailed,case,f'{col} neutral counterpart falsely marked observed source')
-                expected_patch=wanted_patch(NEUTRAL,True)
+                expected_patch=wanted_patch(NEUTRAL,True,cover=neighbors[eye][side]['any_alpha_mask'] if fit_face else 0)
                 counts['neutral_authored_patches']+=1
             elif got[3]:
                 base=expected_eye.get('base_rgba');closed=lid_color(base,desc.get('head_tint'))
                 check(not (closed and detailed),case,f'{col} closed/blinking eyelid assigned sclera/pupil')
                 if not closed and name in FRONT_POSITIVE:
                     check(detailed,case,f'{col} ordinary exact source not stylized')
-                expected_patch=wanted_patch(got,detailed,expected_eye.get('occluders',()))
+                expected_patch=wanted_patch(got,detailed,expected_eye.get('occluders',()),neighbors[eye][side]['opaque_alpha_mask'] if fit_face else 0)
                 counts['detailed_observed_patches' if detailed else 'flat_observed_patches']+=1
             else:
                 expected_patch=bytes(11*7*4)
@@ -145,7 +159,7 @@ def inspect(expected,views,proof,raster,old=None,radius=62):
                 if not detail_front.get(eye):continue
                 area=r[prefix+'_pixels'];s=r[prefix+'_sclera'];i=r[prefix+'_iris'];p=r[prefix+'_pupil'];w=r[prefix+'_w'];h=r[prefix+'_h']
                 check(area>0 and r[prefix+'_attached'],case,f'{prefix} detailed frontal material invisible/detached')
-                check(r['head_w']>0 and r['head_h']>0 and w<=.47*r['head_w'] and h<=.35*r['head_h'],case,f'{prefix} eye disproportionately occupies head {w}×{h} / {r["head_w"]}×{r["head_h"]}')
+                check(r['head_w']>0 and r['head_h']>0 and w<=.47*r['head_w'] and h<=.35*r['head_h'],case,f'{prefix} eye disproportionately occupies head {w}Г—{h} / {r["head_w"]}Г—{r["head_h"]}')
                 if radius<=75:
                     check(s>0 and i>0 and p>0,case,f'{prefix} eye not anatomical at r{radius}: sclera{s} iris{i} pupil{p}')
                     check(r[prefix+'_nested']==1,case,f'{prefix} pupil is not centered inside the iris/sclera silhouette')
@@ -162,10 +176,10 @@ def inspect(expected,views,proof,raster,old=None,radius=62):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('manifest',type=Path);p.add_argument('results',type=Path)
-    p.add_argument('--baseline',type=Path);p.add_argument('--radius',type=float,default=62);p.add_argument('--strict',action='store_true');p.add_argument('--output',type=Path)
+    p.add_argument('--baseline',type=Path);p.add_argument('--radius',type=float,default=62);p.add_argument('--fit-face',action='store_true');p.add_argument('--strict',action='store_true');p.add_argument('--output',type=Path)
     a=p.parse_args();_,expected,views=load_results(a.manifest,a.results);proof,raster=evidence(a.results,expected);old=None
     if a.baseline:_,_,old=load_results(a.manifest,a.baseline)
-    report=inspect(expected,views,proof,raster,old,a.radius)
+    report=inspect(expected,views,proof,raster,old,a.radius,a.fit_face)
     if a.output:
         a.output.mkdir(parents=True,exist_ok=False);(a.output/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(json.dumps({'counts':report['counts'],'defects':len(report['defects']),'alternate_safe_omissions':len(report['alternate_safe_omissions'])},indent=2))

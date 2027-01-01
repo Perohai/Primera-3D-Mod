@@ -23,7 +23,7 @@ def inspect_batch(manifest,results):
         issues=[];notes=[];matches=0
         if not model:
             notes.append('native_fallback:'+REASONS[views[case,0,0]['reason']])
-        if row['other_alpha'] or row['detail_n'] or actual_rear['left_pixels'] or actual_rear['right_pixels']:
+        if row['other_alpha'] or row['detail_n'] or actual_rear['left_pixels'] or actual_rear['right_pixels'] or views[case,0,(front+4)%8]['green'] or views[case,0,(front+4)%8]['cyan']:
             issues.append('rear_eye_geometry_or_atlas')
         for eye,short,prefix,bit,profile in (('eyes_l','left','left',1,'e'),('eyes_r','right','right',2,'w')):
             eye_proof=desc['expected_eyes'][eye];visible=eye_proof['observed'] and native in ('s',profile)
@@ -39,6 +39,7 @@ def inspect_batch(manifest,results):
                 if any(front_raw) or neutral:issues.append(prefix+':synthetic_in_fallback')
                 continue
             if native=='n' and (front_raw[3] or neutral):issues.append(prefix+':unobserved_rear_eye')
+            if not visible and front_raw[3]:issues.append(prefix+':raw_unobserved_eye_invented')
             if visible and current_nonopaque and expected_native is not None:
                 if native_raw[3]:
                     matches+=1
@@ -77,7 +78,7 @@ def inspect_batch(manifest,results):
     return rows
 
 
-def report(inputs,results,output,partial=False):
+def report(inputs,results,output,partial=False,baseline=None,strict=False):
     plan=json.loads((inputs/'audit-plan.json').read_text(encoding='utf-8'));rows=[];done=[]
     for batch in plan['batches']:
         name=batch['directory'];source=inputs/name/'mannequin-input.json';dest=results/name
@@ -93,14 +94,32 @@ def report(inputs,results,output,partial=False):
         for k in ('issues','notes'):
             for s in r[k].split(';'):
                 if s:counts[s.split(':',1)[-1]]+=1
+    comparison={}
+    if baseline:
+        with (baseline/'hair-eye-audit.csv').open(encoding='utf-8',newline='') as f:
+            old={r['id']:r for r in csv.DictReader(f)}
+        now={r['id']:r for r in rows}
+        if set(old)!=set(now):raise ValueError('Baseline and final native hair coverage differ')
+        failures=[]
+        for case,row in now.items():
+            before=old[case]
+            if int(before['model']) and not row['model']:failures.append({'case':case,'issue':'prior 3D hair receipt now native fallback'})
+            if 'front_exact_source_omitted' in before['notes'] and 'front_exact_source_omitted' in row['notes']:
+                failures.append({'case':case,'issue':'previous proved front iris still omitted'})
+        comparison={'previous_front_source_omissions':sum('front_exact_source_omitted' in r['notes'] for r in old.values()),
+            'final_front_source_omissions':sum('front_exact_source_omitted' in r['notes'] for r in now.values()),
+            'new_neutral_cases':sum(not int(old[c]['neutral']) and bool(r['neutral']) for c,r in now.items()),
+            'comparison_failures':failures}
     output.mkdir(parents=True,exist_ok=False)
     with (output/'hair-eye-audit.csv').open('w',encoding='utf-8',newline='') as f:
         writer=csv.DictWriter(f,fieldnames=rows[0].keys());writer.writeheader();writer.writerows(rows)
     summary={'counts':dict(counts),'completed_batches':done,'expected_batches':len(plan['batches']),
-        'hard_issue_cases':sum(bool(r['issues']) for r in rows),'review_note_cases':sum(bool(r['notes']) for r in rows)}
+        'hard_issue_cases':sum(bool(r['issues']) for r in rows),'review_note_cases':sum(bool(r['notes']) for r in rows),'baseline_comparison':comparison}
     (output/'hair-eye-summary.json').write_text(json.dumps(summary,indent=2)+'\n',encoding='utf-8')
-    print(json.dumps(summary,indent=2));return summary
+    print(json.dumps(summary,indent=2));
+    if strict and (summary['hard_issue_cases'] or comparison.get('comparison_failures') or len(done)!=len(plan['batches'])):raise SystemExit(1)
+    return summary
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('inputs',type=Path);p.add_argument('results',type=Path);p.add_argument('output',type=Path)
-    p.add_argument('--partial',action='store_true');a=p.parse_args();report(a.inputs,a.results,a.output,a.partial)
+    p.add_argument('--partial',action='store_true');p.add_argument('--baseline',type=Path);p.add_argument('--strict',action='store_true');a=p.parse_args();report(a.inputs,a.results,a.output,a.partial,a.baseline,a.strict)

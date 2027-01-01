@@ -128,6 +128,29 @@ def source_eye_expectation(source,direction):
         result[name]={'observed':bool(visible),'sides':row}
     return result
 
+def source_eye_neighborhoods(source,direction):
+    # Independent actual source alpha for the 3x3 eye neighborhood. Only
+    # actually received nonblank layers qualify; the eye layer itself is not
+    # a cover and a body pixel is not a mask. Exact 255 covers an observed
+    # synthetic glyph edge, any visible alpha covers a neutral artistic edge.
+    result={}
+    for eye,coords in COORDS.items():
+        result[eye]={}
+        for side,(x,y) in coords.items():
+            any_mask=opaque_mask=0
+            for icon,state,tint,frames in source:
+                if not tint>>24 or not frames[direction].getchannel('A').getbbox():continue
+                role=semantic(icon,state)[0]
+                if role=='Body' or icon==EYES and state in COORDS:continue
+                for dy in (-1,0,1):
+                    for dx in (-1,0,1):
+                        a=(frames[side].getpixel((x+dx,y+dy))[3]*(tint>>24)+127)//255
+                        bit=1<<((dy+1)*3+dx+1)
+                        if a:any_mask|=bit
+                        if a==255:opaque_mask|=bit
+            result[eye][DIRECTIONS[side]]={'any_alpha_mask':any_mask,'opaque_alpha_mask':opaque_mask}
+    return result
+
 def neutral_source_clear(source,direction):
     # A conservative *source-visible* predicate; no use of an eye which
     # happens to exist in the original fixture but is blank in this receipt.
@@ -168,7 +191,8 @@ def prepare(assets,repo,output,distances=False,stylized=False):
                           'elevations':3,'require_model':False,'policy':'eyeqa','layers':layers,'omitted_blank':omitted,
                           'expected_eyes':source_eye_expectation(source,direction),
                           'head_tint':next((f'{tint:08x}' for icon,state,tint,_ in source if icon.endswith('bodyparts_greyscale.dmi') and 'head' in state),None),
-                          'synthetic_style':stylized, 'neutral_source_clear':neutral_source_clear(source,direction)})
+                          'synthetic_style':stylized, 'neutral_source_clear':neutral_source_clear(source,direction),
+                          'eye_neighborhoods':source_eye_neighborhoods(source,direction)})
     data=struct.pack('<4sI',b'MNQ1',len(cases))+payload
     manifest={'schema':1,'description':'Pinned source-derived ordinary iris, occlusion and blink; not live game',
               'cases':cases,'view_count':len(cases)*24,'input_sha256':hashlib.sha256(data).hexdigest(),

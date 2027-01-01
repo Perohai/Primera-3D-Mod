@@ -1,0 +1,33 @@
+{
+  "counts": {
+    "native_cases": 2104,
+    "actual_observer_views": 16832,
+    "modeled": 2104,
+    "distinct_hair_states": 526,
+    "neutral_front_only": 872,
+    "fallback": 0,
+    "front_limited_raster_detail": 29,
+    "neutral_clear_all_zone_omitted": 2,
+    "source_subthreshold_hair_alpha": 6,
+    "neutral_center_clear_but_conservative": 24
+  },
+  "completed_batches": [
+    "batch-0000",
+    "batch-0001",
+    "batch-0002",
+    "batch-0003",
+    "batch-0004",
+    "batch-0005",
+    "batch-0006",
+    "batch-0007"
+  ],
+  "expected_batches": 8,
+  "hard_issue_cases": 0,
+  "review_note_cases": 55,
+  "baseline_comparison": {
+    "previous_front_source_omissions": 14,
+    "final_front_source_omissions": 0,
+    "new_neutral_cases": 540,
+    "comparison_failures": []
+  }
+}
