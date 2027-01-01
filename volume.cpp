@@ -1390,8 +1390,40 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         garmentFailure = neutralColor && !exactAlternate;
         return !strictShellFailure && !garmentFailure;
     };
+    // The reviewed coffeehouse contour is tied to one exact aligned
+    // source and its complete four native frames, never a color/bbox
+    // resemblance. Retain the generic shell if any source/cover is unknown.
+    size_t coffeeLayer=layers.size(),hairLayers=0;
+    if(cardinalBody&&nativeBodyFacing==(1u<<nativeSide)) {
+        for(size_t n=0;n<layers.size();++n) {
+            if(layers[n].hint.role!=Role::Hair)continue;
+            ++hairLayers;
+            const auto &l=layers[n];
+            const auto &t=*sources[n];
+            const auto &received=sprites[entries[nativeOrder[n]]];
+            if(t.characterHint.role!=Role::Hair||!CharacterHair::coffeehouseSource(t.hash,t.w,t.h,nativeSide)||
+                    l.x||l.y||received.x!=base.anchor.x||received.y!=base.anchor.y||
+                    !identityEyeMatrix(l.matrix)||(l.tint>>24)!=255)continue;
+            bool exact=true;
+            for(unsigned side=0;side<4;++side)
+                exact &= expectedViewHash(t.characterHint,side)==CharacterHair::coffeehouseFrames[side];
+            if(exact)coffeeLayer=n;
+        }
+    }
+    if(hairLayers!=1)coffeeLayer=layers.size();
+    std::vector<unsigned char> coffeeAlpha;
+    unsigned coffeeSides=0;
+    if(coffeeLayer<layers.size())coffeeAlpha.resize(4*32*32);
+    auto resolveHair=[&](size_t n,unsigned side,const unsigned char *&out) {
+        if(!resolve(n,side,out))return false;
+        if(n==coffeeLayer&&out&&fingerprint32(out)==CharacterHair::coffeehouseFrames[side]) {
+            coffeeSides|=1u<<side;
+            for(unsigned j=0;j<32*32;++j)coffeeAlpha[side*32*32+j]=out[j*4+3];
+        }
+        return true;
+    };
     Atlas atlas;
-    if (!buildAtlas(layers, resolve, atlas) ||
+    if (!buildAtlas(layers, resolveHair, atlas) ||
             atlas.rgba.size() != size_t(characterAtlasWidth) * characterAtlasHeight * 4)
         return refuse(strictShellFailure ? Result::ExactShell : garmentFailure ? Result::GarmentView :
                       (presetFailure || cache.presetRoles ? Result::PresetProof : Result::Atlas));
@@ -1526,6 +1558,19 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     const auto hair = hairExtent(atlas);
     cache.hairProfile = {hair.sides, hair.top, hair.bottom, hair.left, hair.right,
                          hair.leftBySide, hair.rightBySide, hair.topBySide, hair.bottomBySide};
+    // Do not fit a full source contour to a hair row changed by an opaque
+    // later overlay. All four final alpha planes must be byte-identical to
+    // the actual resolved source. RGB tint remains the existing live art.
+    if(coffeeSides==15u&&hair.sides==15u&&!(atlas.roles&bit(Role::Headwear))) {
+        const auto &l=layers[coffeeLayer];
+        bool exact=!l.unresolvedAlternateSides&&!l.approximateSides&&!l.approximateColorSides;
+        for(unsigned side=0;exact&&side<4;++side)
+            for(unsigned y=0;exact&&y<32;++y)
+                for(unsigned x=0;x<32;++x)
+                    if(atlas.rgba[(size_t(row(Role::Hair)*cell+y)*width+side*cell+x)*4+3]!=
+                            coffeeAlpha[side*32*32+y*32+x]) {exact=false;break;}
+        cache.hairProfile.coffeehouse=exact;
+    }
     cache.roles = atlas.roles;
     cache.regions = atlas.regions;
     cache.facing = facing;
