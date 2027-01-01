@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#pragma once
+#include <cstdint>
+
+// A neutral low-poly SS13 body. All actors share this immutable topology: an
+// outfit changes the sampled native artwork, not the skeleton. Local +Y points
+// south (the character's front), +X towards its anatomical left, +Z upwards.
+// Units are BYOND pixels: one tile is 32, the standing figure is 30 pixels tall.
+namespace CharacterModel {
+enum class Part : unsigned {
+    Pelvis, Torso, Neck, Head, UpperArmL, UpperArmR, ForearmL, ForearmR,
+    HandL, HandR, ThighL, ThighR, ShinL, ShinR, FootL, FootR, Count
+};
+enum class Side : unsigned { Front, Back, Right, Left, Top, Bottom };
+using Mask = std::uint32_t;
+constexpr unsigned partCount = static_cast<unsigned>(Part::Count);
+constexpr Mask bit(Part p) {
+    return static_cast<unsigned>(p) < partCount ? Mask(1) << static_cast<unsigned>(p) : 0;
+}
+constexpr Mask allParts = (Mask(1) << partCount) - 1;
+constexpr Mask lowerBody = bit(Part::Pelvis) | bit(Part::ThighL) | bit(Part::ThighR) |
+                           bit(Part::ShinL) | bit(Part::ShinR) | bit(Part::FootL) | bit(Part::FootR);
+
+struct Point { float x, y, z; };
+struct UV { float u, v; };
+struct Face {
+    Part part;
+    Side side;
+    Point p[4];
+    UV uv[4]; // local [0,1] coordinates within ONE directional 32x32 frame
+    float shade;
+};
+
+// DMI order S/N/E/W: a human viewed from their anatomical right shows the
+// east-facing sprite (in Primera, human_r_arm is visible in E, blank in W).
+constexpr unsigned atlasColumn(Side side) {
+    return side == Side::Back ? 1u : side == Side::Right ? 2u : side == Side::Left ? 3u : 0u;
+}
+
+namespace detail {
+constexpr float clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+struct Ring { float z, x, y, w, d; }; // centre plus half width/depth
+struct Shape {
+    Ring rings[4];
+    unsigned n;
+    float chamfer;
+};
+constexpr Shape form(Ring a, Ring b, float chamfer = 0) { return {{a,b,{},{}}, 2, chamfer}; }
+constexpr Shape form(Ring a, Ring b, Ring c, float chamfer = 0) { return {{a,b,c,{}}, 3, chamfer}; }
+constexpr Shape form(Ring a, Ring b, Ring c, Ring d, float chamfer = 0) { return {{a,b,c,d}, 4, chamfer}; }
+constexpr Shape mirror(Shape s) {
+    for (unsigned i = 0; i < s.n; ++i) s.rings[i].x = -s.rings[i].x;
+    return s;
+}
+// Slight overlap at the joints keeps independent/missing limbs well-defined.
+constexpr Shape upperArm = form({17.45f, 5.97f, 0, 1.28f, 1.47f}, {21.7f, 4.74f, -.05f, 1.48f, 1.69f});
+constexpr Shape forearm = form({13.82f, 6.23f, .47f, 1.08f, 1.15f}, {17.76f, 5.94f, -.03f, 1.30f, 1.47f});
+constexpr Shape hand = form({11.55f, 6.24f, .57f, .94f, .96f}, {14.06f, 6.25f, .49f, 1.13f, 1.18f});
+constexpr Shape thigh = form({6.92f, 2.13f, .03f, 1.46f, 1.68f}, {12.85f, 2.04f, 0, 1.87f, 2.02f});
+constexpr Shape shin = form({1.84f, 2.19f, -.32f, 1.11f, 1.16f},
+                            {5.05f, 2.17f, -.28f, 1.37f, 1.55f}, {7.21f, 2.12f, 0, 1.46f, 1.66f});
+constexpr Shape foot = form({0, 2.2f, .68f, 1.53f, 2.40f}, {2.16f, 2.19f, .20f, 1.31f, 1.81f}, .30f);
+constexpr Shape shapes[] = {
+    form({12.20f,0,0,3.64f,2.24f}, {15.72f,0,-.04f,3.37f,2.06f}, .24f),
+    form({15.4f,0,-.03f,3.32f,2.02f}, {20.65f,0,0,4.76f,2.50f},
+         {22.48f,0,-.02f,3.73f,1.98f}, .29f),
+    form({22.23f,0,.02f,1.50f,1.38f}, {23.66f,0,.04f,1.53f,1.46f}),
+    form({23.43f,0,.14f,2.17f,2.15f}, {25.15f,0,.23f,3.72f,3.00f},
+         {27.76f,0,-.02f,3.93f,3.38f}, {30.f,0,-.18f,1.67f,1.93f}, .32f),
+    upperArm, mirror(upperArm), forearm, mirror(forearm), hand, mirror(hand),
+    thigh, mirror(thigh), shin, mirror(shin), foot, mirror(foot)
+};
+static_assert(sizeof(shapes) / sizeof(shapes[0]) == partCount, "one model piece per region");
+
+// Locations on the standard top-down 32px worn-on-mob DMI canvas, not an
+// inventory icon. Ranges use pixel centres. The stylised 3D proportions differ
+// from the source silhouette (e.g. legs occupy only rows 23-31); each part
+// deliberately maps its own interval, never the entire sprite per cube face.
+struct Map {
+    float front0, front1, east0, east1, west0, west1;
+    float vTop, vBottom, profileTop, profileBottom;
+};
+constexpr Map maps[] = {
+    {11.5f,19.5f,12.5f,19.5f,12.5f,19.5f,18.5f,23.5f,18.5f,22.5f}, // pelvis
+    {10.5f,20.5f,11.5f,19.5f,12.5f,20.5f,10.5f,19.0f,10.5f,19.0f},
+    {14.0f,17.0f,14.5f,17.5f,14.5f,17.5f, 9.5f,11.0f, 9.5f,11.0f},
+    {11.5f,19.5f,12.5f,20.5f,11.5f,19.5f, 3.5f, 9.5f, 3.5f,10.5f},
+    {20.5f,23.5f,17.5f,20.5f,17.5f,20.5f,11.75f,15.0f,13.5f,15.5f},
+    { 7.5f,10.5f,11.5f,14.5f,11.5f,14.5f,11.75f,15.0f,13.5f,15.5f},
+    {20.5f,23.5f,17.5f,20.5f,17.5f,20.5f,15.0f,17.5f,15.5f,17.5f},
+    { 7.5f,10.5f,11.5f,14.5f,11.5f,14.5f,15.0f,17.5f,15.5f,17.5f},
+    {20.5f,23.5f,19.5f,20.5f,16.5f,19.5f,18.5f,21.5f,18.5f,21.5f},
+    { 7.5f,10.5f,12.5f,15.5f,11.5f,12.5f,18.5f,21.5f,18.5f,21.5f},
+    {16.5f,19.5f,14.5f,17.5f,14.5f,18.5f,23.5f,26.5f,23.5f,26.5f},
+    {11.5f,14.5f,13.5f,17.5f,14.5f,17.5f,23.5f,26.5f,23.5f,26.5f},
+    {16.5f,19.5f,14.5f,17.5f,15.5f,18.5f,26.5f,29.5f,26.5f,29.5f},
+    {11.5f,14.5f,13.5f,16.5f,14.5f,17.5f,26.5f,29.5f,26.5f,29.5f},
+    {16.5f,21.5f,14.5f,19.5f,13.5f,18.5f,29.5f,31.5f,29.5f,31.5f},
+    { 9.5f,14.5f,13.5f,18.5f,12.5f,17.5f,29.5f,31.5f,29.5f,31.5f}
+};
+static_assert(sizeof(maps) / sizeof(maps[0]) == partCount, "one DMI projection per region");
+
+struct Extents { float x0,x1,y0,y1; };
+constexpr Extents extent(Shape s) {
+    Extents e{100,-100,100,-100};
+    for (unsigned j = 0; j < s.n; ++j) {
+        const Ring r = s.rings[j];
+        if (e.x0 > r.x-r.w) e.x0 = r.x-r.w;
+        if (e.x1 < r.x+r.w) e.x1 = r.x+r.w;
+        if (e.y0 > r.y-r.d) e.y0 = r.y-r.d;
+        if (e.y1 < r.y+r.d) e.y1 = r.y+r.d;
+    }
+    return e;
+}
+} // namespace detail
+
+constexpr UV projectUV(Part part, Point p, Side side) {
+    const unsigned i = static_cast<unsigned>(part);
+    if (i >= partCount) return {.5f, .5f};
+    const auto &s = detail::shapes[i];
+    const auto &m = detail::maps[i];
+    const auto e = detail::extent(s);
+    const float x = detail::clamp((p.x-e.x0)/(e.x1-e.x0), 0, 1);
+    const float y = detail::clamp((p.y-e.y0)/(e.y1-e.y0), 0, 1);
+    const float z = detail::clamp((p.z-s.rings[0].z)/(s.rings[s.n-1].z-s.rings[0].z), 0, 1);
+    const bool profile = side == Side::Right || side == Side::Left;
+    const float top = profile ? m.profileTop : m.vTop, bottom = profile ? m.profileBottom : m.vBottom;
+    float u = m.front0 + x * (m.front1-m.front0);
+    float v = bottom + z * (top-bottom);
+    if (side == Side::Back)
+        // Front/back silhouettes mirror around x=15.5 on the native canvas.
+        u = 31.f - u;
+    else if (side == Side::Right)
+        u = m.east0 + y * (m.east1-m.east0);
+    else if (side == Side::Left)
+        u = m.west1 - y * (m.west1-m.west0);
+    else if (side == Side::Top || side == Side::Bottom) {
+        // The DMI has no overhead/underfoot art. Reuse a narrow interior
+        // band, never stamp a second full face or belt buckle on the caps.
+        u = (m.front0+m.front1)*.5f + (x-.5f)*(m.front1-m.front0)*.50f;
+        v = side == Side::Top ? top + (.25f + .5f*y) : bottom - (.25f + .5f*y);
+    }
+    return {u/32.f, v/32.f};
+}
+
+namespace detail {
+struct ShellPoint { Point p, grow; };
+struct LocalFace { Face base; Point grow[4]; };
+struct PartMesh { LocalFace faces[30]{}; unsigned count = 0; };
+inline constexpr ShellPoint ringPoint(const Shape &s, unsigned ring, unsigned corner) {
+    const Ring r = s.rings[ring];
+    const float c = s.chamfer;
+    const float x8[] = {-1+c, 1-c, 1, 1, 1-c, -1+c, -1, -1};
+    const float y8[] = {-1, -1, -1+c, 1-c, 1, 1, 1-c, -1+c};
+    const float x4[] = {-1, 1, 1, -1}, y4[] = {-1,-1,1,1};
+    const float x = c ? x8[corner] : x4[corner], y = c ? y8[corner] : y4[corner];
+    const float vertical = ring == 0 ? (r.z == 0 ? 0.f : -.30f) : ring+1 == s.n ? .30f : 0.f;
+    return {{r.x+x*r.w, r.y+y*r.d, r.z}, {x,y,vertical}};
+}
+constexpr float shade(Side s) {
+    return s == Side::Top ? 1.f : s == Side::Bottom ? .70f : s == Side::Front ? .98f :
+           s == Side::Back ? .80f : s == Side::Left ? .91f : .86f;
+}
+constexpr PartMesh build(Part part) {
+    PartMesh mesh{};
+    const Shape &s = shapes[static_cast<unsigned>(part)];
+    const unsigned n = s.chamfer ? 8u : 4u;
+    auto add = [&](Side side, float tint, ShellPoint a, ShellPoint b, ShellPoint c, ShellPoint d) {
+        LocalFace &f = mesh.faces[mesh.count++];
+        f.base.part = part;
+        f.base.side = side;
+        f.base.shade = tint;
+        const ShellPoint corners[] = {a,b,c,d};
+        for (unsigned k = 0; k < 4; ++k) {
+            f.base.p[k] = corners[k].p;
+            f.base.uv[k] = projectUV(part, corners[k].p, side);
+            f.grow[k] = corners[k].grow;
+        }
+    };
+    constexpr Side walls8[] = {Side::Back, Side::Back, Side::Left, Side::Front,
+                               Side::Front,Side::Front,Side::Right,Side::Back};
+    constexpr Side walls4[] = {Side::Back,Side::Left,Side::Front,Side::Right};
+    for (unsigned j = 1; j < s.n; ++j) {
+        for (unsigned k = 0; k < n; ++k) {
+            const Side side = n == 8 ? walls8[k] : walls4[k];
+            const unsigned next = (k+1) % n;
+            float t = shade(side);
+            if (n == 8 && (k & 1u)) t = .5f*(t+shade(k < 4 ? Side::Left : Side::Right));
+            add(side,t,ringPoint(s,j-1,k),ringPoint(s,j-1,next),ringPoint(s,j,next),ringPoint(s,j,k));
+        }
+    }
+    for (unsigned cap = 0; cap < 2; ++cap) {
+        const unsigned j = cap ? s.n-1 : 0;
+        const Side side = cap ? Side::Top : Side::Bottom;
+        auto end = [&](unsigned a, unsigned b, unsigned c, unsigned d) {
+            if (cap) add(side,shade(side),ringPoint(s,j,a),ringPoint(s,j,b),ringPoint(s,j,c),ringPoint(s,j,d));
+            else     add(side,shade(side),ringPoint(s,j,d),ringPoint(s,j,c),ringPoint(s,j,b),ringPoint(s,j,a));
+        };
+        if (n == 4) end(0,1,2,3);
+        else { end(0,1,2,3); end(0,3,4,7); end(4,5,6,7); }
+    }
+    return mesh;
+}
+
+// Build each piece once, not a trigonometric mesh (or a texture readback) per
+// actor per tick. Separate initialisers avoid MSVC's global constexpr-step cap.
+inline constexpr PartMesh pieces[] = {
+    build(Part::Pelvis), build(Part::Torso), build(Part::Neck), build(Part::Head),
+    build(Part::UpperArmL), build(Part::UpperArmR), build(Part::ForearmL), build(Part::ForearmR),
+    build(Part::HandL), build(Part::HandR), build(Part::ThighL), build(Part::ThighR),
+    build(Part::ShinL), build(Part::ShinR), build(Part::FootL), build(Part::FootR)
+};
+} // namespace detail
+
+template <class Emit> inline void emitPart(Part part, float inflate, Emit &&emit) {
+    const unsigned i = static_cast<unsigned>(part);
+    if (i >= partCount) return;
+    const auto &mesh = detail::pieces[i];
+    for (unsigned j = 0; j < mesh.count; ++j) {
+        const auto &f = mesh.faces[j];
+        if (!(inflate > 0)) { emit(f.base); continue; }
+        Face out = f.base;
+        for (unsigned k = 0; k < 4; ++k) {
+            out.p[k].x += inflate*f.grow[k].x;
+            out.p[k].y += inflate*f.grow[k].y;
+            out.p[k].z += inflate*f.grow[k].z;
+        }
+        emit(out); // same native UVs on the outer clothing shell
+    }
+}
+template <class Emit> inline void emitBody(Mask mask, Emit &&emit) {
+    for (unsigned i = 0; i < partCount; ++i) {
+        const Part part = static_cast<Part>(i);
+        if (mask & bit(part)) emitPart(part, 0, emit);
+    }
+}
+} // namespace CharacterModel
