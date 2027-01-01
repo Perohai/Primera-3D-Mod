@@ -23,3 +23,18 @@ static void writeHairSeamQa(FILE* report,const std::string& name,unsigned native
     assert(finite&&faces<=4096&&!(coffee&&compact));
     fprintf(report,"%s\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%016llx\t%016llx\t%016llx\t%016llx\t%016llx\n",name.c_str(),native,unsigned(actor.character!=nullptr),valid,coffee,compact,sides,faces,geometry,hashes[0],hashes[1],hashes[2],hashes[3]);fflush(report);
 }
+
+static void checkHairSeamModes(IDirect3DDevice9* device, NativePixels pixels,
+                               const std::vector<Sprite>& received,const Sprite& actor) {
+    assert(actor.character&&(actor.character->hairProfile.coffeehouse||actor.character->hairProfile.compactCut));
+    const auto original=actor.appearance->rgba;
+    const bool wasEnabled=enabled.load(),wasModel=modelPreference().active.load();
+    modelPreference().active=false;
+    auto f9=received;assembleAppearances(device,nullptr,pixels,f9,0,20,0);
+    assert(!f9.front().character&&f9.front().appearance->rgba==original);
+    modelPreference().active=true;enabled=false;
+    auto f8=received;assembleAppearances(device,nullptr,pixels,f8,0,20,0);
+    assert(!f8.front().character&&f8.front().appearance->rgba==original);
+    enabled=wasEnabled;modelPreference().active=wasModel;
+    puts("Hair exact model fixture: F9/F8 old native appearance unchanged");
+}

@@ -175,7 +175,7 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
     }
     const bool wardrobeFast=characterTestOption(L"PRIMERA_WARDROBE_FAST");
     const bool wardrobeSave=characterTestOption(L"PRIMERA_WARDROBE_SAVE");
-    unsigned wardrobeSaved=0;
+    unsigned wardrobeSaved=0;bool testedHairSeamModes=false;
     constexpr unsigned start=57000,cellW=160,cellH=204,sheetW=cellW*8;
     unsigned rendered=0,models=0,fallbacks=0;
     for(unsigned test=0;test<total;++test) {
@@ -357,6 +357,9 @@ static void checkMannequinDevice(IDirect3DDevice9* device) {
             }
         if(saveSheet)saveMannequinSheet(outputDir+L"\\"+wide+L".bmp",sheet,sheetW,cellH*elevations);
         fflush(report);
+        if(isHairSeam&&!testedHairSeamModes&&actor.character&&(actor.character->hairProfile.compactCut||actor.character->hairProfile.coffeehouse)){
+            checkHairSeamModes(device,provider,received,actor);testedHairSeamModes=true;
+        }
 #ifndef PRIMERA_GAGS_LEGACY_QA
         if(isGags&&!testedGagsTransitions&&actor.character&&
                 (actor.character->presetRoles&CharacterLayers::bit(gagsRole(name)))) {
