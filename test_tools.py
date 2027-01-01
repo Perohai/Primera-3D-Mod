@@ -322,7 +322,11 @@ class ToolTests(unittest.TestCase):
                          'compile_machinery.py','machinery_meshes.py','models/machinery.json',
                          'station_devices.py','facility_meshes.py','process_meshes.py','door_meshes.py',
                          'industrial_meshes.py','research_meshes.py','service_meshes.py',
-                         'flora_meshes.py','flag_meshes.py'):
+                         'flora_meshes.py','flag_meshes.py',
+                         'character_model.h', 'character_clothing.h', 'character_layers.h',
+                         'compile_character_layers.py', 'check_character3d.cpp',
+                         'check_character_atlas.h', 'check_character_renderer.h', 'test_character_layers.py',
+                         'preview_character3d.py', 'docs/CHARACTER_3D.md', 'docs/character-turnaround.png'):
                 self.assertIn(name, manifest)
             self.assertNotIn('servers.txt', manifest)
             self.assertNotIn('byond-path.txt', manifest)

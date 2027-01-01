@@ -1,8 +1,10 @@
-# Primera 3D
+# Primera 3D: персонажи
 
 Клиентский мод для игры в Space Station 13 от первого лица на серверах Primera.
 
-**[Скачать установщик для Windows](https://github.com/Namen-n/Primera-3D-Mod/releases/latest/download/Primera-3D.msi)** · [Версия без установки (ZIP)](https://github.com/Namen-n/Primera-3D-Mod/releases/latest/download/Primera-3D.zip) · [Что нового в v0.2.1](https://github.com/Namen-n/Primera-3D-Mod/releases/tag/v0.2.1)
+**[Сборка ветки с 3D-персонажами](https://github.com/Perohai/Primera-3D-Mod/blob/character-3d/BUILD.md)** · [Как отображаются персонажи и одежда](https://github.com/Perohai/Primera-3D-Mod/blob/character-3d/docs/CHARACTER_3D.md) · [Исходники ветки](https://github.com/Perohai/Primera-3D-Mod/tree/character-3d)
+
+Изменения форка от 1 января 2027 года: объёмное тело распознанного человека, общие формы одежды с игровыми текстурами и вид собственного тела при взгляде вниз. Ветка основана на [оригинальном v0.2.1](https://github.com/Namen-n/Primera-3D-Mod/releases/tag/v0.2.1). MSI и ZIP в релизах Namen-n относятся к оригинальному моду и не содержат изменений этой ветки.
 
 ## Как начать играть
 
@@ -41,7 +43,7 @@
 
 ## Исходники и лицензии
 
-[Исходники v0.2.1](https://github.com/Namen-n/Primera-3D-Mod/archive/refs/tags/v0.2.1.zip) · [Как собрать мод](https://github.com/Namen-n/Primera-3D-Mod/blob/v0.2.1/BUILD.md) · [Отрисовка](https://github.com/Namen-n/Primera-3D-Mod/blob/v0.2.1/docs/RENDERING.md)
+[Изменённые исходники (ZIP)](https://github.com/Perohai/Primera-3D-Mod/archive/refs/heads/character-3d.zip) · [Отрисовка](https://github.com/Perohai/Primera-3D-Mod/blob/character-3d/docs/RENDERING.md)
 
 Версия 0.2.1 от 30 декабря 2026 года — адаптация [SS13 First Person](https://github.com/TheSameEli/ss13_3d/tree/0015f4aec11e49e4765c261c40961de4d6ed31d4) автора TheSameEli для Primera. Автор адаптации — Namen-n.
 

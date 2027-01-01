@@ -26,6 +26,9 @@ SOURCE_FILES = (
     'test_tools.py', 'decode_scene.py', 'inspect_live_assets.py', 'export_source.py',
     'build.cmd', 'msvc-env.cmd', 'portable-msvc-env.cmd', 'cl.cmd', 'Start-Mod.cmd', 'Start-NativeClient.ps1',
     'Play-Primera3D.ps1', 'docs/RENDERING.md',
+    'character_model.h', 'character_clothing.h', 'character_layers.h', 'compile_character_layers.py',
+    'check_character3d.cpp', 'check_character_atlas.h', 'check_character_renderer.h', 'test_character_layers.py',
+    'preview_character3d.py', 'docs/CHARACTER_3D.md', 'docs/character-turnaround.png',
 )
 
 

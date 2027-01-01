@@ -64,6 +64,7 @@ static BOOL WINAPI testFocus(DWORD, GUITHREADINFO *info) {
 #undef SetCursorPos
 #undef ShowCursor
 #include <cassert>
+#include "check_character_renderer.h"
 #include <string>
 static HCURSOR lastCursor = reinterpret_cast<HCURSOR>(1);
 static HCURSOR WINAPI captureCursor(HCURSOR cursor) {
@@ -1258,6 +1259,9 @@ static void checkHeldItem() {
 int main() {
     checkHeldItem();
     checkModelPreference();
+    checkCharacterRenderer();
+    checkCharacterDevice();
+    timeCharacterRenderer();
     checkAimToggle();
     checkStructureLibrary();
     checkTableLayersAndSpeaker();
