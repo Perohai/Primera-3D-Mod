@@ -13,6 +13,31 @@ static void checkCharacterBackpack() {
                   "existing atlas rows must remain stable");
     static_assert(row(Role::Control)==7&&row(Role::Backpack)==int(backpackRow)&&row(Role::Headset)==int(headsetRow));
     using namespace CharacterBackpack;
+    static_assert(int(CharacterBackpack::Kind::MessengerConsensus)==7&&int(CharacterBackpack::Kind::ClownBackpack)==8&&int(CharacterBackpack::Kind::ClownDuffel)==9,
+                  "old cache-facing accessory kinds must remain fixed");
+    static_assert(groupForKind(CharacterBackpack::Kind::MessengerConsensus)==-1&&kindForGroup(9)==CharacterBackpack::Kind::Unknown);
+    for(int group=0;group<int(std::size(views));++group){
+        require(groupForKind(kindForGroup(group))==group,"exact source group/kind round trip");
+        for(uint64_t key:views[group]){
+            require(candidate(key),"source bag key absent from exact lookup");
+            if(group>=7){
+                unsigned hits=0;
+                for(const auto&other:views)for(uint64_t hash:other)hits+=hash==key;
+                require(hits==1,"additional rear bag source key aliases existing bag");
+            }
+        }
+    }
+    Frame partial{};partial[3]=partial[7]=78;
+    require(exactSourceAlpha(partial,groupForKind(CharacterBackpack::Kind::ClownBackpack),1),
+            "exact Clown rear translucent-source count retained");
+    require(!exactSourceAlpha(partial,groupForKind(CharacterBackpack::Kind::ClownBackpack),0)&&
+            !exactSourceAlpha(partial,groupForKind(CharacterBackpack::Kind::ClownBackpack),2)&&
+            !exactSourceAlpha(partial,groupForKind(CharacterBackpack::Kind::ClownDuffel),1)&&
+            !exactSourceAlpha(partial,groupForKind(CharacterBackpack::Kind::Backpack),1),
+            "wrong source group/side cannot gain translucent accessory material");
+    partial[3]=77;
+    require(!exactSourceAlpha(partial,groupForKind(CharacterBackpack::Kind::ClownBackpack),1),
+            "unexpected alpha must not be normalized or widened");
     std::array<Frames,6> body{};
     std::vector<Input> inputs;
     for(unsigned r=0;r<6;++r){

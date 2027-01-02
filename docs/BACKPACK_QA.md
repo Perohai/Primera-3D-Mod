@@ -9,8 +9,9 @@ changes, client installation, native GPU or live-session PASS is asserted here.
 
 Source: `icons/mob/clothing/back/backpack.dmi`. The separate material is limited
 to the exact four-cardinal groups of `backpack`, `satchel-norm`,
-`satchel-leather`, `duffel`, `messenger`, `messenger_clown`, and
-`messenger_hydroponics`, anchored on a complete ordinary human's received
+`satchel-leather`, `duffel`, `messenger`, `messenger_clown`,
+`messenger_hydroponics`, `backpack-clown`, and `duffel-clown`, anchored on a
+complete ordinary human's received
 32×32 sprite. Exact source hashes are in `character_backpack.h`; every alternate
 is decoded from the existing DMI1 resource, verified by hash, and the full
 normalized received RGBA must equal the corresponding decoded frame.
@@ -90,3 +91,39 @@ live-game quality/performance; actual Assistant complete visible receipts
 also require independently verified head/ear geometry, outfit dynamics
 and all body fit variants. This change is an intermediate source candidate,
 not a complete Assistant or Clown release.
+
+## Clown rear-bag source expansion (dev)
+
+Two additional exact on-body rows, `backpack-clown` and `duffel-clown`,
+use the existing reusable rear accessory profile (not occupation lookup).
+Eight new source raw keys were unique in the already reviewed exact full
+DMI corpus, so the pin/digest is unchanged. The Clown backpack has ten
+source-proven alpha-78 edge/shadow texels, counts S/N/E/W 0/2/4/4. Only
+that exact group permits those exact counts and values; all older source
+groups retain 0/255, all decoded RGBA identities and received-source checks
+remain required, and native material alpha is retained. D3D9 translucent
+blending/occlusion remains an explicit native gate.
+The geometry produces 268 and
+319 wall/cap patches respectively; all 32 natural-cardinal source cases
+(M/F and optional coat) retained all authored wall texels. This only covers
+the two additional item source identities. Clown female fitted uniform,
+oversized shoes, mask geometry and actual native acceptance are separate
+work; the default mask hides the equipped headset in the native ear slot
+pipeline, and mask-off controls are distinct.
+
+Actual production CPU preparation/projection controls on pinned Clown source
+receipts: all 64/64 supported M receipts now have a separate bag, including
+both exact new identities. The 64 F expected female-fit cases are still
+rejected by the existing unfitted-uniform source gate; replacing only that
+uniform with its exact authored raw image in a clearly counterfactual fit
+control makes 128/128 ready with a separate bag. This is not a female-fit
+acceptance. All 512 ordinary and 1,024 counterfactual octants preserve the
+native opaque owner coordinate and a focused nearest bag pick; no negative
+hit succeeds. Each admitted Clown backpack has 10 distinct alpha-78 source
+wall patches (one per texel, no duplicate), exact decoded alpha/RGB on all
+four atlas sides, and the two closure surfaces sample opaque source texels.
+In M/F with/without coat, independently comparing the original source-over
+material against one exact alpha-78 patch over the corresponding underlying
+material gives 40/40 source texel matches; all 40 appear on nearest natural
+cardinal surfaces. These CPU controls do not simulate driver blending,
+translucent overlapping actors, native click dispatch or live gameplay.
