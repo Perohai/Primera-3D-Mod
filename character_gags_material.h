@@ -124,6 +124,132 @@ inline bool intersectMaterial(Match &approved,const Catalog::Group &g,
     return true;
 }
 
+// Exact pinned IconForge 1.0.3 (crate SHA-256
+// 06d414053550f1f0612f9c7504ff2487ba9a3d8528562143d4b69aff6300b67a).
+// Its opaque-background OVERLAY is B + trunc((F-B)*alpha/255),
+// where truncation is toward zero, NOT a floor of the weighted average.
+// For a multiply-tinted source pixel F=floor(baseF*topPalette/255).
+constexpr int floorDiv(int n,int d) {
+    return n/d-(n%d<0?1:0);
+}
+constexpr int ceilDiv(int n,int d) {
+    return -floorDiv(-n,d);
+}
+inline bool constrainMixed(Range &top,unsigned base,unsigned topBase,unsigned observed,unsigned alpha) {
+    if(!alpha || alpha>=255)return false;
+    const int delta=int(observed)-int(base);
+    const int low=255*delta-(delta<=0?254:0);
+    const int high=255*delta+(delta>=0?254:0);
+    const int fmin=std::max(0,int(base)+ceilDiv(low,int(alpha)));
+    const int fmax=std::min(255,int(base)+floorDiv(high,int(alpha)));
+    if(fmin>fmax)return false;
+    if(!topBase)return fmin==0;
+    // Invert both bounds of the exact integer multiply. Monotonicity
+    // guarantees that this is the complete set of palette values, not
+    // an approximation to an unknown fractional source RGB.
+    const unsigned lo=(255u*unsigned(fmin)+topBase-1)/topBase;
+    const unsigned hi=(255u*(unsigned(fmax)+1)-1)/topBase;
+    top.lo=std::max(top.lo,lo);top.hi=std::min(top.hi,hi);
+    return top.lo<=top.hi;
+}
+enum class MixedFit { Impossible, PossibleOrUncertain };
+// A shared receipt-level cap. The actual six source families are much
+// smaller; out-of-profile inputs may fall back, never become positive.
+inline constexpr unsigned maxMixedGuardWork=16384;
+
+// Comparison ONLY. A partial/unknown branch is a veto until all possible
+// shared alpha and RGB palettes are disproved. No mixed result is drawable;
+// the exact opaque-positive recipe still must pass all other rules.
+inline MixedFit fitMixedGuard(const Catalog::MixedGuard &m,const unsigned char *rgba,
+                              unsigned opaque,unsigned &work) {
+    const auto uncertain=MixedFit::PossibleOrUncertain,impossible=MixedFit::Impossible;
+    if(!m.group||m.group>=std::size(Catalog::groups)||m.side>=4||
+       !m.baseSlot||m.baseSlot>8||!m.topSlot||m.topSlot>8||m.baseSlot==m.topSlot||
+       !m.count||m.count>1024||size_t(m.offset)+m.count>std::size(Catalog::colorMixedPixels))
+        return uncertain;
+    const auto &g=Catalog::groups[m.group];
+    if(g.role||g.cut!=Cut::None)return uncertain;
+    // Compiler asserts a genuinely disjoint set of ordinary opaque-base
+    // and fixed-source constraints and mixed pixels. Validate the entire
+    // descriptor before deciding that any of its witnesses is impossible.
+    // A malformed table must never grant a match by virtue of inconsistent
+    // rows or a partially composited pixel treated as plain top material.
+    const auto frame=g.frame[m.side];
+    if(!g.count||g.count>maxExpressions||size_t(g.offset)+g.count>std::size(Catalog::expressions)||
+       !frame.count||unsigned(frame.count)+m.count>opaque||
+       size_t(frame.offset)+frame.count>std::size(Catalog::pixels))return uncertain;
+    std::array<bool,1024> seen{};
+    for(unsigned i=0;i<frame.count;++i) {
+        const auto p=Catalog::pixels[frame.offset+i];
+        if(p.pos>=1024||p.expr>=g.count||seen[p.pos])return uncertain;
+        const auto e=Catalog::expressions[g.offset+p.expr];
+        if(e.slot&&e.slot!=m.baseSlot)return uncertain;
+        seen[p.pos]=true;
+    }
+    for(unsigned i=0;i<m.count;++i) {
+        const auto p=Catalog::colorMixedPixels[m.offset+i];
+        if(p.pos>=1024||seen[p.pos])return uncertain;
+        seen[p.pos]=true;
+    }
+    MaterialConstraints ranges;
+    const auto fit=constrainFrame(g,m.side,rgba,opaque,true,ranges);
+    if(fit==ConstraintFit::Reject)return impossible;
+    if(fit!=ConstraintFit::Accept || !(ranges.seenSlots&(1u<<m.baseSlot)))return uncertain;
+    for(unsigned i=0;i<m.count;++i)
+        if(rgba[4u*Catalog::colorMixedPixels[m.offset+i].pos+3]!=255)return impossible;
+    // Equal original operand pairs have equal output for a shared alpha
+    // and palette. First check this necessary relation and compact duplicate
+    // equations. This is particularly effective for repeated logo shades.
+    // A conflicting observation for an identical pair is a complete
+    // negative witness without any search.
+    std::array<std::array<uint32_t,1024>,3> equations{};
+    std::array<unsigned,3> equationCount{};
+    for(unsigned c=0;c<3;++c) {
+        auto &eq=equations[c];
+        for(unsigned i=0;i<m.count;++i) {
+            const auto p=Catalog::colorMixedPixels[m.offset+i];
+            const unsigned b[]={p.br,p.bg,p.bb},t[]={p.tr,p.tg,p.tb};
+            eq[i]=(b[c]<<16)|(t[c]<<8)|rgba[p.pos*4u+c];
+        }
+        std::sort(eq.begin(),eq.begin()+m.count);
+        unsigned n=0;
+        for(unsigned i=0;i<m.count;++i) {
+            if(n&&(eq[n-1]>>8)==(eq[i]>>8)) {
+                if(eq[n-1]!=eq[i])return impossible;
+                continue;
+            }
+            eq[n++]=eq[i];
+        }
+        equationCount[c]=n;
+    }
+    // A single budget covers ALL mixed hypotheses for this receipt, not
+    // per candidate or per alpha. It cannot increase admissions on a slow
+    // or degenerate input. Results live in the existing raw-appearance
+    // cache; no per-frame rendering or shared hidden palette state.
+    for(unsigned alpha=1;alpha<255;++alpha) {
+        bool all=true;
+        for(unsigned c=0;c<3;++c) {
+            bool channel=false;
+            const auto br=ranges.slots[m.baseSlot][c],tr=ranges.slots[m.topSlot][c];
+            for(unsigned b=br.lo;b<=br.hi;++b) {
+                Range top=tr;bool possible=true;
+                for(unsigned i=0;i<equationCount[c];++i) {
+                    if(work>=maxMixedGuardWork)return uncertain;
+                    ++work;
+                    const uint32_t eq=equations[c][i];
+                    if(!constrainMixed(top,(eq>>16)*b/255u,(eq>>8)&255u,eq&255u,alpha)) {
+                        possible=false;break;
+                    }
+                }
+                if(possible){channel=true;break;}
+            }
+            if(!channel){all=false;break;}
+        }
+        if(all)return uncertain;
+    }
+    return impossible;
+}
+
 inline Match colorMatch(const unsigned char *rgba,unsigned w,unsigned h,unsigned nativeSide) {
     if(std::size(Catalog::colorEntries)<=1 || !rgba || w!=32 || h!=32 || nativeSide>4)return {};
     uint64_t alpha=14695981039346656037ull;unsigned opaque=0;
@@ -174,6 +300,12 @@ inline Match colorMatch(const unsigned char *rgba,unsigned w,unsigned h,unsigned
         if(constrainFrame(Catalog::groups[guard->group],guard->side,rgba,opaque,true,mc)!=ConstraintFit::Reject)
             return rejected(Status::Ambiguous);
     }
+    unsigned mixedWork=0;
+    auto *mixed=std::lower_bound(std::begin(Catalog::colorMixedGuards),std::end(Catalog::colorMixedGuards),alpha,
+        [](const Catalog::MixedGuard &g,uint64_t key){return g.alpha<key;});
+    for(;mixed!=std::end(Catalog::colorMixedGuards)&&mixed->alpha==alpha;++mixed)
+        if(fitMixedGuard(*mixed,rgba,opaque,mixedWork)!=MixedFit::Impossible)
+            return rejected(Status::Ambiguous);
     // A reviewed same-source fit or a compiler-proved exact binary residual
     // (e.g. a wholly transparent top with the complete original trousers
     // expressions remaining) can be represented by a *complete* opaque

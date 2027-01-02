@@ -82,12 +82,16 @@ def gather(src,entry,common):
     # the actual state spelling and check the source JSON contains it.
     if expected!=own:
         transition=entry.get('transition',{})
-        if transition.get('base')!=own or transition.get('kind') not in ('toggle','updated-icon-state'):
+        if transition.get('base')!=own or transition.get('kind') not in ('toggle','updated-icon-state','declared-suffix'):
             raise ValueError(f'{entry["id"]}: state is not the declared item state')
         if transition['kind']=='toggle' and expected!=own+'_t':raise ValueError('invalid toggle target')
         if transition['kind']=='updated-icon-state':
             t=git_bytes(src.repo,transition['source']).decode('utf-8')
             if f'"{expected}"' not in t:raise ValueError('missing actual runtime state')
+        if transition['kind']=='declared-suffix':
+            t=git_bytes(src.repo,transition['source']).decode('utf-8')
+            if expected!=own+transition['suffix'] or transition['evidence'] not in t:
+                raise ValueError('unproved runtime suffix source')
     value=resolve(d,item,'greyscale_colors')
     if not value.startswith('"'):
         # DM macro resolution is deliberately narrow, not eval.
@@ -195,7 +199,8 @@ def prepare(assets,plan_path,out,repo=None):
             # batch; record exact alternatives rather than accepting a guess.
             manifest['cases'][name]={'family':id,'fit':sex,'stage':'canonical','mask':mask,'variant':label,'palette':pal,
                                      'direction':d,'forbidden_sides':hidden,'expected_role':role,
-                                     'expected_cut':spec['cut'],'hashes':[f'{fingerprint32(f):016x}' for f in frames]}
+                                     'expected_cut':spec['cut'],'negative_preset':bool(spec.get('negative_preset')),
+                                     'hashes':[f'{fingerprint32(f):016x}' for f in frames]}
             if name in manifest['alias_witnesses'] or len(tag)>90:raise ValueError('invalid/duplicate ID')
             if witnesses:manifest['alias_witnesses'][name]=witnesses
             cpu.extend(struct.pack('<BBB',len(tag),d,hidden)+tag+b''.join(frames))

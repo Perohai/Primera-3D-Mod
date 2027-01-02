@@ -105,6 +105,48 @@ inline uint64_t expectedViewHash(Hint hint, unsigned side) {
         return ambiguousView;
     return Catalog::viewHashes[hint.group][side];
 }
+// No implied phase from the common front or an observed hair pigment.
+inline uint8_t kittyHeadwearPhase(Hint hint) {
+#ifdef PRIMERA_KITTY_HEADWEAR_PROOF
+    if(hint.role!=Role::Headwear || hint.region!=Region::None || !hint.mask ||
+            (hint.mask&(hint.mask-1)) || hint.mask>8)return 255;
+    for(unsigned p=0;p<5;++p){
+        if(!(Catalog::kittyHeadwearNativeMask[p]&hint.mask))continue;
+        bool same=true;
+        for(unsigned d=0;d<4;++d)same&=expectedViewHash(hint,d)==Catalog::kittyHeadwearFrames[p][d];
+        if(same)return uint8_t(p);
+    }
+#else
+    (void)hint;
+#endif
+    return 255;
+}
+// Exact source RGB and actual opaque layer tint. Integer nearest agrees
+// with the compositor's opaque round(x*c/255); no half-integer ties.
+inline bool kittyHeadwearFrame(unsigned phase,unsigned side,const unsigned char*raw,uint32_t tint=0xffffffffu){
+#ifdef PRIMERA_KITTY_HEADWEAR_PROOF
+    if(phase>=5||side>=4||!raw||(tint>>24)!=255)return false;
+    const auto &offsets=Catalog::kittyHeadwearPigmentOffsets[phase];
+    const auto &colors=Catalog::kittyHeadwearPigments;
+    unsigned index=offsets[side],end=offsets[side+1];
+    if(index>end||end>std::size(colors))return false;
+    for(unsigned y=0;y<32;++y)for(unsigned x=0;x<32;++x){
+        const auto*q=raw+4*(32*y+x);
+        const bool opaque=Catalog::kittyHeadwearAlpha[phase][side][y]&(uint32_t(1)<<x);
+        if(q[3]!=(opaque?255:0))return false;
+        if(!opaque)continue;
+        if(index>=end)return false;
+        const uint32_t src=colors[index++];
+        for(unsigned c=0;c<3;++c){
+            const unsigned base=(src>>(8*c))&255u,mult=(tint>>(8*c))&255u;
+            if(q[c]!=(base*mult+127u)/255u)return false;
+        }
+    }
+    return index==end;
+#else
+    (void)phase;(void)side;(void)raw;(void)tint;return false;
+#endif
+}
 // Exact static rainbow jumpskirt, a distinct on-mob family whose raw
 // role and all four alternate frames were already accepted. Select the
 // same short skirt cut as the authored GAGS source without granting a new
@@ -373,7 +415,7 @@ inline constexpr bool presetCompatible(Role role, CharacterPresets::Cut cut) {
     case Cut::None: return true;
     case Cut::Tee: case Cut::Shirt: return role == Role::Uniform || role == Role::Outer;
     case Cut::Trousers: case Cut::Uniform: case Cut::Skirt: case Cut::BalloonUniform: return role == Role::Uniform;
-    case Cut::Jacket: case Cut::Labcoat: return role == Role::Outer;
+    case Cut::Jacket: case Cut::Labcoat: case Cut::DrapedCoat: return role == Role::Outer;
     case Cut::Gloves: return role == Role::Gloves;
     case Cut::Boots: case Cut::OversizedShoes: case Cut::LinkedFootwear: return role == Role::Shoes;
     default: return false;
@@ -478,6 +520,9 @@ struct Atlas {
     // independently agree. Exact old layers and conflicting cuts keep the
     // pre-existing generic geometry, never grant a new material or region.
     std::array<CharacterPresets::Cut,static_cast<unsigned>(Role::Mask)+1> presetCuts{};
+    // Per-atlas receipt, after exact raw four-side validation. Actual tint.
+    uint8_t kittySourcePhase=255;
+    uint32_t kittySourceTint=0;
 };
 
 inline unsigned char *eyeArtPixel(Atlas &atlas,unsigned side,NativeIris iris,unsigned x,unsigned y) {
@@ -662,12 +707,22 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
 
     Atlas result;
     result.rgba.assign(size_t(width) * height * 4, 0);
+    size_t kittyLayer=inputs.size();unsigned heads=0;uint8_t kittyPhase=255;
+    for(size_t i=0;i<inputs.size();++i)if(inputs[i].hint.role==Role::Headwear){
+        ++heads;const auto &l=inputs[i];
+        if(!l.x&&!l.y&&!l.matrix&&(l.tint>>24)==255){
+            const auto phase=kittyHeadwearPhase(l.hint);
+            if(phase!=255){kittyLayer=i;kittyPhase=phase;}
+        }
+    }
+    if(heads!=1)kittyLayer=inputs.size();
+
     // Unmodelled cosmetic details (shirt markings, IDs, earrings) stay on the nearest
     // surface *already drawn at this texel* rather than disappearing behind an opaque shirt.
     std::array<uint8_t, width * cell> surface{}, owner{};
     std::array<std::array<EyePalette,2>,4> eyePalettes{};
     std::array<bool,static_cast<unsigned>(Role::Mask)+1> cutSeen{};
-    bool skirtSeen=false, oversizedSeen=false, balloonSeen=false, linkedSeen=false;
+    bool skirtSeen=false, oversizedSeen=false, balloonSeen=false, linkedSeen=false, drapedSeen=false;
     // Keep marks separate until after skin completion. Only a true
     // source-space Body pixel grants a region; details never grant anatomy.
     std::vector<unsigned char> marks(size_t(width) * cell * regionCount * 4, 0);
@@ -707,6 +762,10 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
             const unsigned char *image = nullptr;
             if (!resolve(i, side, image))
                 return false;
+            if(i==kittyLayer && (!kittyHeadwearFrame(kittyPhase,side,image)||
+                    l.approximateSides||l.approximateColorSides||l.approximateOpacitySides||
+                    l.unresolvedAlternateSides||l.unprovenEyeSides||l.consensusCoverSides))
+                return false; // no partial profile or guessed phase
             if((staticSkirt||staticShoes||staticBalloon)&&(!image||
                     fingerprint32(image)!=expectedViewHash(l.hint,side)))
                 return false;
@@ -888,7 +947,9 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                         // expose a hidden eye/skin, or punch a head-shaped
                         // gap. Never add coverage in an empty body texel;
                         // open visors/partial-alpha native art remain intact.
-                        if (l.hint.role == Role::Headwear) {
+                        if (l.hint.role == Role::Headwear && !(i==kittyLayer&&y>=8)) {
+                            // Separated rear extension is not a visor and must
+                            // not seed synthetic head backing outside the body.
                             auto *backing = result.rgba.data() + offset * 4; // body row 0
                             if (backing[3] > 8)
                                 for (unsigned c = 0; c < 4; ++c)
@@ -943,16 +1004,24 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                 (l.unresolvedAlternateSides || l.unprovenEyeSides || l.consensusCoverSides ||
                  l.approximateSides || l.approximateColorSides || l.approximateOpacitySides))
             paint->safe=false;
+        if(i==kittyLayer) {
+            if(!visible||l.approximateSides||l.approximateColorSides||l.approximateOpacitySides||
+                    l.unresolvedAlternateSides||l.unprovenEyeSides||l.consensusCoverSides)return false;
+            result.kittySourcePhase=kittyPhase;
+            result.kittySourceTint=l.tint;
+        }
         if((l.approximateOpacitySides&~15u)||
                 (l.approximateOpacitySides&l.hint.mask))return false;
         if((staticSkirt||staticShoes||staticBalloon)&&(l.approximateSides||l.approximateColorSides||
                 l.approximateOpacitySides||l.unresolvedAlternateSides))return false;
-        if(cut==CharacterPresets::Cut::LinkedFootwear&&(l.x||l.y||(l.tint>>24)!=255||
+        if((cut==CharacterPresets::Cut::LinkedFootwear||cut==CharacterPresets::Cut::DrapedCoat)&&
+                (l.x||l.y||(l.tint>>24)!=255||
                 l.approximateSides||l.approximateColorSides||l.approximateOpacitySides||l.unresolvedAlternateSides))return false;
         if (visible) {
             skirtSeen |= cut==CharacterPresets::Cut::Skirt;
             oversizedSeen |= cut==CharacterPresets::Cut::OversizedShoes;
             linkedSeen |= cut==CharacterPresets::Cut::LinkedFootwear;
+            drapedSeen |= cut==CharacterPresets::Cut::DrapedCoat;
             balloonSeen |= cut==CharacterPresets::Cut::BalloonUniform;
             result.roles |= bit(l.hint.role);
             if (l.hint.role == Role::Body)
@@ -987,6 +1056,15 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                 result.presetCuts[unsigned(Role::Shoes)]!=CharacterPresets::Cut::LinkedFootwear)return false;
         for(unsigned side=0;side<4;++side)if((result.approximateRoles[side]|
                 result.approximateColorRoles[side]|result.approximateOpacityRoles[side])&bit(Role::Shoes))
+            return false;
+    }
+    if(drapedSeen) {
+        constexpr unsigned regular=bit(Region::Head)|bit(Region::Chest)|bit(Region::LeftArm)|
+            bit(Region::RightArm)|bit(Region::LeftLeg)|bit(Region::RightLeg);
+        if((result.regions&regular)!=regular||
+                result.presetCuts[unsigned(Role::Outer)]!=CharacterPresets::Cut::DrapedCoat)return false;
+        for(unsigned side=0;side<4;++side)if((result.approximateRoles[side]|
+                result.approximateColorRoles[side]|result.approximateOpacityRoles[side])&bit(Role::Outer))
             return false;
     }
     if(balloonSeen) {

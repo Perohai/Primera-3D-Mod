@@ -849,6 +849,73 @@ def write_wide_headwear(output,proof):
         for side in pigments:out.write(','.join(f'0x{x:08x}u' for x in side)+',\n')
         out.write('};\n')
 
+# Source-audited animation: the common front is not a positive receipt.
+KITTY_HEADWEAR_SOURCE=('icons/mob/clothing/head/costume.dmi','kitty',(
+    (0xdba74312a0974bb9,0x3e9f30f370e123f9,0x288afa8ce251f80c,0x13fcfc5139423920),
+    (0xdba74312a0974bb9,0x66e953bb24745a6d,0xbfeab92d17797a98,0xc4eca199e3849ad4),
+    (0x2239afc8e4a31539,0xecd2cf8b069fe169,0x5e7464eca4a6ce58,0xf32c734aac30f9d4),
+    (0xdba74312a0974bb9,0x136dc2d1f049842d,0x0f2ae399bfe43928,0x9cdd2c7d06b310c4),
+    (0xdba74312a0974bb9,0x0652eb1ca974e579,0xdb695e9e8fcde6fc,0xae2895be5de4f438),
+))
+KITTY_NATIVE_MASKS=(14,14,15,14,14)
+def collect_kitty_headwear(root,table,verified):
+    if not verified:return None
+    path,state,expected=KITTY_HEADWEAR_SOURCE
+    try:
+        source=[(dirs,arts) for name,dirs,arts in _cardinal_art_groups(root/path) if name==state]
+    except (OSError,ValueError):return None
+    if len(source)!=5 or any(d!=4 for d,_ in source):return None
+    frames=tuple(tuple(_normal_cardinal_rgba(im) for im in arts) for _,arts in source)
+    if tuple(tuple(pixel_key(r) for r in group) for group in frames)!=expected:return None
+    masks=[];pigments=[]
+    for phase,group in enumerate(frames):
+        alpha=[];colors=[]
+        for d,r in enumerate(group):
+            key=expected[phase][d]
+            if KITTY_NATIVE_MASKS[phase]&(1<<d):
+                if table.get(key)!=(('Headwear','None'),1<<d,expected[phase]):return None
+            else:
+                # Source audit found an additional unrelated role occurrence.
+                # The existing catalogue keeps Headwear with unresolved
+                # alternates; require its exact fail-closed form, never add
+                # this key to the set of positive native receipts.
+                if table.get(key)!=(('Headwear','None'),1,(key,UNKNOWN_VIEW,UNKNOWN_VIEW,UNKNOWN_VIEW)):
+                    return None
+            if set(r[3::4])-{0,255}:return None
+            a=tuple(sum(1<<x for x in range(32) if r[4*(32*y+x)+3]) for y in range(32))
+            # Two observed components separated by a genuinely blank line.
+            if a[7] or any(a[:2]) or any(a[19:]):return None
+            if not any(a[2:7]):return None
+            if d in (1,2,3) and not any(a[8:19]):return None
+            alpha.append(a)
+            colors.append(tuple(int.from_bytes(r[i:i+4],'little') for i in range(0,4096,4) if r[i+3]))
+        masks.append(tuple(alpha));pigments.append(tuple(colors))
+    return expected,KITTY_NATIVE_MASKS,tuple(masks),tuple(pigments)
+
+def write_kitty_headwear(output,proof):
+    if proof is None:return
+    keys,native,masks,pigments=proof
+    with output.open('a',encoding='ascii',newline='\n') as out:
+        out.write('\n#define PRIMERA_KITTY_HEADWEAR_PROOF 1\ninline constexpr uint64_t kittyHeadwearFrames[5][4] = {\n')
+        for row in keys:out.write('{'+','.join(f'0x{x:016x}ull' for x in row)+'},\n')
+        out.write('};\ninline constexpr uint8_t kittyHeadwearNativeMask[5] = {'+
+                  ','.join(map(str,native))+'};\n')
+        out.write('inline constexpr uint32_t kittyHeadwearAlpha[5][4][32] = {\n')
+        for group in masks:
+            out.write('{\n')
+            for row in group:out.write('{'+','.join(f'0x{x:08x}u' for x in row)+'},\n')
+            out.write('},\n')
+        out.write('};\ninline constexpr unsigned kittyHeadwearPigmentOffsets[5][5] = {\n')
+        offset=0
+        for group in pigments:
+            row=[offset]
+            for side in group:offset+=len(side);row.append(offset)
+            out.write('{'+','.join(map(str,row))+'},\n')
+        out.write('};\ninline constexpr uint32_t kittyHeadwearPigments[] = {\n')
+        for group in pigments:
+            for row in group:out.write(','.join(f'0x{x:08x}u' for x in row)+',\n')
+        out.write('};\n')
+
 # Exact pinned two-variant N rear source proofs, all heads. Generated only when
 # the entire DMI inventory matches the independently full-corpus alias audit.
 # Extra/missing/modified source art disables these optional approximate shells.
@@ -963,6 +1030,7 @@ def compile_character_layers(root, output):
     write_rear_headwear(pending,collect_rear_headwear(root,table))
     write_tinted_headwear(pending,tinted_heads)
     write_wide_headwear(pending,collect_wide_headwear(root,table,exact_dmi_corpus))
+    write_kitty_headwear(pending,collect_kitty_headwear(root,table,exact_dmi_corpus))
     write_backpack_corpus_proof(pending,exact_dmi_corpus)
     write_rear_outer(pending,collect_rear_outer(root,table))
     # Independent, fail-closed face cover metadata; ordinary role/view table

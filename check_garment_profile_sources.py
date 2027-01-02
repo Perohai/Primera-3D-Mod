@@ -24,7 +24,7 @@ from prepare_mannequin_qa import base
 
 HERE=Path(__file__).resolve().parent
 CUTS={'Tee':1, 'Shirt':2, 'Jacket':3, 'Labcoat':4, 'Trousers':5, 'Gloves':6,
-      'Boots':7, 'Uniform':8, 'Skirt':9, 'OversizedShoes':10, 'BalloonUniform':11, 'LinkedFootwear':12}
+      'Boots':7, 'Uniform':8, 'Skirt':9, 'OversizedShoes':10, 'BalloonUniform':11, 'LinkedFootwear':12, 'DrapedCoat':13}
 # Distinct known visible pigments for the audit; profile geometry uses alpha,
 # not this palette. No runtime authority comes from the selected colors.
 PALETTES=('#65b8e5','#b3b3b4','#d59235','#452d81','#cfdd98','#793d51','#a17f42','#2d5391')

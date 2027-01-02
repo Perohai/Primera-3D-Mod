@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "source_registry_digest": "b1085eb63681cfd4a69cc2697491ea9b8df23d3d5145e617c35d68e7f6b4aa3d",
+  "source_registry_digest": "ebaa528db1c022d20358e732f99aad50dfca01c6abe4a874fcc9ece3114a842f",
   "source_binding_records": 466,
   "unique_sheet_json_pairs": 461,
   "unique_json_files": 248,
@@ -8,10 +8,10 @@
   "unique_state_recipes": 754,
   "status_counts": {
     "comparison-only": 1,
-    "deferred-geometry": 4,
-    "needs-shape-fit-review": 58,
+    "deferred-geometry": 5,
+    "needs-shape-fit-review": 45,
     "not-in-worn-scope": 584,
-    "source-proved-candidate": 31,
+    "source-proved-candidate": 43,
     "unreviewed-role": 68,
     "unsupported-source-operation": 8
   },
@@ -20,15 +20,15 @@
     "native-human-body-garment-role/animated-or-nonbinary-alpha": 3,
     "native-human-body-garment-role/binary-opaque-overlay": 91,
     "native-human-body-garment-role/comparison-only": 1,
-    "native-human-body-garment-role/deferred-geometry": 4,
-    "native-human-body-garment-role/needs-shape-fit-review": 55,
-    "native-human-body-garment-role/source-proved-candidate": 31,
+    "native-human-body-garment-role/deferred-geometry": 5,
+    "native-human-body-garment-role/needs-shape-fit-review": 42,
+    "native-human-body-garment-role/source-proved-candidate": 43,
     "native-human-body-garment-role/unsupported-source-operation": 3,
     "native-human-clothing-sheet": 148,
     "native-human-clothing-sheet/comparison-only": 1,
-    "native-human-clothing-sheet/deferred-geometry": 4,
-    "native-human-clothing-sheet/needs-shape-fit-review": 55,
-    "native-human-clothing-sheet/source-proved-candidate": 31,
+    "native-human-clothing-sheet/deferred-geometry": 5,
+    "native-human-clothing-sheet/needs-shape-fit-review": 42,
+    "native-human-clothing-sheet/source-proved-candidate": 43,
     "native-human-clothing-sheet/unreviewed-role": 52,
     "native-human-clothing-sheet/unsupported-source-operation": 5,
     "nonwear-or-unresolved-binding": 584,
@@ -38,6 +38,7 @@
     "other-worn-candidate/unreviewed-role": 16,
     "other-worn-candidate/unsupported-source-operation": 3
   },
+  "mixed_source_guard": true,
   "notes": [
     "A source-proved candidate may still be rejected by global guards, same-cut rivals, hidden pigments, fit or renderer.",
     "Canonical pair/state counts include aliases, inventory/world and species artwork; only scoped counts describe candidate worn sheets.",
@@ -10230,7 +10231,8 @@
       "policy_role": 4,
       "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/messy/graphic",
       "policy_fit": "native",
-      "state_evidence": "literal_worn_item"
+      "state_evidence": "literal_worn_item",
+      "fractional_comparison": "Optional exact signed IconForge 1.0.3 partial slot2 feasibility over proved opaque slot1. Feasible or unknown branch remains a veto."
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10286,7 +10288,8 @@
       "policy_role": 4,
       "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/messy/graphic/ian",
       "policy_fit": "native",
-      "state_evidence": "literal_worn_item"
+      "state_evidence": "literal_worn_item",
+      "fractional_comparison": "Optional exact signed IconForge 1.0.3 partial slot2 feasibility over proved opaque slot1. Feasible or unknown branch remains a veto."
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10504,7 +10507,8 @@
       "policy_role": 4,
       "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/graphic",
       "policy_fit": "native",
-      "state_evidence": "literal_worn_item"
+      "state_evidence": "literal_worn_item",
+      "fractional_comparison": "Optional exact signed IconForge 1.0.3 partial slot2 feasibility over proved opaque slot1. Feasible or unknown branch remains a veto."
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10560,7 +10564,8 @@
       "policy_role": 4,
       "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/graphic/ian",
       "policy_fit": "native",
-      "state_evidence": "literal_worn_item"
+      "state_evidence": "literal_worn_item",
+      "fractional_comparison": "Optional exact signed IconForge 1.0.3 partial slot2 feasibility over proved opaque slot1. Feasible or unknown branch remains a veto."
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10720,7 +10725,8 @@
       "policy_role": 4,
       "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/wornout/graphic",
       "policy_fit": "native",
-      "state_evidence": "literal_worn_item"
+      "state_evidence": "literal_worn_item",
+      "fractional_comparison": "Optional exact signed IconForge 1.0.3 partial slot2 feasibility over proved opaque slot1. Feasible or unknown branch remains a veto."
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10776,7 +10782,8 @@
       "policy_role": 4,
       "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/wornout/graphic/ian",
       "policy_fit": "native",
-      "state_evidence": "literal_worn_item"
+      "state_evidence": "literal_worn_item",
+      "fractional_comparison": "Optional exact signed IconForge 1.0.3 partial slot2 feasibility over proved opaque slot1. Feasible or unknown branch remains a veto."
     },
     {
       "sheet": "icons/mob/clothing/suits/ctf.dmi",
@@ -11067,8 +11074,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "deferred-geometry",
+      "reason": "open-panel generic jacket omits two entire connected source components (28/390 samples)",
+      "policy_cut": "Jacket",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/toggle/lawyer/greyscale",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/jacket.dmi",
@@ -11114,8 +11126,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Jacket",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/toggle/lawyer/greyscale",
+      "policy_fit": "native",
+      "state_evidence": "pinned_toggle"
     },
     {
       "sheet": "icons/mob/clothing/suits/jacket.dmi",
@@ -11295,7 +11312,7 @@
       ],
       "legacy_shape": {
         "role": 4,
-        "cut": "Labcoat"
+        "cut": "DrapedCoat"
       },
       "native_opaque_counts": [
         162,
@@ -11317,9 +11334,9 @@
           1
         ]
       ],
-      "status": "deferred-geometry",
-      "reason": "long hem/sleeve extent; 110/619 source samples absent in existing profile",
-      "policy_cut": "Labcoat",
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "DrapedCoat",
       "policy_role": 4,
       "policy_item": "/obj/item/clothing/suit/toggle/jacket/trenchcoat",
       "policy_fit": "native",
@@ -11347,7 +11364,7 @@
       ],
       "legacy_shape": {
         "role": 4,
-        "cut": "Labcoat"
+        "cut": "DrapedCoat"
       },
       "native_opaque_counts": [
         198,
@@ -11369,9 +11386,9 @@
           1
         ]
       ],
-      "status": "deferred-geometry",
-      "reason": "closed long hem/sleeve extent; 124/695 source samples absent in existing profile",
-      "policy_cut": "Labcoat",
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "DrapedCoat",
       "policy_role": 4,
       "policy_item": "/obj/item/clothing/suit/toggle/jacket/trenchcoat",
       "policy_fit": "native",
@@ -11820,8 +11837,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "deferred-geometry",
+      "reason": "hood extent missing from generic jacket UV: 106/585 total, 44 hood source samples not represented",
+      "policy_cut": "Jacket",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/hooded/wintercoat/pullover",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/wintercoat.dmi",
@@ -12046,8 +12068,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Jacket",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/hooded/wintercoat/zipup",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/wintercoat.dmi",
@@ -12813,8 +12840,13 @@
           2
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Uniform",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/costume/gi",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/under/costume.dmi",
@@ -12862,8 +12894,13 @@
           2
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Uniform",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/costume/gi/goku",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/under/costume.dmi",
@@ -13699,8 +13736,13 @@
           4
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "deferred-geometry",
+      "reason": "actual hem includes y25, outside reviewed contiguous short-skirt profile y18 through y24",
+      "policy_cut": "Skirt",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/costume/buttondown/skirt",
+      "policy_fit": "female_top",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
@@ -14321,8 +14363,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Uniform",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/trek/command/ent",
+      "policy_fit": "female_full",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/under/trek.dmi",
@@ -14373,8 +14420,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Uniform",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/trek/command/next",
+      "policy_fit": "female_full",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/under/trek.dmi",
@@ -14425,8 +14477,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Uniform",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/trek/medsci",
+      "policy_fit": "female_full",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/under/trek.dmi",
@@ -14477,8 +14534,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Uniform",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/trek/command",
+      "policy_fit": "female_full",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/under/trek.dmi",
@@ -14529,8 +14591,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Uniform",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/trek/engsec",
+      "policy_fit": "female_full",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/under/trek.dmi",
@@ -14581,8 +14648,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Uniform",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/trek/command/voy",
+      "policy_fit": "female_full",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/human/species/misc/cerulean_modsuit_gen.dmi",

@@ -1430,10 +1430,10 @@
         "name": "custom",
         "colors": "#318be8",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -1442,16 +1442,21 @@
           false
         ],
         "expected_cuts": [
+          "Jacket",
           "None",
-          "None",
-          "None",
-          "None"
+          "Jacket",
+          "Jacket"
         ],
         "proof_status": [
+          "proved-source-material",
           "none",
-          "none",
-          "none",
-          "none"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       }
     ]
@@ -1568,10 +1573,10 @@
         "colors": "#414344",
         "dm_source": "code/modules/clothing/suits/jacket.dm",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -1580,26 +1585,31 @@
           false
         ],
         "expected_cuts": [
+          "DrapedCoat",
           "None",
-          "None",
-          "None",
-          "None"
+          "DrapedCoat",
+          "DrapedCoat"
         ],
         "proof_status": [
-          "unstable-direction",
+          "proved-source-material",
           "ambiguous-family",
-          "unstable-direction",
-          "unstable-direction"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       },
       {
         "name": "custom-teal",
         "colors": "#20af9c",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -1608,16 +1618,21 @@
           false
         ],
         "expected_cuts": [
+          "DrapedCoat",
           "None",
-          "None",
-          "None",
-          "None"
+          "DrapedCoat",
+          "DrapedCoat"
         ],
         "proof_status": [
-          "unstable-direction",
+          "proved-source-material",
           "ambiguous-family",
-          "unstable-direction",
-          "unstable-direction"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       }
     ]
@@ -1636,10 +1651,10 @@
         "colors": "#414344",
         "dm_source": "code/modules/clothing/suits/jacket.dm",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -1648,26 +1663,31 @@
           false
         ],
         "expected_cuts": [
+          "DrapedCoat",
           "None",
-          "None",
-          "None",
-          "None"
+          "DrapedCoat",
+          "DrapedCoat"
         ],
         "proof_status": [
-          "unstable-direction",
+          "proved-source-material",
           "ambiguous-family",
-          "unstable-direction",
-          "unstable-direction"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       },
       {
         "name": "custom-teal",
         "colors": "#20af9c",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -1676,16 +1696,21 @@
           false
         ],
         "expected_cuts": [
+          "DrapedCoat",
           "None",
-          "None",
-          "None",
-          "None"
+          "DrapedCoat",
+          "DrapedCoat"
         ],
         "proof_status": [
-          "unstable-direction",
+          "proved-source-material",
           "ambiguous-family",
-          "unstable-direction",
-          "unstable-direction"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       }
     ]
@@ -2948,7 +2973,7 @@
         "name": "custom-body-logo",
         "colors": "#5555d0#46B45B",
         "expect": [
-          false,
+          true,
           false,
           false,
           false
@@ -2960,16 +2985,19 @@
           false
         ],
         "expected_cuts": [
-          "None",
+          "Tee",
           "None",
           "None",
           "None"
         ],
         "proof_status": [
-          "veto",
+          "proved-source-material",
           "veto",
           "veto",
           "veto"
+        ],
+        "required_native_sides": [
+          0
         ]
       }
     ]
@@ -3056,10 +3084,10 @@
         "colors": "#FFFFFF#46B45B",
         "dm_source": "code/modules/clothing/suits/shirt.dm",
         "expect": [
-          false,
           true,
-          false,
-          false
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -3068,25 +3096,25 @@
           false
         ],
         "expected_cuts": [
+          "Tee",
           "None",
-          "None",
-          "None",
-          "None"
+          "Tee",
+          "Tee"
         ],
         "proof_status": [
-          "veto",
+          "proved-source-material",
           "known",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material"
         ]
       },
       {
         "name": "custom-body-logo",
         "colors": "#5555d0#46B45B",
         "expect": [
+          true,
           false,
-          false,
-          false,
+          true,
           false
         ],
         "known_exact": [
@@ -3096,16 +3124,20 @@
           false
         ],
         "expected_cuts": [
+          "Tee",
           "None",
-          "None",
-          "None",
+          "Tee",
           "None"
         ],
         "proof_status": [
+          "proved-source-material",
           "veto",
-          "veto",
-          "veto",
+          "proved-source-material",
           "veto"
+        ],
+        "required_native_sides": [
+          0,
+          2
         ]
       }
     ]
@@ -3124,10 +3156,10 @@
         "colors": "#FFFFFF#E1B26C",
         "dm_source": "code/modules/clothing/suits/shirt.dm",
         "expect": [
-          false,
           true,
-          false,
-          false
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -3136,26 +3168,26 @@
           false
         ],
         "expected_cuts": [
+          "Tee",
           "None",
-          "None",
-          "None",
-          "None"
+          "Tee",
+          "Tee"
         ],
         "proof_status": [
-          "veto",
+          "proved-source-material",
           "known",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material"
         ]
       },
       {
         "name": "custom-body-logo",
         "colors": "#5555d0#E1B26C",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -3164,16 +3196,21 @@
           false
         ],
         "expected_cuts": [
+          "Tee",
           "None",
-          "None",
-          "None",
-          "None"
+          "Tee",
+          "Tee"
         ],
         "proof_status": [
+          "proved-source-material",
           "veto",
-          "veto",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       }
     ]
@@ -3192,10 +3229,10 @@
         "colors": "#FFFFFF#46B45B",
         "dm_source": "code/modules/clothing/suits/shirt.dm",
         "expect": [
-          false,
           true,
-          false,
-          false
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -3204,26 +3241,26 @@
           false
         ],
         "expected_cuts": [
+          "Tee",
           "None",
-          "None",
-          "None",
-          "None"
+          "Tee",
+          "Tee"
         ],
         "proof_status": [
-          "veto",
+          "proved-source-material",
           "known",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material"
         ]
       },
       {
         "name": "custom-body-logo",
         "colors": "#5555d0#46B45B",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -3232,16 +3269,21 @@
           false
         ],
         "expected_cuts": [
+          "Tee",
           "None",
-          "None",
-          "None",
-          "None"
+          "Tee",
+          "Tee"
         ],
         "proof_status": [
+          "proved-source-material",
           "veto",
-          "veto",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       }
     ]
@@ -3260,10 +3302,10 @@
         "colors": "#FFFFFF#E1B26C",
         "dm_source": "code/modules/clothing/suits/shirt.dm",
         "expect": [
-          false,
           true,
-          false,
-          false
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -3272,26 +3314,26 @@
           false
         ],
         "expected_cuts": [
+          "Tee",
           "None",
-          "None",
-          "None",
-          "None"
+          "Tee",
+          "Tee"
         ],
         "proof_status": [
-          "veto",
+          "proved-source-material",
           "known",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material"
         ]
       },
       {
         "name": "custom-body-logo",
         "colors": "#5555d0#E1B26C",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -3300,16 +3342,21 @@
           false
         ],
         "expected_cuts": [
+          "Tee",
           "None",
-          "None",
-          "None",
-          "None"
+          "Tee",
+          "Tee"
         ],
         "proof_status": [
+          "proved-source-material",
           "veto",
-          "veto",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       }
     ]

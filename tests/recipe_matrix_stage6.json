@@ -1,0 +1,317 @@
+{
+  "schema": 1,
+  "pin": "756b2da5568a2cc42aa68a8c1c3b505f83e68a93",
+  "receipt_prefix": "recipe6",
+  "common_dm_files": [
+    "code/datums/greyscale/config_types/greyscale_configs/greyscale_clothes.dm",
+    "code/modules/clothing/under/_under.dm"
+  ],
+  "recipes": [
+    {
+      "id": "trek-ent",
+      "config": "trek/worn",
+      "state": "trek_ent",
+      "role": "Uniform",
+      "cut": "Uniform",
+      "dm_files": [
+        "code/modules/clothing/under/trek.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/trek/command/ent",
+      "channels": 1,
+      "witness_fits": [
+        "female_full",
+        "female_top",
+        "female_no_breasts",
+        "female_top_no_breasts",
+        "female_turtleneck",
+        "female_rus_army"
+      ]
+    },
+    {
+      "id": "trek-next",
+      "config": "trek/worn",
+      "state": "trek_next",
+      "role": "Uniform",
+      "cut": "Uniform",
+      "dm_files": [
+        "code/modules/clothing/under/trek.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/trek/command/next",
+      "channels": 1,
+      "witness_fits": [
+        "female_full",
+        "female_top",
+        "female_no_breasts",
+        "female_top_no_breasts",
+        "female_turtleneck",
+        "female_rus_army"
+      ]
+    },
+    {
+      "id": "trek-tos",
+      "config": "trek/worn",
+      "state": "trek_tos",
+      "role": "Uniform",
+      "cut": "Uniform",
+      "dm_files": [
+        "code/modules/clothing/under/trek.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/trek/medsci",
+      "channels": 1,
+      "witness_fits": [
+        "female_full",
+        "female_top",
+        "female_no_breasts",
+        "female_top_no_breasts",
+        "female_turtleneck",
+        "female_rus_army"
+      ]
+    },
+    {
+      "id": "trek-tos-com",
+      "config": "trek/worn",
+      "state": "trek_tos_com",
+      "role": "Uniform",
+      "cut": "Uniform",
+      "dm_files": [
+        "code/modules/clothing/under/trek.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/trek/command",
+      "channels": 1,
+      "witness_fits": [
+        "female_full",
+        "female_top",
+        "female_no_breasts",
+        "female_top_no_breasts",
+        "female_turtleneck",
+        "female_rus_army"
+      ]
+    },
+    {
+      "id": "trek-tos-sec",
+      "config": "trek/worn",
+      "state": "trek_tos_sec",
+      "role": "Uniform",
+      "cut": "Uniform",
+      "dm_files": [
+        "code/modules/clothing/under/trek.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/trek/engsec",
+      "channels": 1,
+      "witness_fits": [
+        "female_full",
+        "female_top",
+        "female_no_breasts",
+        "female_top_no_breasts",
+        "female_turtleneck",
+        "female_rus_army"
+      ]
+    },
+    {
+      "id": "trek-voy",
+      "config": "trek/worn",
+      "state": "trek_voy",
+      "role": "Uniform",
+      "cut": "Uniform",
+      "dm_files": [
+        "code/modules/clothing/under/trek.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/trek/command/voy",
+      "channels": 1,
+      "witness_fits": [
+        "female_full",
+        "female_top",
+        "female_no_breasts",
+        "female_top_no_breasts",
+        "female_turtleneck",
+        "female_rus_army"
+      ]
+    },
+    {
+      "id": "gi",
+      "config": "gi/worn",
+      "state": "martial_arts_gi",
+      "role": "Uniform",
+      "cut": "Uniform",
+      "dm_files": [
+        "code/modules/clothing/under/costume.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/costume/gi",
+      "channels": 2,
+      "slot_cycles": [
+        2
+      ]
+    },
+    {
+      "id": "gi-goku",
+      "config": "gi/worn",
+      "state": "martial_arts_gi_goku",
+      "role": "Uniform",
+      "cut": "Uniform",
+      "dm_files": [
+        "code/modules/clothing/under/costume.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/costume/gi/goku",
+      "channels": 2,
+      "slot_cycles": [
+        2
+      ]
+    },
+    {
+      "id": "lawyer",
+      "config": "jacket_lawyer/worn",
+      "state": "jacket_lawyer",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/jobs.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/toggle/lawyer/greyscale",
+      "channels": 1,
+      "negative_preset": true
+    },
+    {
+      "id": "lawyer-t",
+      "config": "jacket_lawyer/worn",
+      "state": "jacket_lawyer_t",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/jobs.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/toggle/lawyer/greyscale",
+      "channels": 1,
+      "transition": {
+        "kind": "toggle",
+        "base": "jacket_lawyer"
+      }
+    },
+    {
+      "id": "pullover",
+      "config": "hoodie_pullover/worn",
+      "state": "pullover",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/wintercoats.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/hooded/wintercoat/pullover",
+      "channels": 1,
+      "negative_preset": true
+    },
+    {
+      "id": "zipup",
+      "config": "hoodie_zipup/worn",
+      "state": "zipup",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/wintercoats.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/hooded/wintercoat/zipup",
+      "channels": 1
+    },
+    {
+      "id": "trenchcoat",
+      "config": "trenchcoat/worn",
+      "state": "trenchcoat",
+      "role": "Outer",
+      "cut": "DrapedCoat",
+      "dm_files": [
+        "code/modules/clothing/suits/jacket.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/toggle/jacket/trenchcoat",
+      "channels": 1
+    },
+    {
+      "id": "trenchcoat-t",
+      "config": "trenchcoat/worn",
+      "state": "trenchcoat_t",
+      "role": "Outer",
+      "cut": "DrapedCoat",
+      "dm_files": [
+        "code/modules/clothing/suits/jacket.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/toggle/jacket/trenchcoat",
+      "channels": 1,
+      "transition": {
+        "kind": "toggle",
+        "base": "trenchcoat"
+      }
+    },
+    {
+      "id": "pullover-t",
+      "config": "hoodie_pullover/worn",
+      "state": "pullover_t",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/wintercoats.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/hooded/wintercoat/pullover",
+      "channels": 1,
+      "transition": {
+        "kind": "toggle",
+        "base": "pullover"
+      },
+      "negative_preset": true
+    },
+    {
+      "id": "zipup-t",
+      "config": "hoodie_zipup/worn",
+      "state": "zipup_t",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/wintercoats.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/hooded/wintercoat/zipup",
+      "channels": 1,
+      "transition": {
+        "kind": "toggle",
+        "base": "zipup"
+      },
+      "negative_preset": true
+    },
+    {
+      "id": "zipup-hood",
+      "config": "hoodie_zipup/worn",
+      "state": "zipup_hood",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/wintercoats.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/hooded/wintercoat/zipup",
+      "channels": 1,
+      "transition": {
+        "kind": "declared-suffix",
+        "base": "zipup",
+        "suffix": "_hood",
+        "source": "code/modules/clothing/suits/wintercoats.dm",
+        "evidence": "var/suffix = (zipped ? \"hood_t\" : \"hood\")"
+      },
+      "negative_preset": true
+    },
+    {
+      "id": "zipup-hood-t",
+      "config": "hoodie_zipup/worn",
+      "state": "zipup_hood_t",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/wintercoats.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/hooded/wintercoat/zipup",
+      "channels": 1,
+      "transition": {
+        "kind": "declared-suffix",
+        "base": "zipup",
+        "suffix": "_hood_t",
+        "source": "code/modules/clothing/suits/wintercoats.dm",
+        "evidence": "var/suffix = (zipped ? \"hood_t\" : \"hood\")"
+      },
+      "negative_preset": true
+    }
+  ]
+}

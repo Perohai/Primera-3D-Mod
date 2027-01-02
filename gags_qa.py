@@ -7,8 +7,14 @@ import json
 from pathlib import Path
 from mannequin_qa import load_results, audit, sheet, ROLE_BITS, REASONS
 
-CUTS=('None','Tee','Shirt','Jacket','Labcoat','Trousers','Gloves','Boots','Uniform','Skirt','OversizedShoes','BalloonUniform','LinkedFootwear')
+CUTS=('None','Tee','Shirt','Jacket','Labcoat','Trousers','Gloves','Boots','Uniform','Skirt','OversizedShoes','BalloonUniform','LinkedFootwear','DrapedCoat')
 DIRECTIONS='snew'
+# Stage6 exact reviewed mixed cycles: N was already admitted by the immutable
+# static source, while S/E/W now have independently proved dynamic material.
+# Do not generalize this exception to other source groups or hidden N models.
+MIXED_STATIC_N_IDS=frozenset(
+    f'gags-outer-{kind}-shirt-graphic-{kind}-shirt-{logo}-native-logo-l08-n'
+    for kind in ('wornout','messyworn') for logo in ('gamer','ian'))
 
 def evidence(path, expected):
     rows={}
@@ -28,6 +34,20 @@ def gags_audit(config,expected,views,proof,old_views=None,old_proof=None):
     accepted=Counter();fallbacks=Counter();cycle_sides={}
     def check(ok,case,issue):
         if not ok:failures.append({'case':case,'angle':-1,'issue':issue})
+    mixed_n={}
+    for name in MIXED_STATIC_N_IDS&expected.keys():
+        desc=expected[name];target=desc['layers'][desc['target_index']]
+        if (desc['expected_model'] and desc['known_exact'] and
+            desc['expected_cut']=='None' and desc['native_direction']=='n'):
+            family=(target['config'],target['state']);key=(family,target['palette'])
+            planned=[d for d in expected.values()
+                if not d.get('mutation') and d['gags_mode']=='normal' and
+                (d['layers'][d['target_index']]['config'],d['layers'][d['target_index']]['state'])==family and
+                d['layers'][d['target_index']]['palette']==key[1]]
+            dynamic={DIRECTIONS.index(d['native_direction']) for d in planned
+                     if d['expected_model'] and not d['known_exact'] and d['expected_cut']=='Tee'}
+            if len(planned)==4 and dynamic=={0,2,3}:
+                mixed_n[key]=name
     for name,desc in expected.items():
         row=proof[name];first=views[name,0,0];target=desc['layers'][desc['target_index']]
         side=DIRECTIONS.index(desc['native_direction']);role=ROLE_BITS[desc['expected_role']];cut=CUTS.index(desc['expected_cut'])
@@ -55,6 +75,9 @@ def gags_audit(config,expected,views,proof,old_views=None,old_proof=None):
                 # admission. Some recipes (e.g. jeans with a hidden rear buckle)
                 # can be identified with full certainty from only one native view.
                 need=tuple(target.get('required_native_sides',range(4)))
+                if key in mixed_n:
+                    check(need==(0,1,2,3),name,'reviewed mixed source cycle changed expected direction set')
+                    need=(0,2,3)
                 check(need==cycle_sides.setdefault(key,need),name,'inconsistent source-side acceptance contract')
                 cycles[key].append((side,model,row['cut']))
             if old_proof is not None:check(not old_proof[name]['model'],name,'new dynamic preset was not a baseline fallback')
@@ -63,6 +86,9 @@ def gags_audit(config,expected,views,proof,old_views=None,old_proof=None):
             if known:
                 counts['legacy_exact_cases']+=1
                 check(row['exact_role']==role,name,'native exact role changed')
+                if name in mixed_n.values():
+                    check(row['atlas_n']==int(desc['tinted_hashes'][1],16),name,'reviewed static native North source changed')
+                    counts['reviewed_mixed_static_native_cases']+=1
                 if old_proof is not None:
                     old=old_proof[name]
                     check(row['model']==old['model'] and row['geometry_hash']==old['geometry_hash'] and row['faces']==old['faces'],name,'legacy exact geometry changed')

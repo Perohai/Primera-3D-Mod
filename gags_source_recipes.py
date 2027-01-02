@@ -37,8 +37,8 @@ PILOT = {
     ('sweater/worn','sweater_t'): (4,'Jacket','/obj/item/clothing/suit/toggle/jacket/sweater'),
     ('blazer/worn','blazer'): (4,'Jacket','/obj/item/clothing/suit/jacket/blazer'),
     ('jacket_oversized/worn','jacket_oversized'): (4,'Jacket','/obj/item/clothing/suit/jacket/oversized'),
-    ('trenchcoat/worn','trenchcoat'): (4,'Labcoat','/obj/item/clothing/suit/toggle/jacket/trenchcoat'),
-    ('trenchcoat/worn','trenchcoat_t'): (4,'Labcoat','/obj/item/clothing/suit/toggle/jacket/trenchcoat'),
+    ('trenchcoat/worn','trenchcoat'): (4,'DrapedCoat','/obj/item/clothing/suit/toggle/jacket/trenchcoat'),
+    ('trenchcoat/worn','trenchcoat_t'): (4,'DrapedCoat','/obj/item/clothing/suit/toggle/jacket/trenchcoat'),
     ('fancy_coat/worn','fancy_coat'): (4,'Labcoat','/obj/item/clothing/suit/jacket/fancy'),
     ('sneakers_marisa/worn','sneakers'): (5,'Boots','/obj/item/clothing/shoes/sneakers/marisa'),
     ('lizard_shoes/worn','lizardboots'): (5,'Boots','/obj/item/clothing/shoes/cowboy/lizard'),
@@ -57,14 +57,28 @@ PILOT = {
     ('wornout_shirt_graphic/worn','wornout_shirt_ian'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/wornout/graphic/ian'),
     ('messyworn_shirt_graphic/worn','messyworn_shirt_gamer'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/messy/graphic'),
     ('messyworn_shirt_graphic/worn','messyworn_shirt_ian'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/messy/graphic/ian'),
+    ('trek/worn','trek_ent'): (3,'Uniform','/obj/item/clothing/under/trek/command/ent'),
+    ('trek/worn','trek_next'): (3,'Uniform','/obj/item/clothing/under/trek/command/next'),
+    ('trek/worn','trek_tos'): (3,'Uniform','/obj/item/clothing/under/trek/medsci'),
+    ('trek/worn','trek_tos_com'): (3,'Uniform','/obj/item/clothing/under/trek/command'),
+    ('trek/worn','trek_tos_sec'): (3,'Uniform','/obj/item/clothing/under/trek/engsec'),
+    ('trek/worn','trek_voy'): (3,'Uniform','/obj/item/clothing/under/trek/command/voy'),
+    ('gi/worn','martial_arts_gi'): (3,'Uniform','/obj/item/clothing/under/costume/gi'),
+    ('gi/worn','martial_arts_gi_goku'): (3,'Uniform','/obj/item/clothing/under/costume/gi/goku'),
+    ('jacket_lawyer/worn','jacket_lawyer'): (4,'Jacket','/obj/item/clothing/suit/toggle/lawyer/greyscale'),
+    ('jacket_lawyer/worn','jacket_lawyer_t'): (4,'Jacket','/obj/item/clothing/suit/toggle/lawyer/greyscale'),
+    ('hoodie_pullover/worn','pullover'): (4,'Jacket','/obj/item/clothing/suit/hooded/wintercoat/pullover'),
+    ('hoodie_zipup/worn','zipup'): (4,'Jacket','/obj/item/clothing/suit/hooded/wintercoat/zipup'),
+    ('buttondown_skirt/worn','buttondown_skirt'): (3,'Skirt','/obj/item/clothing/under/costume/buttondown/skirt'),
 }
 # Current meshes can build these legacy roles but lose a distinctive or
 # substantial amount of source pigment. Do not broaden palette admission
 # until the geometry is reviewed. Existing legacy proof is untouched.
 DEFERRED_GEOMETRY = {
+    ('hoodie_pullover/worn','pullover'): 'hood extent missing from generic jacket UV: 106/585 total, 44 hood source samples not represented',
+    ('jacket_lawyer/worn','jacket_lawyer'): 'open-panel generic jacket omits two entire connected source components (28/390 samples)',
+    ('buttondown_skirt/worn','buttondown_skirt'): 'actual hem includes y25, outside reviewed contiguous short-skirt profile y18 through y24',
     ('jacket_oversized/worn','jacket_oversized'): 'oversized sleeve/torso sweep; 265/795 source samples absent in existing profile',
-    ('trenchcoat/worn','trenchcoat'): 'long hem/sleeve extent; 110/619 source samples absent in existing profile',
-    ('trenchcoat/worn','trenchcoat_t'): 'closed long hem/sleeve extent; 124/695 source samples absent in existing profile',
     ('fancy_coat/worn','fancy_coat'): 'long/wide coat; 127/566 source samples absent in existing profile',
 }
 DEFERRED_ITEMS = {key:PILOT.pop(key) for key in DEFERRED_GEOMETRY}
@@ -81,11 +95,33 @@ RESIDUAL_SOURCES = {('buttondown_slacks/worn','buttondown_slacks'),
                     ('buttondown_shorts/worn','buttondown_shorts'),
                     ('buttondown_shorts/worn','buttondown_shorts_d')}
 
+# The official rust-g 7.0.0 Cargo.lock pins iconforge 1.0.3. Its
+# core/blending.rs uses B + trunc_toward_zero((F-B)*alpha/255) over
+# an opaque background; see runtime exact mixed solver. Require pinned
+# build options and Rust-G version metadata, not an assumed BYOND blend.
+MIXED_SOURCE_FILES = {
+    'dependencies.sh': '2f5c23eada1e3a5b9effdd5f3dd1ac775d18a8a9cb436c3367d517da36327a04',
+    'code/_compile_options.dm': '057d9e0ba327b95b985c98cb5eff661d28249f632cdac9c9a4637afed8920328',
+}
+MIXED_SOURCE_KEYS = {(cfg+'/worn',state) for cfg,states in (
+    ('wellworn_shirt_graphic',('wellworn_shirt_gamer','wellworn_shirt_ian')),
+    ('wornout_shirt_graphic',('wornout_shirt_gamer','wornout_shirt_ian')),
+    ('messyworn_shirt_graphic',('messyworn_shirt_gamer','messyworn_shirt_ian')),
+) for state in states}
+
+def mixed_source_guard(root):
+    try:
+        for name,sha in MIXED_SOURCE_FILES.items():
+            path=root/name
+            if path.is_symlink() or hashlib.sha256(path.read_bytes().replace(b'\r\n',b'\n')).hexdigest()!=sha:return False
+        return True
+    except OSError:return False
+
 # This inventory includes declarations OUTSIDE the conventional config_types
 # roots (resomi, cloaks, mask, stickers, telephones, airlocks) and the actual JSON
 # they reference. A changed shader, declaration, or fit implementation revokes
 # range proofs; partial checkouts still have the ordinary (non-override) path.
-REGISTRY_PIN = 'b1085eb63681cfd4a69cc2697491ea9b8df23d3d5145e617c35d68e7f6b4aa3d'
+REGISTRY_PIN = 'ebaa528db1c022d20358e732f99aad50dfca01c6abe4a874fcc9ece3114a842f'
 ENGINE_FILES = ('code/datums/greyscale/_greyscale_config.dm','code/datums/greyscale/layer.dm',
                 'code/datums/greyscale/json_reader.dm','code/__DEFINES/species_clothing_paths.dm',
                 'code/modules/clothing/under/pants.dm','code/modules/clothing/under/color.dm',
@@ -95,7 +131,9 @@ ENGINE_FILES = ('code/datums/greyscale/_greyscale_config.dm','code/datums/greysc
                 'code/modules/clothing/suits/shirt.dm','code/modules/clothing/suits/costume.dm',
                 'code/modules/clothing/shoes/cowboy.dm','code/modules/clothing/suits/toggles.dm',
                 'code/datums/components/toggle_suit.dm','code/modules/clothing/under/jobs/security.dm',
-                'code/controllers/subsystem/processing/greyscale.dm')
+                'code/controllers/subsystem/processing/greyscale.dm',
+                'code/modules/clothing/under/trek.dm','code/modules/clothing/suits/jobs.dm',
+                'code/modules/clothing/suits/wintercoats.dm')
 ALL = (1 << 1024)-1
 _OCCUPIED = bytes([0]+[255]*255)
 
@@ -245,7 +283,7 @@ def item_fit(root, item):
     fields={};current=None
     for rel in ('code/modules/clothing/under/_under.dm','code/modules/clothing/under/pants.dm','code/modules/clothing/under/color.dm',
                 'code/modules/clothing/under/costume.dm','code/modules/clothing/under/shorts.dm',
-                'code/modules/clothing/under/jobs/security.dm'):
+                'code/modules/clothing/under/jobs/security.dm','code/modules/clothing/under/trek.dm'):
         for line in (root/rel).read_text(encoding='utf-8-sig').splitlines():
             line=line.split('//')[0]
             if line.startswith('/'):current=line.strip() if re.fullmatch(r'/[\w/]+',line.strip()) else None
@@ -390,7 +428,7 @@ def _shapes(stack,side,keep):
     mask=ALL if keep is None else mask_bits(keep)
     return tuple(mask_bits(raw[side][3::4]) & mask for raw,slot in stack)
 
-def projected_guards(stack,side,keep,target,approved,residual=None,shapes=None):
+def projected_guards(stack,side,keep,target,approved,residual=None,shapes=None,mixed=None):
     """Consider slot alphas 0, 255 or in (0,255). Exclusive source pixels
     force that slot opaque in a binary received frame. Otherwise a partially
     mixed pixel is unknown, not an assumed grayscale. Only the positive's
@@ -429,7 +467,30 @@ def projected_guards(stack,side,keep,target,approved,residual=None,shapes=None):
                     for slot in visible if slot not in off) and
                 residual(frozenset(off))):
             continue
+        # A specialized mixed branch is allowed only when the binary
+        # receipt proves base slot1 opaque by an exclusive SOURCE LAYER.
+        # All other alpha branches remain necessary negative guards.
+        if (mixed is not None and not off and partial=={2} and set(visible)=={1,2} and
+                any(m & ~multi for m,(_,slot) in zip(shapes,stack) if slot==1) and mixed()):
+            continue
         yield pixel_rows(stack,side,keep,partial,off)
+
+def mixed_pixel_data(stack,side,keep=None):
+    """Exact base/foreground source RGB for partial slot2 over opaque slot1.
+    Fixed top pixels remain exact ordinary guard constraints. No arbitrary
+    source layer, alpha, channel order, blend, fit modulation or animation.
+    """
+    if tuple(slot for _,slot in stack)!=(1,2,0):return None
+    base,top,fixed=(raw[side] for raw,slot in stack)
+    data=[]
+    for pos in range(1024):
+        if keep is not None and not keep[pos]:continue
+        i=4*pos
+        if any(raw[i+3] not in (0,255) for raw in (base,top,fixed)):return None
+        if not top[i+3] or fixed[i+3]:continue
+        if base[i+3]!=255:return None
+        data.append((pos,*base[i:i+3],*top[i:i+3]))
+    return tuple(data) if data else None
 
 def normalize_layer_ids(layers):
     """Same ordered pinned source states, identical slot-sharing pattern."""
@@ -454,7 +515,7 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
     from compile_character_layers import family, tag
     from compile_views import _sheet_description
     from asset_utils import fingerprint
-    empty=([],[],[],set(),set(),{'color_source_guard':False},[])
+    empty=([],[],[],set(),set(),{'color_source_guard':False},[],[])
     if not inventory_ok or not fit_source_guard(root):return empty
     registry,payload,source_digest=load_sources(root)
     if source_digest!=REGISTRY_PIN:return empty
@@ -477,7 +538,9 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
     fields=item_fields(root,ENGINE_FILES)
     residual_targets=defaultdict(list)
     residual_source_keys={(*registry[k],st) for k,st in RESIDUAL_SOURCES}
-    residual_views=set()
+    residual_views=set();mixed_records=set()
+    mixed_enabled=mixed_source_guard(root)
+    mixed_source_keys={(*registry[k],state) for k,state in MIXED_SOURCE_KEYS} if mixed_enabled else set()
     for key,(role,cut,item) in PILOT.items():
         pilot_item_binding(root,fields,key,item)
         k,state=key;sheet,j=registry[k]; stack=_regular_stack(read(sheet),payload[j][state])
@@ -494,16 +557,19 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
                 target[mask_bits(a)]=a;entry.add((fnv(a),id_,side))
             positive_shapes[(sheet,j,state,fit)]=id_
     target_hash={m:fnv(a) for m,a in target.items()}
+    def ensure_guard(rows):
+        if not rows:return 0
+        if rows not in guard_ids:
+            try:g=group_from_rows(0,'None',(rows,(),(),()),'necessary visible constraints')
+            except ValueError:return 0
+            guard_ids[rows]=issue(g)
+        return guard_ids[rows]
     def record(bits,rows,why):
         h=target_hash[bits]
         if audit is not None:audit(bits,rows,why)
-        if not rows:hard.add(h);return
-        if rows not in guard_ids:
-            try:g=group_from_rows(0,'None',(rows,(),(),()),'necessary visible constraints')
-            except ValueError:
-                hard.add(h);return
-            guard_ids[rows]=issue(g)
-        guards.add((h,guard_ids[rows],0))
+        id_=ensure_guard(rows)
+        if not id_:hard.add(h);return
+        guards.add((h,id_,0))
     seen=set()
     for k,(sheet,j) in sorted(registry.items()):
         if (sheet,j) in seen:continue
@@ -567,6 +633,16 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
                         entry_=(target_hash[bits],issue(group),d)
                         rivals.add(entry_);residual_views.add(entry_);found=True
                     return found
+                source_mixed=(sheet,j,state) in mixed_source_keys
+                def compare_mixed():
+                    data=mixed_pixel_data(stack,d,keep)
+                    if not data:return False
+                    rows=pixel_rows(stack,d,keep,partial=frozenset({2}))
+                    if not any(e[0]==1 for _,e in rows):return False
+                    id_=ensure_guard(rows)
+                    if not id_:return False
+                    mixed_records.add((target_hash[bits],id_,0,1,2,data))
+                    return True
                 for d in range(4):
                     keep=fits[fit][d]
                     if stack:
@@ -575,7 +651,8 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
                         shapes=_shapes(stack,d,keep)
                         for bits in target:
                             for row in projected_guards(stack,d,keep,bits,approved,
-                                                        compare_residual if source_residual else None,shapes):
+                                                        compare_residual if source_residual else None,shapes,
+                                                        compare_mixed if source_mixed else None):
                                 record(bits,row,('direct',k,state,fit,d) if audit else 'direct')
                     else:
                         for bits,row in _equality_guard(_sources_for_side(leaves,d),keep,target):
@@ -632,7 +709,8 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
         'color_source_guard':True,'color_dm_configs':len(registry),'color_json_files':len(payload),
         'color_meshes':len(set(PILOT[k][:2] for k in PILOT)),'color_opaque_views':len(entry),
         'color_visible_guards':len(guards),'color_veto_masks':len(hard),'color_raw_keys':len(raw_veto),
-        'color_rival_views':len(rivals),'color_residual_rival_views':len(residual_views)},sorted(rivals)
+        'color_rival_views':len(rivals),'color_residual_rival_views':len(residual_views),
+        'color_mixed_source_guard':mixed_enabled,'color_mixed_guard_views':len(mixed_records)},sorted(rivals),sorted(mixed_records)
 
 def coverage_report(root, *, inventory_ok=False):
     """Enumerate every distinct pinned (DMI, JSON, output state), including
@@ -717,6 +795,8 @@ def coverage_report(root, *, inventory_ok=False):
                 rec.update(status='needs-shape-fit-review',reason='Simple source arithmetic does not prove compatible mesh cut, layer role or fit')
             if any((k,state) in RESIDUAL_SOURCES for k in types):
                 rec['residual_comparison']='Only forced transparent/opaque alpha endpoints, literal retained DMI layers and full four-side symbolic equality with reviewed trousers. Never an independent positive.'
+            if any((k,state) in MIXED_SOURCE_KEYS for k in types):
+                rec['fractional_comparison']='Optional exact signed IconForge 1.0.3 partial slot2 feasibility over proved opaque slot1. Feasible or unknown branch remains a veto.'
             counts[rec['status']]+=1
             for key_ in (scope,scope+'/'+rec['status']):
                 scoped[key_]+=1
@@ -729,6 +809,7 @@ def coverage_report(root, *, inventory_ok=False):
             'unique_sheet_json_pairs':len(pairs),'unique_json_files':len(payload),
             'unique_dmi_sheets':len({sheet for sheet,_ in pairs}),'unique_state_recipes':len(records),
             'status_counts':dict(sorted(counts.items())),'scope_counts':dict(sorted(scoped.items())),
+            'mixed_source_guard':mixed_source_guard(root),
             'notes':['A source-proved candidate may still be rejected by global guards, same-cut rivals, hidden pigments, fit or renderer.',
                      'Canonical pair/state counts include aliases, inventory/world and species artwork; only scoped counts describe candidate worn sheets.',
                      'Literal native body role is not a result of 3D renderer admission. Existing generic mesh approximations are independent of material proof.'],

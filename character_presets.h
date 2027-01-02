@@ -44,6 +44,15 @@ struct Pixel { uint16_t pos; uint8_t expr; };
 struct Frame { uint32_t offset; uint16_t count; };
 struct Group { Cut cut; uint8_t role; uint16_t offset; uint8_t count; Frame frame[4]; };
 struct Entry { uint64_t alpha; uint16_t group; uint8_t side; };
+// A negative source hypothesis with exactly one fractional top palette
+// alpha over an independently opaque base. The compiler supplies all
+// ordinary necessary texels in a separate guard Group. These records encode
+// the original RGB operands, not inferred visible or hidden colors.
+struct MixedPixel { uint16_t pos; uint8_t br,bg,bb,tr,tg,tb; };
+struct MixedGuard {
+    uint64_t alpha; uint16_t group; uint8_t side,baseSlot,topSlot;
+    uint32_t offset; uint16_t count;
+};
 // Finite authored recipe proof emitted only for the exact pinned corpus.
 // Colors are RGB source palette slots, not per-view guessed materials.
 struct FixedPalette { uint16_t group; uint8_t count; uint64_t views[4]; uint32_t slots[8]; };
@@ -77,6 +86,10 @@ inline constexpr uint64_t colorAlphaVeto[]={0},colorRawVeto[]={0};
 #endif
 #ifndef PRIMERA_COLOR_RIVALS
 inline constexpr Entry colorRivals[]={{0,0,0}};
+#endif
+#ifndef PRIMERA_COLOR_MIXED_GUARDS
+inline constexpr MixedGuard colorMixedGuards[]={{}};
+inline constexpr MixedPixel colorMixedPixels[]={{}};
 #endif
 }
 namespace detail {

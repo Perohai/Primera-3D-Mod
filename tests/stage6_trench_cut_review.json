@@ -1,0 +1,390 @@
+{
+  "schema": 1,
+  "source_sha256": "8925d6ac9c0dfe599f5c6d28af3eb01a0b59ce33d7e76eebd52327ecdeefbcf0",
+  "cases": {
+    "gags-outer-recipe4-trenchcoat-m-native-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-native-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-native-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-native-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-native-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-native-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-native-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-native-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-near-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-near-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-near-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-near-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-near-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-near-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-near-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-near-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-blue-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-blue-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-blue-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-blue-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-blue-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-blue-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-blue-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-blue-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-native-return-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-native-return-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-native-return-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-m-native-return-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-native-return-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-native-return-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-native-return-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-f-native-return-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-native-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-native-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-native-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-native-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-native-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-native-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-native-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-native-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-near-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-near-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-near-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-near-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-near-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-near-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-near-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-near-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-blue-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-blue-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-blue-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-blue-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-blue-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-blue-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-blue-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-blue-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-native-return-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-native-return-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-native-return-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-m-native-return-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-native-return-l10-s": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-native-return-l08-n": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-native-return-l08-e": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    },
+    "gags-outer-recipe4-trenchcoat-t-f-native-return-l08-w": {
+      "from_cut": "Labcoat",
+      "to_cut": "DrapedCoat",
+      "role": "Outer",
+      "reason": "source-qualified exact sleeve/hem profile; actual Stage5 native baseline rejected each of these receipts"
+    }
+  }
+}

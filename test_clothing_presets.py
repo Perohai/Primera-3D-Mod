@@ -83,6 +83,40 @@ class PresetSourceTests(unittest.TestCase):
             self.assertTrue(all(r[20:24]==bytes((17,63,139,255)) and r[3::4]==base[3::4] for r in all_dirs))
         self.assertEqual(calc((179,179,179)),grey)
 
+    def test_exact_mixed_source_branch_keeps_other_negative_hypotheses(self):
+        base=image((1,180,170,160,255),(2,130,140,150,255),(3,200,210,220,255))
+        top=image((2,73,86,99,255),(3,12,34,56,255))
+        fixed=image((3,17,29,41,255))
+        stack=(((base,)*4,1),((top,)*4,2),((fixed,)*4,0))
+        self.assertEqual(recipes.mixed_pixel_data(stack,0),((2,130,140,150,73,86,99),))
+        calls=[]
+        def exact_branch():calls.append(True);return True
+        target=recipes.mask_bits(base[3::4])
+        guards=list(recipes.projected_guards(stack,0,None,target,True,mixed=exact_branch))
+        self.assertEqual(calls,[True])
+        # Transparent top is still a separate exact alternative guard.
+        self.assertIn(recipes.pixel_rows(stack,0,None,off=frozenset({2})),guards)
+        # A source foreground without an opaque backing cannot be dealt
+        # with by the special exact opaque-background comparison.
+        uncovered=(((base,)*4,1),((image((5,1,2,3,255)),)*4,2),((fixed,)*4,0))
+        self.assertIsNone(recipes.mixed_pixel_data(uncovered,0))
+        self.assertFalse(recipes.mixed_source_guard(Path('missing-engine-proof')))
+
+    def test_mixed_catalogue_branch_is_not_an_ordinary_positive(self):
+        state=image((1,101,102,103,255))
+        rows=(((1,(1,101,102,103)),),(),(),())
+        group=recipes.group_from_rows(0,'None',rows,'ordinary constraints')
+        with TemporaryDirectory() as directory:
+            out=Path(directory)/'proof.h';h=presets.fnv(state[3::4])
+            pixels=((2,100,110,120,130,140,150),)
+            presets.write_table([group],set(),set(),out,fixed_only=(1,),
+                               color_tables=([],[],set(),set(),[],[(h,1,0,1,2,pixels)]))
+            text=out.read_text()
+            self.assertIn('Entry colorEntries[] = {{0,0,0},\n};',text)
+            self.assertIn('Entry colorGuards[] = {{0,0,0},\n};',text)
+            self.assertIn('MixedPixel colorMixedPixels[] = {{},\n{2,100,110,120,130,140,150},',text)
+            self.assertIn(f'{{0x{h:016x}ull,1,0,1,2,1,1}},',text)
+
     def test_residual_alpha_endpoints_must_be_observed_not_guessed(self):
         # Drop shirt slot 1 only when a source pixel outside the received
         # silhouette forces alpha=0. The trousers slot2 must be independently
@@ -383,6 +417,27 @@ class PresetSourceTests(unittest.TestCase):
             overlay=dict(recipes.pixel_rows((chained[-1],),d,None))
             self.assertTrue(all(e[0]==0 for e in overlay.values()))
             self.assertEqual(b,{**a,**overlay})
+        for key in recipes.MIXED_SOURCE_KEYS:
+            k,state=key
+            sheet,j=registry[k]
+            stack=recipes._regular_stack(recipes.read_stack(ASSETS,sheet),payload[j][state])
+            self.assertEqual(tuple(slot for _,slot in stack),(1,2,0))
+            self.assertIsNone(recipes.mixed_pixel_data(stack,1)) # hidden decal on N
+            self.assertTrue(any(recipes.mixed_pixel_data(stack,d) for d in (0,2,3)))
+        # The reviewed drape attaches only to the two actual toggle
+        # trenchcoat states, not to other coats with a similar silhouette.
+        trench_sheet,trench_json=registry['trenchcoat/worn']
+        trench_art=recipes.read_stack(ASSETS,trench_sheet)
+        trench=[]
+        for state,total in [('trenchcoat',619),('trenchcoat_t',695)]:
+            self.assertEqual(recipes.PILOT['trenchcoat/worn',state][1],'DrapedCoat')
+            layers=recipes._regular_stack(trench_art,payload[trench_json][state])
+            rows=tuple(recipes.pixel_rows(layers,d,None) for d in range(4))
+            self.assertEqual(sum(map(len,rows)),total)
+            group=recipes.group_from_rows(4,'DrapedCoat',rows,state)
+            trench.append(presets.source_rgba(group,[0xe5b865]))
+        self.assertEqual(trench[0][1],trench[1][1]) # true hidden toggle ambiguity
+        self.assertTrue(all(trench[0][d]!=trench[1][d] for d in (0,2,3)))
         fields=recipes.item_fields(ASSETS,recipes.ENGINE_FILES)
         for key,(_,cut,item) in {**recipes.PILOT,**recipes.DEFERRED_ITEMS}.items():
             self.assertIn(recipes.pilot_item_binding(ASSETS,fields,key,item),

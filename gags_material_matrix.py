@@ -231,6 +231,10 @@ def cpu(catalog,fixtures,output,cxx,require_pilot=False,cut_review=None):
             if not int(row['accepted']) and int(row['alternates']):issues.append([n,mode,'unproved alternate'])
             # Unlabelled hypotheses are not useful for the renderer: explicitly track auto vs native-side hint.
             rec={k:int(row[k]) for k in ('accepted','status','role','cut','group','alternates','recipe','material_sides','bounded_extra','p0','p1','p2','p3')}
+            if source.get('negative_full_control') and rec['accepted']:
+                issues.append([n,mode,'unknown fractional source palette asserted a full orbit'])
+            if source.get('negative_preset') and rec['recipe'] and rec['accepted']:
+                issues.append([n,mode,'explicit deferred overlay got a new full symbolic preset'])
             if source.get('expected_cut') and (rec['accepted'] or rec['recipe']):
                 if rec['cut'] not in reviewed_cuts(source,n,migrations,CUTS) or rec['role']!=ROLE_BITS[source['expected_role']]:
                     issues.append([n,mode,'wrong reviewed recipe role or cut'])
@@ -293,6 +297,9 @@ def gpu(fixtures,render,output,matcher=None,require_pilot=False,cut_review=None)
             if p and (source['forbidden_sides']>>i)&1:issues.append([n,'revealed hidden channel '+side])
             if material and p and r['atlas_'+side]!=p:issues.append([n,'GPU atlas differs from exact source '+side])
         if material:
+            if source.get('negative_full_control'):issues.append([n,'fractional control got a full GPU material'])
+            if source.get('negative_preset') and ref is not None and ref['cases'][n]['recipe']:
+                issues.append([n,'explicit deferred overlay got a new full GPU preset'])
             if source.get('expected_cut') and (r['match_role']!=role or r['match_cut'] not in reviewed_cuts(source,n,migrations,CUTS) or
                                               r['cut']!=r['match_cut']):
                 issues.append([n,'wrong reviewed GPU recipe role or cut'])

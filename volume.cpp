@@ -1963,7 +1963,8 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         const auto k = garmentKinds[n];
         const auto role = garmentRoles[n];
         auto profile = CharacterClothing::profile(k,atlas,atlas.presetCuts[static_cast<unsigned>(role)],&characterGarmentMeshes);
-        if (!profile.supported)
+        if (!profile.supported || (profile.kittyHeadwear && (!cardinalBody ||
+                nativeBodyFacing!=(1u<<nativeSide) || cache.hasExtras || faceExtrasUncertain)))
             return refuse(k == K::Headwear || k == K::Control ? Result::ExactShell :
                           (cache.presetRoles & bit(role) ? Result::PresetProof : Result::Atlas),
                           {k==K::Headwear||k==K::Control?Gate::ShellProfile:

@@ -6,6 +6,7 @@
 #include "character_preset_types.h"
 #include "character_preset_reference.h"
 #include "character_wide_headwear.h"
+#include "character_kitty_headwear.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -55,7 +56,7 @@ inline constexpr bool compatiblePreset(Kind kind, CharacterPresets::Cut cut) {
     case C::None:return true;
     case C::Tee:case C::Shirt:return kind==Kind::Uniform||kind==Kind::Outer;
     case C::Trousers:case C::Uniform:case C::Skirt:case C::BalloonUniform:return kind==Kind::Uniform;
-    case C::Jacket:case C::Labcoat:return kind==Kind::Outer;
+    case C::Jacket:case C::Labcoat:case C::DrapedCoat:return kind==Kind::Outer;
     case C::Gloves:return kind==Kind::Gloves;
     case C::Boots:case C::OversizedShoes:case C::LinkedFootwear:return kind==Kind::Shoes;
     }
@@ -230,8 +231,10 @@ struct Profile {
     GarmentFaces faces;
     unsigned drapedFaces=0; // source-opaque outer patches over enlarged uniform
     bool wideHeadwear=false; // exact separately source-pinned profile, never a generic width relaxation
+    bool kittyHeadwear=false; // exact phased two-component source and observed tint
 };
 inline void prepare(Profile &p, Kind kind);
+inline bool fitKittyHeadwear(Profile&p,const CharacterLayers::Atlas&a);
 
 // Owned by the renderer that owns its appearance cache. Bounded, no process-
 // wide TLS and no lock on the draw path. Compare the actual masks (not a
@@ -335,6 +338,36 @@ inline bool supportedLinkedFootwear(const Profile&p) {
 }
 inline constexpr unsigned linkedBridgeFaceCount=6;
 
+// Exact full native alpha envelopes of the two reviewed source toggles.
+// Both layouts are neutral geometry proof only; no state is inferred from
+// a single observed view, and the composed atlas remains the material.
+inline constexpr uint32_t drapedCoatRows[2][4][19]={
+    {
+        {0x000000u,0x0e3800u,0x1e3c00u,0x3e3e00u,0x7e3f00u,0x7e3f00u,0xfe3f80u,0xee3b80u,0xee3b80u,0xee3b80u,0x8e3880u,0x0e3800u,0x0e3800u,0x1e3c00u,0x1e3c00u,0x1ebc00u,0x1ebc00u,0x0eb800u,0x02a000u},
+        {0x03e000u,0x0ff800u,0x1ffc00u,0x3ffe00u,0x7fff00u,0x7fff00u,0xffff80u,0xeffb80u,0xeffb80u,0xeffb80u,0x8ff880u,0x0ff800u,0x0ff800u,0x1ffc00u,0x1ffc00u,0x1ffc00u,0x1ffc00u,0x0ff800u,0x03e000u},
+        {0x000000u,0x0be000u,0x0bf000u,0x0bf800u,0x03f800u,0x03f800u,0x03f800u,0x03f800u,0x03f800u,0x03f800u,0x031800u,0x030800u,0x0b9800u,0x0bf800u,0x0ff800u,0x0ff800u,0x05f800u,0x05f800u,0x00f000u},
+        {0x000000u,0x07d000u,0x0fd000u,0x1fd000u,0x1fc000u,0x1fc000u,0x1fc000u,0x1fc000u,0x1fc000u,0x1fc000u,0x18c000u,0x10c000u,0x19d000u,0x1fd000u,0x1ff000u,0x1ff000u,0x1fa000u,0x1fa000u,0x0f0000u},
+    },
+    {
+        {0x000000u,0x0e3800u,0x1e3c00u,0x3e3e00u,0x7e3f00u,0x7e3f00u,0xff7f80u,0xeffb80u,0xeffb80u,0xeffb80u,0x8ff880u,0x0ff800u,0x0ff800u,0x1ffc00u,0x1ffc00u,0x1ffc00u,0x1ffc00u,0x0ff800u,0x07f000u},
+        {0x03e000u,0x0ff800u,0x1ffc00u,0x3ffe00u,0x7fff00u,0x7fff00u,0xffff80u,0xeffb80u,0xeffb80u,0xeffb80u,0x8ff880u,0x0ff800u,0x0ff800u,0x1ffc00u,0x1ffc00u,0x1ffc00u,0x1ffc00u,0x0ff800u,0x03e000u},
+        {0x000000u,0x0be000u,0x0bf000u,0x0bf800u,0x03f800u,0x07f800u,0x07f800u,0x0ff800u,0x0ff800u,0x0ff800u,0x0f1800u,0x0f0800u,0x0f9800u,0x0ff800u,0x0ff800u,0x0ff800u,0x0ff800u,0x07f800u,0x07f000u},
+        {0x000000u,0x07d000u,0x0fd000u,0x1fd000u,0x1fc000u,0x1fe000u,0x1fe000u,0x1ff000u,0x1ff000u,0x1ff000u,0x18f000u,0x10f000u,0x19f000u,0x1ff000u,0x1ff000u,0x1ff000u,0x1ff000u,0x1fe000u,0x0fe000u},
+    },
+};
+inline bool supportedDrapedCoat(const Profile&p) {
+    if(p.sides!=15u||p.top!=9||p.bottom!=28)return false;
+    for(const auto&variant:drapedCoatRows){
+        bool exact=true;
+        for(unsigned d=0;d<4;++d)for(unsigned y=0;y<32;++y){
+            const uint32_t expected=y>=9&&y<28?variant[d][y-9]:0u;
+            exact&=p.opaque[d][y]==expected&&p.visible[d][y]==expected;
+        }
+        if(exact)return true;
+    }
+    return false;
+}
+
 inline Span balloonLegComponent(const Profile &p,unsigned side,unsigned row,bool left) {
     Span out;unsigned first=0,last=32;
     if(side<2) {
@@ -370,9 +403,11 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
     for(unsigned side=0;side<4;++side)
         exact &= !(atlas.approximateRoles[side]&bit(r));
     if((cut==CharacterPresets::Cut::Skirt||cut==CharacterPresets::Cut::OversizedShoes||
-            cut==CharacterPresets::Cut::BalloonUniform||cut==CharacterPresets::Cut::LinkedFootwear)&&
+            cut==CharacterPresets::Cut::BalloonUniform||cut==CharacterPresets::Cut::LinkedFootwear||
+            cut==CharacterPresets::Cut::DrapedCoat)&&
             (!exact||!compatiblePreset(kind,cut)))return p;
-    if(cut==CharacterPresets::Cut::OversizedShoes||cut==CharacterPresets::Cut::LinkedFootwear)
+    if(cut==CharacterPresets::Cut::OversizedShoes||cut==CharacterPresets::Cut::LinkedFootwear||
+            cut==CharacterPresets::Cut::DrapedCoat)
         for(unsigned side=0;side<4;++side)
             if((atlas.approximateOpacityRoles[side]|atlas.approximateColorRoles[side])&bit(r))return p;
     if(exact && compatiblePreset(kind,cut))p.cut=cut;
@@ -389,7 +424,8 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
                 const size_t pos = (size_t(unsigned(rowIndex)*32+y)*width+side*32+x)*4;
                 // Do not treat an almost transparent unexpected linked
                 // pixel as a proved gap. The new topology is fully binary.
-                if(p.cut==CharacterPresets::Cut::LinkedFootwear&&atlas.rgba[pos+3]&&atlas.rgba[pos+3]!=255)
+                if((p.cut==CharacterPresets::Cut::LinkedFootwear||p.cut==CharacterPresets::Cut::DrapedCoat)&&
+                        atlas.rgba[pos+3]&&atlas.rgba[pos+3]!=255)
                     return Profile{};
                 if (atlas.rgba[pos+3] <= 8) continue;
                 s.left = std::min(s.left,uint8_t(x));
@@ -415,6 +451,10 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
                 CharacterWideHeadwear::proof(atlas)) {
             p.supported=true;
             p.wideHeadwear=true;
+        }
+        if(!p.supported&&p.top==2&&p.bottom==19&&p.sides==15&&widest==11&&
+                CharacterKittyHeadwear::proof(atlas)) {
+            p.supported=true;p.kittyHeadwear=true;
         }
     } else if (kind == Kind::Control) {
         // Only exact registered rear-mounted controls use this profile. It
@@ -461,7 +501,10 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
             if(!std::equal(bridge(0),bridge(0)+4,bridge(side)))p.supported=false;
     }
     if(p.cut==C::BalloonUniform&&!supportedBalloonUniform(p))p.supported=false;
-    if(p.supported && !(meshCache && meshCache->reuse(kind,p))) {
+    if(p.cut==C::DrapedCoat&&!supportedDrapedCoat(p))p.supported=false;
+    if(p.supported&&p.kittyHeadwear) {
+        if(!fitKittyHeadwear(p,atlas))p.supported=false;
+    } else if(p.supported && !(meshCache && meshCache->reuse(kind,p))) {
         prepare(p,kind);
         if(meshCache)meshCache->remember(kind,p);
     }
@@ -1121,6 +1164,8 @@ template<class Emit>void fitFace(const Profile&p,const Face&f,Emit&&out){
 }
 
 
+#include "character_draped_coat.h"
+
 // The inflated costume torso has native edge trim outside the generic
 // body UV after ordinary regional fitting. Resample only its actual trunk
 // rows over its own chamfered cross-section; arms keep their independent
@@ -1200,6 +1245,11 @@ inline void prepare(Profile &p, Kind kind) {
             p.supported=false;p.faces=GarmentFaces{};
         }
     }
+    else if(kind==Kind::Outer&&p.cut==CharacterPresets::Cut::DrapedCoat) {
+        if(!detail::drapedCoat(p,push)||p.faces.empty()||p.faces.size()>1200) {
+            p.supported=false;p.faces=GarmentFaces{};
+        }
+    }
     else if(kind==Kind::Control) detail::control(p,push);
     else emit(kind,presetCoverage(kind,p.cut,p.bottom),[&](const CharacterModel::Face&f){
         // The profile selected either the fixed preset reference coverage
@@ -1219,6 +1269,21 @@ inline void prepare(Profile &p, Kind kind) {
     }
 }
 
+// Separate lower rear extension only after proving its exact source
+// material and clearance against actual supported body and garment meshes.
+inline bool fitKittyHeadwear(Profile&p,const CharacterLayers::Atlas&a) {
+    using namespace CharacterLayers;
+    std::vector<CharacterModel::Face> support;
+    CharacterModel::emitBody(CharacterModel::allParts,[&](const auto&f){support.push_back(f);});
+    for(auto k:{Kind::Uniform,Kind::Outer,Kind::Shoes,Kind::Gloves}){
+        const auto r=role(k);if(!(a.roles&bit(r)))continue;
+        const auto g=profile(k,a,a.presetCuts[unsigned(r)]);
+        if(!g.supported)return false;
+        for(const auto&f:g.faces)support.push_back(f);
+    }
+    return CharacterKittyHeadwear::geometry(p,a,support,detail::wideHeadwearRadius,detail::hatHeight);
+}
+
 // A generic narrow overcoat cannot hide the enlarged volume by depth
 // alone. Drape its later actual opaque source texels over corresponding
 // native uniform UVs on the existing balloon surface. Other clothing
@@ -1227,6 +1292,16 @@ inline void prepare(Profile &p, Kind kind) {
 inline bool drapeOuterOverBalloon(Profile&outer,const Profile&uniform,const CharacterLayers::Atlas&atlas) {
     using R=CharacterLayers::Role;
     using CharacterModel::Part;using CharacterModel::Face;using CharacterModel::Point;
+    if(outer.supported&&outer.cut==CharacterPresets::Cut::DrapedCoat) {
+        // This drape fits the actual regular rig and ordinary uniform
+        // clearance. Expanded independent uniform shells need their own
+        // source-order interaction proof before a coat can pass.
+        if(uniform.valid&&(uniform.cut==CharacterPresets::Cut::Skirt||
+                          uniform.cut==CharacterPresets::Cut::BalloonUniform))return false;
+        for(unsigned d=0;d<4;++d)if((atlas.approximateRoles[d]|atlas.approximateColorRoles[d]|
+                atlas.approximateOpacityRoles[d])&CharacterLayers::bit(R::Uniform))return false;
+        return true;
+    }
     if(uniform.cut!=CharacterPresets::Cut::BalloonUniform||!outer.supported)return true;
     auto outward=[](Point q,Part part) {
         float cx=0.f;
