@@ -705,6 +705,77 @@ def write_cardinal_garment_views(output, records=()):
         out.write('};\n')
 
 
+# The standalone bag role is based on a review of every pinned DMI raw
+# source identity, including sheets that supply NO positive character hint.
+# A changed/partial/extra visual corpus cannot authorize the old hardcoded
+# complete source alternates. This compact digest commits to every path,
+# actual SHA256 and byte length, in exact canonical order; no pixels emitted.
+_BACKPACK_CORPUS_COUNT=2528
+_BACKPACK_CORPUS_DIGEST='a281c23d73b7806bb183c3cd32d035a0c480569f901a5169572cea0e7edcb400'
+def backpack_corpus_digest(root):
+    try:
+        paths=sorted((p for folder in ('icons','modular_bandastation')
+                      for p in (root/folder).rglob('*') if p.is_file() and p.suffix.lower()=='.dmi'),
+                     key=lambda p:p.relative_to(root).as_posix())
+        digest=hashlib.sha256()
+        for path in paths:
+            raw=path.read_bytes()
+            rel=path.relative_to(root).as_posix()
+            digest.update(rel.encode('utf-8')+b'\0'+hashlib.sha256(raw).hexdigest().encode('ascii')+
+                          b'\0'+str(len(raw)).encode('ascii')+b'\n')
+        return len(paths),digest.hexdigest()
+    except (OSError,ValueError,UnicodeError):
+        return 0,''
+def verified_backpack_corpus(root):
+    return backpack_corpus_digest(root)==(_BACKPACK_CORPUS_COUNT,_BACKPACK_CORPUS_DIGEST)
+def write_backpack_corpus_proof(output,verified):
+    with output.open('a',encoding='ascii',newline='\n') as stream:
+        stream.write('\n// Standalone backpack source pin: exact complete reviewed DMI identities.\n')
+        stream.write(f'#define PRIMERA_BACKPACK_CORPUS_VERIFIED {1 if verified else 0}\n')
+
+# Exact pinned two-variant N rear source proofs, all heads. Generated only when
+# the entire DMI inventory matches the independently full-corpus alias audit.
+# Extra/missing/modified source art disables these optional approximate shells.
+REAR_HEADWEAR_CORPUS_SHA='e49d1ca8a11a47b7e48e44b351e3e51a19c40a437fc54fbcb86f7b63b1695b70'
+REAR_HEADWEAR_CORPUS_COUNT=2528
+REAR_HEADWEAR_SOURCES=(
+    ('icons/mob/clothing/head/utility.dmi','hardhat0_white','hardhat1_white',(
+        (0xffc571f158c6ec7f,0xcae0d33096dc4b61,0x478b1a9a3dd50698,0xf5bc8705fdf2a9bc),
+        (0x4ad3d23f2b0ddf70,0xcae0d33096dc4b61,0xb17de6717bfb54c0,0xe69c2475d14f05d4))),
+    ('icons/mob/clothing/head/utility.dmi','hardhat0_yellow','hardhat1_yellow',(
+        (0x3792be718e95d2e1,0x3996d81d73e1e861,0x33853bf80198ad40,0x1ffee279b3fff2a0),
+        (0xdc54cc39ef9b657a,0x3996d81d73e1e861,0x19cbb27f74e5ae36,0x2fbbdf3c35887ace))),
+    ('icons/mob/clothing/head/helmet.dmi','helmet','helmet-novisor',(
+        (0x00f105798c850586,0xd03137cdd44065cd,0xec2501a204ca9a46,0xb965505117515a16),
+        (0x65cb25c018216aa0,0xd03137cdd44065cd,0x1196db135487965c,0x866be1fdf75232f4))),
+)
+def collect_rear_headwear(root,table):
+    paths=sorted((p.relative_to(root).as_posix(),p) for folder in ('icons','modular_bandastation')
+                 for p in (root/folder).rglob('*') if p.suffix.lower()=='.dmi' and p.is_file())
+    if len(paths)!=REAR_HEADWEAR_CORPUS_COUNT:return ()
+    identity=hashlib.sha256()
+    try:
+        for name,p in paths:
+            if p.is_symlink():return ()
+            raw=p.read_bytes();blob=hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest()
+            identity.update(name.encode()+b'\0'+f'{blob}:{len(raw)}'.encode()+b'\n')
+    except OSError:return ()
+    if identity.hexdigest()!=REAR_HEADWEAR_CORPUS_SHA:return ()
+    out=[]
+    for path,state0,state1,proof in REAR_HEADWEAR_SOURCES:
+        exact={state:tuple(views) for state,views in frames(root/path) if state in (state0,state1)}
+        rear=proof[0][1]
+        if proof[1][1]!=rear or exact.get(state0)!=proof[0] or exact.get(state1)!=proof[1]:continue
+        if any(key not in table or table[key][0]!=('Headwear','None') for group in proof for key in group):continue
+        if table[rear][1]!=2:continue
+        out.append((rear,*proof[0],*proof[1]))
+    return tuple(out)
+def write_rear_headwear(output,records):
+    with output.open('a',encoding='utf-8',newline='\n') as out:
+        out.write('\n#define PRIMERA_REAR_HEADWEAR_PROOF 1\ninline constexpr uint64_t rearHeadwearProofs[][9] = {\n{0,0,0,0,0,0,0,0,0},\n')
+        for r in records:out.write('{'+','.join(f'0x{x:016x}ull' for x in r)+'},\n')
+        out.write('};\n')
+
 def compile_character_layers(root, output):
     table, native_only = collect(root, with_native_only=True)
     if not any(x[0] == ('Body', 'Chest') for x in table.values()):
@@ -722,6 +793,8 @@ def compile_character_layers(root, output):
     write_vest_consensus(pending, neutral_vest)
     write_glove_consensus(pending, neutral_glove)
     write_cardinal_garment_views(pending, cardinal_garments)
+    write_rear_headwear(pending,collect_rear_headwear(root,table))
+    write_backpack_corpus_proof(pending,verified_backpack_corpus(root))
     # Independent, fail-closed face cover metadata; ordinary role/view table
     # remains byte-identical for the same source corpus.
     write_hair_eye_cover(output.with_name('hair_eye_cover.generated.h'),hair_cover,held_clear)

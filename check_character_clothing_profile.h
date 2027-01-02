@@ -162,35 +162,7 @@ inline void checkCharacterClothingProfile() {
     // The conventional short jumpskirt must be one joined garment and
     // not disconnected trouser legs. Test exact pinned generated palettes
     // when present, independent of the source matcher and live body colour.
-    unsigned authoredSkirts=0;
-    for(const auto &rp:CharacterPresets::Catalog::fixedPalettes) {
-        using namespace CharacterPresets;
-        if(!rp.group||rp.group>=std::size(CharacterPresets::Catalog::groups))continue;
-        const auto &g=CharacterPresets::Catalog::groups[rp.group];
-        if(g.cut!=Cut::Skirt)continue;
-        ++authoredSkirts;
-        require(g.role==unsigned(Role::Uniform)&&rp.count==1,"wrong skirt source class");
-        Match seed;seed.status=Status::Valid;seed.group=rp.group;
-        seed.cut=Cut::Skirt;seed.role=g.role;seed.mask=1;
-        for(unsigned e=0;e<g.count;++e) {
-            const auto q=CharacterPresets::Catalog::expressions[g.offset+e];
-            const auto c=q.slot?rp.slots[q.slot-1]:0xffffffu;
-            seed.colors[e]=CharacterPresets::detail::pack(q.r*(c&255u)/255u,
-                q.g*((c>>8)&255u)/255u,q.b*((c>>16)&255u)/255u);
-        }
-        a=make(Role::Uniform);
-        for(unsigned d=0;d<4;++d) {
-            std::array<unsigned char,4096> raw{};
-            require(alternate(seed,d,raw.data()),"skirt source generation failed");
-            require(CharacterPresets::detail::rawHash(raw.data())==rp.views[d],"skirt source key changed");
-            const auto m=match(raw.data(),32,32,d);
-            require(m&&m.group==rp.group&&m.cut==Cut::Skirt,"exact skirt receipt refused");
-            auto wrong=match(raw.data(),32,32,(d+1)%4);
-            require(!wrong,"wrong skirt cardinal admitted");
-            for(unsigned y=0;y<32;++y)
-                std::copy_n(raw.data()+y*128,128,
-                    a.rgba.data()+((size_t(row(Role::Uniform))*32+y)*width+32*d)*4);
-        }
+    auto verifyShortSkirt=[&](Atlas &a) {
         const auto rawAtlas=a.rgba;
         const auto skirt=profile(Kind::Uniform,a,Cut::Skirt);
         require(skirt.valid&&skirt.supported&&skirt.cut==Cut::Skirt&&skirt.bottom==25,
@@ -263,8 +235,108 @@ inline void checkCharacterClothingProfile() {
         // No whole dress is invented from a damaged/missing direction.
         set(a,Role::Uniform,0,20,15,0);
         require(!profile(Kind::Uniform,a,Cut::Skirt).supported,"damaged skirt profile accepted");
+
+    };
+    unsigned authoredSkirts=0;
+    for(const auto &rp:CharacterPresets::Catalog::fixedPalettes) {
+        using namespace CharacterPresets;
+        if(!rp.group||rp.group>=std::size(CharacterPresets::Catalog::groups))continue;
+        const auto &g=CharacterPresets::Catalog::groups[rp.group];
+        if(g.cut!=Cut::Skirt)continue;
+        ++authoredSkirts;
+        require(g.role==unsigned(Role::Uniform)&&rp.count==1,"wrong skirt source class");
+        Match seed;seed.status=Status::Valid;seed.group=rp.group;
+        seed.cut=Cut::Skirt;seed.role=g.role;seed.mask=1;
+        for(unsigned e=0;e<g.count;++e) {
+            const auto q=CharacterPresets::Catalog::expressions[g.offset+e];
+            const auto c=q.slot?rp.slots[q.slot-1]:0xffffffu;
+            seed.colors[e]=CharacterPresets::detail::pack(q.r*(c&255u)/255u,
+                q.g*((c>>8)&255u)/255u,q.b*((c>>16)&255u)/255u);
+        }
+        a=make(Role::Uniform);
+        for(unsigned d=0;d<4;++d) {
+            std::array<unsigned char,4096> raw{};
+            require(alternate(seed,d,raw.data()),"skirt source generation failed");
+            require(CharacterPresets::detail::rawHash(raw.data())==rp.views[d],"skirt source key changed");
+            const auto m=match(raw.data(),32,32,d);
+            require(m&&m.group==rp.group&&m.cut==Cut::Skirt,"exact skirt receipt refused");
+            auto wrong=match(raw.data(),32,32,(d+1)%4);
+            require(!wrong,"wrong skirt cardinal admitted");
+            for(unsigned y=0;y<32;++y)
+                std::copy_n(raw.data()+y*128,128,
+                    a.rgba.data()+((size_t(row(Role::Uniform))*32+y)*width+32*d)*4);
+        }
+        verifyShortSkirt(a);
     }
     if(authoredSkirts)require(authoredSkirts==16,"incomplete finite skirt palette roster");
+    unsigned boundedFits=0, boundedSkirts=0;
+    for(unsigned j=1;j<std::size(CharacterPresets::Catalog::boundedPalettes);++j) {
+        using namespace CharacterPresets;
+        const auto &rp=CharacterPresets::Catalog::boundedPalettes[j];
+        require(rp.group&&rp.group<std::size(CharacterPresets::Catalog::groups)&&rp.nativeSide<4,
+                "invalid bounded fitted source receipt");
+        const auto &g=CharacterPresets::Catalog::groups[rp.group];
+        Match seed;seed.status=Status::Valid;seed.group=rp.group;seed.cut=g.cut;seed.role=g.role;
+        seed.mask=uint8_t(1u<<rp.nativeSide);seed.boundedFit=uint16_t(j);seed.approximateOpacitySides=rp.approximateOpacitySides;
+        for(unsigned e=0;e<g.count;++e) {
+            const auto q=CharacterPresets::Catalog::expressions[g.offset+e];
+            require(q.slot<=rp.count,"missing fitted authored pigment");
+            const auto c=q.slot?rp.slots[q.slot-1]:0xffffffu;
+            seed.colors[e]=CharacterPresets::detail::pack(q.r*(c&255u)/255u,
+                q.g*((c>>8)&255u)/255u,q.b*((c>>16)&255u)/255u);
+        }
+        std::array<unsigned char,4096> actual{};
+        require(alternate(seed,rp.nativeSide,actual.data()),"bounded observed source failed");
+        const auto got=match(actual.data(),32,32,rp.nativeSide);
+        require(got&&got.boundedFit==j&&got.cut==g.cut&&got.approximateOpacitySides==rp.approximateOpacitySides&&
+                !(got.mask&got.approximateOpacitySides),"bounded receipt mislabeled exact or wrong facing");
+        for(unsigned d=0;d<4;++d)
+            if(d!=rp.nativeSide)require(!match(actual.data(),32,32,d),"bounded receipt accepted wrong side");
+        unsigned opaque=0;while(opaque<4096&&!actual[opaque+3])opaque+=4;
+        require(opaque<4096,"blank bounded observed receipt");
+        auto bad=actual;bad[opaque]^=1;
+        require(!boundedAuthored(bad.data(),32,32,rp.nativeSide),"bounded changed observed RGB accepted");
+        bad=actual;bad[opaque+3]=128;
+        require(!boundedAuthored(bad.data(),32,32,rp.nativeSide),"bounded fractional observed alpha accepted");
+        require(!boundedAuthored(actual.data(),16,64,rp.nativeSide),"bounded invalid dimensions accepted");
+        auto forged=got;forged.colors[0]^=1;
+        std::array<unsigned char,4096> denied{};
+        require(!alternate(forged,rp.nativeSide,denied.data()),"bounded alternate accepted tampered source pigment");
+        a=make(Role::Uniform);
+        for(unsigned d=0;d<4;++d) {
+            std::array<unsigned char,4096> raw{};
+            require(alternate(got,d,raw.data())&&CharacterPresets::detail::rawHash(raw.data())==rp.views[d],
+                    "bounded alternate source envelope changed");
+            if(d==rp.nativeSide)require(raw==actual,"bounded altered received native material");
+            if(got.approximateOpacitySides&(1u<<d))a.approximateOpacityRoles[d]=bit(Role::Uniform);
+            for(unsigned y=0;y<32;++y)
+                std::copy_n(raw.data()+y*128,128,
+                    a.rgba.data()+((size_t(row(Role::Uniform))*32+y)*width+32*d)*4);
+        }
+        const auto p=profile(Kind::Uniform,a,g.cut);
+        require(p.valid&&p.supported&&p.cut==g.cut&&!p.faces.empty(),"bounded fitted profile refused");
+        for(unsigned d=0;d<4;++d)if(got.approximateOpacitySides&(1u<<d))
+            for(const auto &covered:p.covered)
+                require(!covered[d],"bounded silhouette claimed exact native coverage");
+        for(const auto &f:p.faces)validFace(f);
+        if(g.cut==Cut::Skirt) {
+            ++boundedSkirts;verifyShortSkirt(a);
+#if __has_include("character_layers.generated.h")
+            if(rp.count==0) {
+                auto unmasked=seed;unmasked.boundedFit=0;unmasked.approximateOpacitySides=0;
+                std::array<std::array<unsigned char,4096>,4> source{};
+                for(unsigned d=0;d<4;++d) {
+                    require(alternate(unmasked,d,source[d].data()),"static skirt source missing");
+                    require(fingerprint32(source[d].data())==shortSkirtFrames[d]&&
+                        staticShortSkirt(classify(shortSkirtFrames[d],32,32)),
+                        "static rainbow skirt lost its existing exact role/group");
+                }
+            }
+#endif
+        }
+        ++boundedFits;
+    }
+    if(boundedFits)require(boundedFits==136&&boundedSkirts==68,"partial bounded fit palette roster");
     a=make(Role::Outer);
     for(unsigned side=0;side<4;++side)for(unsigned y=11;y<22;++y)
         for(unsigned x=8;x<24;++x)set(a,Role::Outer,side,y,x);

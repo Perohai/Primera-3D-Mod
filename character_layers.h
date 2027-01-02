@@ -16,7 +16,7 @@ namespace CharacterLayers {
 // distinct evidence for the renderer but do not mint body or garment parts.
 enum class Role : uint8_t {
     Unknown, Body, Detail, Uniform, Outer, Shoes, Gloves, Headwear, Overlay,
-    Hair, FacialHair, Eyes, Lips, Control
+    Hair, FacialHair, Eyes, Lips, Control, Backpack, Headset
 };
 enum class Region : uint8_t { None, Head, Chest, LeftArm, RightArm, LeftLeg, RightLeg };
 struct Hint {
@@ -105,6 +105,20 @@ inline uint64_t expectedViewHash(Hint hint, unsigned side) {
         return ambiguousView;
     return Catalog::viewHashes[hint.group][side];
 }
+// Exact static rainbow jumpskirt, a distinct on-mob family whose raw
+// role and all four alternate frames were already accepted. Select the
+// same short skirt cut as the authored GAGS source without granting a new
+// role, a hidden palette, or a wardrobe/job-based exception.
+inline constexpr uint64_t shortSkirtFrames[]={
+    0x6af8d61672b0a616ull,0x4734c094d6ed16b2ull,
+    0xfc14f77fa6902975ull,0x75e035fe982228e9ull};
+inline bool staticShortSkirt(Hint hint) {
+    if(hint.role!=Role::Uniform||hint.region!=Region::None||!hint.mask||
+            (hint.mask&(hint.mask-1))||hint.mask>8)return false;
+    for(unsigned d=0;d<4;++d)
+        if(expectedViewHash(hint,d)!=shortSkirtFrames[d])return false;
+    return true;
+}
 // Must match asset_utils.fingerprint and the runtime texture hash: hidden RGB does not matter.
 inline uint64_t fingerprint32(const unsigned char *rgba) {
     if (!rgba)
@@ -158,7 +172,9 @@ inline bool visibleAfterMatrix32(const unsigned char *rgba, uint32_t tint, const
 inline constexpr unsigned cell = 32, width = cell * 4;
 inline constexpr unsigned eyeRow = 8, firstBodyRow = 9;
 inline constexpr unsigned regionCount = static_cast<unsigned>(Region::RightLeg);
-inline constexpr unsigned height = cell * (firstBodyRow + regionCount);
+inline constexpr unsigned backpackRow = firstBodyRow + regionCount;
+inline constexpr unsigned headsetRow = backpackRow+1;
+inline constexpr unsigned height = cell * (headsetRow+1);
 inline constexpr unsigned bodyRow(Region region) {
     return firstBodyRow + static_cast<unsigned>(region) - 1;
 }
@@ -297,7 +313,7 @@ inline constexpr bool isFlatDetail(Role r) {
 inline constexpr bool boundedOpacityRole(Role role) {
     switch(role) {
     case Role::Uniform:case Role::Outer:case Role::Shoes:case Role::Gloves:
-    case Role::Headwear:case Role::Control:return true;
+    case Role::Headwear:case Role::Control:case Role::Backpack:return true;
     default:return false;
     }
 }
@@ -312,6 +328,8 @@ inline constexpr int row(Role role) {
     case Role::Headwear: return 5;
     case Role::Hair: return 6;
     case Role::Control: return 7;
+    case Role::Backpack: return backpackRow;
+    case Role::Headset: return headsetRow;
     default: return -1;
     }
 }
@@ -385,7 +403,7 @@ struct Atlas {
     // A generic cut is allowed only when all visible sources in that slot
     // independently agree. Exact old layers and conflicting cuts keep the
     // pre-existing generic geometry, never grant a new material or region.
-    std::array<CharacterPresets::Cut,static_cast<unsigned>(Role::Control)+1> presetCuts{};
+    std::array<CharacterPresets::Cut,static_cast<unsigned>(Role::Headset)+1> presetCuts{};
 };
 
 inline unsigned char *eyeArtPixel(Atlas &atlas,unsigned side,NativeIris iris,unsigned x,unsigned y) {
@@ -556,7 +574,7 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
     // surface *already drawn at this texel* rather than disappearing behind an opaque shirt.
     std::array<uint8_t, width * cell> surface{}, owner{};
     std::array<std::array<EyePalette,2>,4> eyePalettes{};
-    std::array<bool,static_cast<unsigned>(Role::Control)+1> cutSeen{};
+    std::array<bool,static_cast<unsigned>(Role::Headset)+1> cutSeen{};
     bool skirtSeen=false;
     // Keep marks separate until after skin completion. Only a true
     // source-space Body pixel grants a region; details never grant anatomy.
@@ -580,6 +598,11 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
         const Input &l = inputs[i];
         if ((l.tint >> 24) == 0)
             continue;
+        const bool staticSkirt=staticShortSkirt(l.hint);
+        const auto cut=staticSkirt?CharacterPresets::Cut::Skirt:l.presetCut;
+        if(staticSkirt&&(l.x||l.y||(l.tint>>24)!=255||l.approximateSides||
+                         l.approximateColorSides||l.approximateOpacitySides||l.unresolvedAlternateSides||
+                         l.presetCut!=CharacterPresets::Cut::None))return false;
         const unsigned baseRow = static_cast<unsigned>(row(l.hint.role));
         bool visible = false;
         float tint[4];
@@ -589,6 +612,7 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
             const unsigned char *image = nullptr;
             if (!resolve(i, side, image))
                 return false;
+            if(staticSkirt&&(!image||fingerprint32(image)!=shortSkirtFrames[side]))return false;
             // A real head-area covering layer whose alternate is unknown
             // cannot prove the iris is exposed on that side. Suppress only
             // the already enrolled eye texels for that alternate, never
@@ -802,21 +826,26 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
         }
         if((l.approximateOpacitySides&~15u)||
                 (l.approximateOpacitySides&l.hint.mask))return false;
+        if(staticSkirt&&(l.approximateSides||l.approximateColorSides||
+                l.approximateOpacitySides||l.unresolvedAlternateSides))return false;
         if (visible) {
-            skirtSeen |= l.presetCut==CharacterPresets::Cut::Skirt;
+            skirtSeen |= cut==CharacterPresets::Cut::Skirt;
             result.roles |= bit(l.hint.role);
             if (l.hint.role == Role::Body)
                 result.regions |= bit(l.hint.region);
             const auto role = static_cast<unsigned>(l.hint.role);
-            if (!cutSeen[role]) result.presetCuts[role] = l.presetCut;
-            else if (result.presetCuts[role] != l.presetCut)
+            if (!cutSeen[role]) result.presetCuts[role] = cut;
+            else if (result.presetCuts[role] != cut)
                 result.presetCuts[role] = CharacterPresets::Cut::None;
             cutSeen[role] = true;
         }
     }
     if(skirtSeen) {
+        constexpr unsigned regular=bit(Region::Head)|bit(Region::Chest)|bit(Region::LeftArm)|
+            bit(Region::RightArm)|bit(Region::LeftLeg)|bit(Region::RightLeg);
+        if((result.regions&regular)!=regular)return false;
         if(result.presetCuts[unsigned(Role::Uniform)]!=CharacterPresets::Cut::Skirt)return false;
-        for(unsigned side=0;side<4;++side)if(result.approximateRoles[side]&bit(Role::Uniform))return false;
+        for(unsigned side=0;side<4;++side)if((result.approximateRoles[side]|result.approximateColorRoles[side])&bit(Role::Uniform))return false;
     }
     if (!eligible(result.regions))
         return false;

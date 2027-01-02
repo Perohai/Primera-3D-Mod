@@ -23,6 +23,10 @@ struct Match {
     std::array<uint32_t,maxExpressions> colors{};
     Status status=Status::NoMatch;
     bool candidate=false;
+    // Separate known-source, upper-opacity envelope (unseen sides only).
+    // The received raw bytes are exact, hidden opacity is NOT exact.
+    uint16_t boundedFit=0;
+    uint8_t approximateOpacitySides=0;
     explicit operator bool() const { return status==Status::Valid && cut!=Cut::None && group && mask; }
 };
 namespace Catalog {
@@ -34,6 +38,12 @@ struct Entry { uint64_t alpha; uint16_t group; uint8_t side; };
 // Finite authored recipe proof emitted only for the exact pinned corpus.
 // Colors are RGB source palette slots, not per-view guessed materials.
 struct FixedPalette { uint16_t group; uint8_t count; uint64_t views[4]; uint32_t slots[8]; };
+struct FitMask { uint32_t keep[4][32]; };
+struct BoundedPalette {
+    uint16_t group, mask;
+    uint8_t nativeSide, approximateOpacitySides, count;
+    uint64_t views[4]; uint32_t slots[8];
+};
 #if __has_include("clothing_presets.generated.h")
 #include "clothing_presets.generated.h"
 #else
@@ -47,6 +57,10 @@ inline constexpr uint64_t alphaVeto[]={0};
 #ifndef PRIMERA_FIXED_AUTHORED_PALETTES
 // An old or asset-free generated header remains strictly conservative.
 inline constexpr FixedPalette fixedPalettes[]={{}};
+#endif
+#ifndef PRIMERA_BOUNDED_FIT_PALETTES
+inline constexpr FitMask fitMasks[]={{}};
+inline constexpr BoundedPalette boundedPalettes[]={{}};
 #endif
 }
 namespace detail {
@@ -187,15 +201,36 @@ inline bool alternate(const Match &m,unsigned side,unsigned char *rgba) {
     if(g.cut!=m.cut || g.role!=m.role || g.count>maxExpressions) return false;
     const auto frame=g.frame[side];
     if(frame.offset+frame.count>std::size(Catalog::pixels)) return false;
+    const Catalog::FitMask *fit=nullptr;
+    if(m.boundedFit) {
+        if(m.boundedFit>=std::size(Catalog::boundedPalettes))return false;
+        const auto &p=Catalog::boundedPalettes[m.boundedFit];
+        if(p.group!=m.group||!p.mask||p.mask>=std::size(Catalog::fitMasks)||p.nativeSide>=4||p.count>1||
+                m.mask!=(1u<<p.nativeSide)||m.approximateOpacitySides!=p.approximateOpacitySides||
+                size_t(g.offset)+g.count>std::size(Catalog::expressions))
+            return false;
+        for(unsigned i=0;i<g.count;++i) {
+            const auto e=Catalog::expressions[g.offset+i];
+            if(e.slot>p.count)return false;
+            const auto c=e.slot?p.slots[e.slot-1]:0xffffffu;
+            if(m.colors[i]!=detail::pack(e.r*(c&255u)/255u,e.g*((c>>8)&255u)/255u,e.b*((c>>16)&255u)/255u))
+                return false;
+        }
+        fit=&Catalog::fitMasks[p.mask];
+    } else if(m.approximateOpacitySides)return false;
     std::memset(rgba,0,4096);
     for(unsigned i=0;i<frame.count;++i) {
         const auto p=Catalog::pixels[frame.offset+i];
         if(p.pos>=1024 || p.expr>=g.count) return false;
+        if(fit&&!(fit->keep[side][p.pos/32]&(uint32_t(1)<<(p.pos%32))))continue;
         const auto rgb=m.colors[p.expr];
         auto dst=rgba+4*p.pos;
         dst[0]=uint8_t(rgb);dst[1]=uint8_t(rgb>>8);dst[2]=uint8_t(rgb>>16);dst[3]=255;
     }
-    return true;
+    // Validate the bound even when called from an already cached match.
+    // A malformed keep mask or stale/tampered palette cannot paint unseen
+    // material; this is only a cache-miss/atlas path, not per-frame draw.
+    return !fit||detail::rawHash(rgba)==Catalog::boundedPalettes[m.boundedFit].views[side];
 }
 
 // Narrow exact-source route over the general silhouette veto. This is not
@@ -246,6 +281,63 @@ inline Match fixedAuthored(const unsigned char *rgba,unsigned w,unsigned h,unsig
     return found;
 }
 
+// A finite expected mask receipt is still compared byte for byte to the
+// actual received native RGBA before use. All compatible source masks
+// have this same role, palette/pigment and nominal cut. Their hidden
+// direction union contains no pixel outside the proven source alternatives.
+// Do not treat it as an exact reconstruction of the unobserved body fit.
+inline Match boundedAuthored(const unsigned char *rgba,unsigned w,unsigned h,unsigned nativeSide) {
+    if(!rgba||w!=32||h!=32||nativeSide>4||std::size(Catalog::boundedPalettes)<=1)return {};
+    const auto raw=detail::rawHash(rgba);
+    Match found; unsigned rawMatches=0;
+    for(unsigned j=1;j<std::size(Catalog::boundedPalettes);++j) {
+        const auto &p=Catalog::boundedPalettes[j];
+        if(p.nativeSide>=4||p.views[p.nativeSide]!=raw)continue;
+        ++rawMatches;
+        if(rawMatches>1) {Match q;q.candidate=true;q.status=Status::Ambiguous;return q;}
+        found.candidate=true;found.status=Status::Ambiguous;
+        if(nativeSide<4&&nativeSide!=p.nativeSide)continue;
+        if(!p.group||p.group>=std::size(Catalog::groups)||p.count>1||
+                !p.mask||p.mask>=std::size(Catalog::fitMasks)||
+                !p.approximateOpacitySides||(p.approximateOpacitySides&~15u)||
+                (p.approximateOpacitySides&(1u<<p.nativeSide))||
+                std::binary_search(std::begin(Catalog::rawVeto),std::end(Catalog::rawVeto),raw))
+            continue;
+        const auto &g=Catalog::groups[p.group];
+        if(g.role!=3||(g.cut!=Cut::Uniform&&g.cut!=Cut::Skirt)||
+                !g.count||g.count>maxExpressions||size_t(g.offset)+g.count>std::size(Catalog::expressions))
+            continue;
+        Match m;m.candidate=true;m.status=Status::Valid;m.group=p.group;m.role=g.role;m.cut=g.cut;
+        m.mask=uint8_t(1u<<p.nativeSide);m.boundedFit=uint16_t(j);m.approximateOpacitySides=p.approximateOpacitySides;
+        bool valid=true;
+        for(unsigned i=0;i<g.count;++i) {
+            const auto e=Catalog::expressions[g.offset+i];
+            if(e.slot>p.count){valid=false;break;}
+            const auto c=e.slot?p.slots[e.slot-1]:0xffffffu;
+            m.colors[i]=detail::pack(e.r*(c&255u)/255u,e.g*((c>>8)&255u)/255u,e.b*((c>>16)&255u)/255u);
+        }
+        std::array<unsigned char,4096> pixels{};
+        for(unsigned side=0;valid&&side<4;++side) {
+            if(!alternate(m,side,pixels.data())||detail::rawHash(pixels.data())!=p.views[side]) {
+                valid=false;break;
+            }
+            // No fabricated material: every recorded keep-bit corresponds
+            // to an actual rendered opaque source expression.
+            for(unsigned i=0;i<1024;++i) {
+                const bool marked=Catalog::fitMasks[p.mask].keep[side][i/32]&(uint32_t(1)<<(i%32));
+                if(marked!=(pixels[4*i+3]==255)) {valid=false;break;}
+                if(side==p.nativeSide&&(pixels[4*i+3]!=rgba[4*i+3]||
+                        (pixels[4*i+3]&&std::memcmp(pixels.data()+4*i,rgba+4*i,4)))) {
+                    valid=false;break;
+                }
+            }
+        }
+        if(valid)found=m;
+    }
+    return found;
+}
+
+
 // Call only after positively identifying an upright native human, on the
 // received raw texture before live tint/matrix. A successful single view
 // MUST NOT switch to a flat native sprite just because the actor turns on
@@ -255,6 +347,7 @@ inline Match fixedAuthored(const unsigned char *rgba,unsigned w,unsigned h,unsig
 // this bounded check per raw appearance, not per camera frame.
 inline Match match(const unsigned char *rgba,unsigned w,unsigned h,unsigned nativeSide=4) {
     if(auto exact=fixedAuthored(rgba,w,h,nativeSide))return exact;
+    if(auto bounded=boundedAuthored(rgba,w,h,nativeSide);bounded.candidate)return bounded;
     Match result=detail::matchCore(rgba,w,h,nativeSide);
     if(!result) return result;
     std::array<unsigned char,4096> rendered{};

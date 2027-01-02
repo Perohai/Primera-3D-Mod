@@ -39,6 +39,41 @@ def tile(red, hidden=0, size=32):
 
 
 class SourceHints(unittest.TestCase):
+    def test_rear_headwear_exact_corpus_mandatory(self):
+        # Synthetic one-sheet proof, deliberately replace all pinned constants
+        # only inside this test. No source DMI or other game asset required.
+        import hashlib
+        from unittest.mock import patch
+        import compile_character_layers as c
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); rel='icons/mob/clothing/head/test.dmi'
+            rear=tile(17); first=[tile(11),rear,tile(12),tile(13)]
+            second=[tile(21),rear,tile(22),tile(23)]
+            p=fixture(root,rel,[('visor_a',first),('visor_b',second)])
+            proof=tuple(tuple(fingerprint(im) for im in variants)
+                        for variants in (first,second))
+            data=p.read_bytes();blob=hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
+            pin=hashlib.sha256(rel.encode()+b'\0'+f'{blob}:{len(data)}'.encode()+b'\n').hexdigest()
+            table=c.collect(root)
+            with patch.multiple(c,REAR_HEADWEAR_CORPUS_SHA=pin,REAR_HEADWEAR_CORPUS_COUNT=1,
+                                REAR_HEADWEAR_SOURCES=((rel,'visor_a','visor_b',proof),)):
+                row=(proof[0][1],*proof[0],*proof[1])
+                self.assertEqual(c.collect_rear_headwear(root,table),(row,))
+                # Incompatible semantic source cannot use a positive corpus pin.
+                wrong=dict(table);wrong[row[0]]=(('Detail','None'),2,(0,)*4)
+                self.assertEqual(c.collect_rear_headwear(root,wrong),())
+                # Same source, same count, even a single changed byte disables.
+                p.write_bytes(data+b'X')
+                self.assertEqual(c.collect_rear_headwear(root,table),())
+                p.unlink()
+                self.assertEqual(c.collect_rear_headwear(root,table),())
+                p.write_bytes(data)
+                extra=p.with_name('unreviewed.dmi')
+                extra.write_bytes(data)
+                self.assertEqual(c.collect_rear_headwear(root,table),())
+                extra.unlink()
+                self.assertEqual(c.collect_rear_headwear(root,table),(row,))
+
     def test_body_and_views(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -421,6 +456,30 @@ class PinnedSources(unittest.TestCase):
             self.assertEqual(art[1], 0)
             self.assertNotIn(art[conflicting], table)
 
+
+
+class BackpackCorpusProofTests(unittest.TestCase):
+    def test_exact_visual_corpus_digest(self):
+        from compile_character_layers import backpack_corpus_digest, verified_backpack_corpus, write_backpack_corpus_proof
+        import hashlib, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);(root/'icons').mkdir();(root/'modular_bandastation').mkdir()
+            a=root/'icons/a.dmi';b=root/'modular_bandastation/b.dmi'
+            a.write_bytes(b'abc');b.write_bytes(b'xyz')
+            # Explicit null separator followed by decimal length, not octal escapes.
+            h=hashlib.sha256()
+            for q in (a,b):
+                raw=q.read_bytes();h.update(q.relative_to(root).as_posix().encode()+b'\0'+hashlib.sha256(raw).hexdigest().encode()+b'\0'+str(len(raw)).encode()+b'\n')
+            original=backpack_corpus_digest(root)
+            self.assertEqual(original,(2,h.hexdigest()))
+            self.assertFalse(verified_backpack_corpus(root))
+            a.write_bytes(b'abd');self.assertNotEqual(backpack_corpus_digest(root),original)
+            a.write_bytes(b'abc');(root/'icons/extra.dmi').write_bytes(b'x')
+            self.assertNotEqual(backpack_corpus_digest(root),original)
+            proof=root/'generated.h';proof.write_text('')
+            write_backpack_corpus_proof(proof,False)
+            self.assertIn('#define PRIMERA_BACKPACK_CORPUS_VERIFIED 0',proof.read_text())
 
 if __name__ == '__main__':
     unittest.main()

@@ -65,6 +65,7 @@ static BOOL WINAPI testFocus(DWORD, GUITHREADINFO *info) {
 #undef ShowCursor
 #include <cassert>
 #include "check_character_renderer.h"
+#include "check_rear_headwear.h"
 #include <string>
 static HCURSOR lastCursor = reinterpret_cast<HCURSOR>(1);
 static HCURSOR WINAPI captureCursor(HCURSOR cursor) {
@@ -1268,6 +1269,7 @@ static void checkHeldItem() {
     puts("Held items: both hands, padding, aspect ratios, tint and HUD clearance: OK");
 }
 int main() {
+    checkRearHeadwearProof();
     checkHeldItem();
     checkModelPreference();
     checkCharacterRenderer();

@@ -363,6 +363,231 @@ EXACT_AUTHORED = (
 )
 
 
+# Exact received keys plus conservative corresponding-direction alternate
+# alpha unions for 32 authored source palettes and two static rainbow cuts.
+# Proof: known pinned female mask namespace, 25 orientations, all 136
+# observed aliases same role/cut/source, zero cross-source/complex conflict.
+# The actual current RGBA remains exact; this is NOT exact hidden opacity.
+FIT_SOURCE_FILES = (
+    'code/__DEFINES/inventory.dm',
+    'code/modules/clothing/under/_under.dm',
+    'code/modules/clothing/under/color.dm',
+    'code/modules/mob/living/carbon/human/human_update_icons.dm',
+    'modular_bandastation/datums/female_uniform_datum.dm',
+    'modular_bandastation/objects/code/items/clothing/under/under.dm',
+)
+FIT_SOURCE_DIGEST='08eba58ff12af8e397cff512f19ffc3629f7f30eef67cc5f502890079e44a4d8'
+FIT_MASK_FILES = (
+    ('icons/mob/clothing/under/masking_helpers.dmi',('female_full','female_top','female_no_breasts','female_top_no_breasts')),
+    ('modular_bandastation/mobs/icons/clothing/masking_helpers.dmi',('female_turtleneck','female_rus_army')),
+)
+FIT_RECEIPTS = (
+    ('jumpsuit_worn:jumpskirt','3285ba',(
+        ((0xd5c6f9225d0a0f40,0x05ef501a45cb422c,0x08e6cd168b3f5f1f,0x87a9429e6b6714db),12),
+        ((0xd5c6f9225d0a0f40,0x05ef501a45cb422c,0x08e6cd168b3f5f1f,0x87a9429e6b6714db),12),
+        ((0xd5c6f9225d0a0f40,0x05ef501a45cb422c,0x27562ec93d6f5c48,0xc06afff54ecd3e88),3),
+        ((0xd5c6f9225d0a0f40,0x05ef501a45cb422c,0x27562ec93d6f5c48,0xc06afff54ecd3e88),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','3f3f3f',(
+        ((0x1a723bec87316f55,0xf0863e8a78553e6c,0xde1f318193f1a458,0xd779838df125f97c),12),
+        ((0x1a723bec87316f55,0xf0863e8a78553e6c,0xde1f318193f1a458,0xd779838df125f97c),12),
+        ((0x1a723bec87316f55,0xf0863e8a78553e6c,0x43a0e3d2523cfb84,0x53be90bce45c429c),3),
+        ((0x1a723bec87316f55,0xf0863e8a78553e6c,0x43a0e3d2523cfb84,0x53be90bce45c429c),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','52aecc',(
+        ((0x030598d9d08df7ae,0x7e627d85df5b4b29,0xecd761d71323b242,0x5203a55b2a068dbe),12),
+        ((0x030598d9d08df7ae,0x7e627d85df5b4b29,0xecd761d71323b242,0x5203a55b2a068dbe),12),
+        ((0x030598d9d08df7ae,0x7e627d85df5b4b29,0x797dedc42e21140d,0xf9f021cf20b3a651),3),
+        ((0x030598d9d08df7ae,0x7e627d85df5b4b29,0x797dedc42e21140d,0xf9f021cf20b3a651),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','6fbc22',(
+        ((0x2bc7c29e085a4f03,0x23ee1499885b4697,0xd440b402209d2a84,0x7e944ec4fe65e430),12),
+        ((0x2bc7c29e085a4f03,0x23ee1499885b4697,0xd440b402209d2a84,0x7e944ec4fe65e430),12),
+        ((0x2bc7c29e085a4f03,0x23ee1499885b4697,0x5154689e5ae3756f,0xf082957217fe5753),3),
+        ((0x2bc7c29e085a4f03,0x23ee1499885b4697,0x5154689e5ae3756f,0xf082957217fe5753),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','77f3b7',(
+        ((0x1631ee19d1338583,0xc0ed48748db42630,0x4162862775a5c22b,0xcef7d834070d368b),12),
+        ((0x1631ee19d1338583,0xc0ed48748db42630,0x4162862775a5c22b,0xcef7d834070d368b),12),
+        ((0x1631ee19d1338583,0xc0ed48748db42630,0x85c4cbbf4b082710,0xc3de0068f68a5ad8),3),
+        ((0x1631ee19d1338583,0xc0ed48748db42630,0x85c4cbbf4b082710,0xc3de0068f68a5ad8),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','9ed63a',(
+        ((0x911c309fe95b449d,0x9a72e45f9344539e,0x259ee8f1733d8283,0x7f9870dc9f7f681f),12),
+        ((0x911c309fe95b449d,0x9a72e45f9344539e,0x259ee8f1733d8283,0x7f9870dc9f7f681f),12),
+        ((0x911c309fe95b449d,0x9a72e45f9344539e,0xb831ed318a216c3a,0xff0b07501b6f471a),3),
+        ((0x911c309fe95b449d,0x9a72e45f9344539e,0xb831ed318a216c3a,0xff0b07501b6f471a),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','9f70cc',(
+        ((0x7da1bff4e5a268f3,0x96b46dbe3d5e8934,0x8ec402dfa0e8ea46,0xe898aaad39d2ae36),12),
+        ((0x7da1bff4e5a268f3,0x96b46dbe3d5e8934,0x8ec402dfa0e8ea46,0xe898aaad39d2ae36),12),
+        ((0x7da1bff4e5a268f3,0x96b46dbe3d5e8934,0xf087508bae421a50,0x432d80c2a397ebe0),3),
+        ((0x7da1bff4e5a268f3,0x96b46dbe3d5e8934,0xf087508bae421a50,0x432d80c2a397ebe0),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','a17229',(
+        ((0xa861ee606041032c,0x15f456090a22af35,0xc9f07994719a7ca7,0xc17a5fa797885427),12),
+        ((0xa861ee606041032c,0x15f456090a22af35,0xc9f07994719a7ca7,0xc17a5fa797885427),12),
+        ((0xa861ee606041032c,0x15f456090a22af35,0xcda1a37de423f2a9,0xf3bb5fb68434f73d),3),
+        ((0xa861ee606041032c,0x15f456090a22af35,0xcda1a37de423f2a9,0xf3bb5fb68434f73d),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','b3b3b3',(
+        ((0xc3a492d858e40e31,0xd4132ea9f89f0a27,0xc6c5f4d83b710c85,0x19dde13237e6d6a5),12),
+        ((0xc3a492d858e40e31,0xd4132ea9f89f0a27,0xc6c5f4d83b710c85,0x19dde13237e6d6a5),12),
+        ((0xc3a492d858e40e31,0xd4132ea9f89f0a27,0xc302cffe1a4d622f,0xac5456017916d753),3),
+        ((0xc3a492d858e40e31,0xd4132ea9f89f0a27,0xc302cffe1a4d622f,0xac5456017916d753),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','c59431',(
+        ((0x93224454d8761a47,0xf9c7d89b84a52a0b,0x676ec60bbd63bb40,0x40d843439d7944f0),12),
+        ((0x93224454d8761a47,0xf9c7d89b84a52a0b,0x676ec60bbd63bb40,0x40d843439d7944f0),12),
+        ((0x93224454d8761a47,0xf9c7d89b84a52a0b,0xfb6a158cb222d37f,0xd18a2a41da1edccb),3),
+        ((0x93224454d8761a47,0xf9c7d89b84a52a0b,0xfb6a158cb222d37f,0xd18a2a41da1edccb),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','cc295f',(
+        ((0x890bde6fb0884a36,0xe26c8f68c9fd852a,0x02bf82af9a3be6ed,0x42ba1f5acc227335),12),
+        ((0x890bde6fb0884a36,0xe26c8f68c9fd852a,0x02bf82af9a3be6ed,0x42ba1f5acc227335),12),
+        ((0x890bde6fb0884a36,0xe26c8f68c9fd852a,0x1b93d098337a7056,0x71d3b793dc3f63ba),3),
+        ((0x890bde6fb0884a36,0xe26c8f68c9fd852a,0x1b93d098337a7056,0x71d3b793dc3f63ba),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','eb0c07',(
+        ((0xdcb9c093ea19b544,0x766bd1c6db415f0d,0xf528a203ae94c78a,0x04599ea34aff615a),12),
+        ((0xdcb9c093ea19b544,0x766bd1c6db415f0d,0xf528a203ae94c78a,0x04599ea34aff615a),12),
+        ((0xdcb9c093ea19b544,0x766bd1c6db415f0d,0x2217d7475e8672c9,0x74d939b563728189),3),
+        ((0xdcb9c093ea19b544,0x766bd1c6db415f0d,0x2217d7475e8672c9,0x74d939b563728189),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','ff8c19',(
+        ((0x1e83a07fe5cce13e,0x42d0a22a31f04ce4,0x6efc323d34a981af,0x9d5345bb8f6e717f),12),
+        ((0x1e83a07fe5cce13e,0x42d0a22a31f04ce4,0x6efc323d34a981af,0x9d5345bb8f6e717f),12),
+        ((0x1e83a07fe5cce13e,0x42d0a22a31f04ce4,0x5839d7bcc8c0e9a0,0x0eaf559b8c4612e4),3),
+        ((0x1e83a07fe5cce13e,0x42d0a22a31f04ce4,0x5839d7bcc8c0e9a0,0x0eaf559b8c4612e4),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','ffa69b',(
+        ((0x42cc3151aea61a98,0x52bdea210842475b,0x4de666969c4f1dfe,0x26f319d20dad646a),12),
+        ((0x42cc3151aea61a98,0x52bdea210842475b,0x4de666969c4f1dfe,0x26f319d20dad646a),12),
+        ((0x42cc3151aea61a98,0x52bdea210842475b,0xfd26d806feb0f057,0x9c196afa68e27f33),3),
+        ((0x42cc3151aea61a98,0x52bdea210842475b,0xfd26d806feb0f057,0x9c196afa68e27f33),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','ffe14d',(
+        ((0x416d8920c573a069,0xa5e89338ecb4820c,0x55cc7bf081566bab,0x1dd05c270fdff4f3),12),
+        ((0x416d8920c573a069,0xa5e89338ecb4820c,0x55cc7bf081566bab,0x1dd05c270fdff4f3),12),
+        ((0x416d8920c573a069,0xa5e89338ecb4820c,0xad5c0c2d7e7ff6cc,0xf59b8ef020589534),3),
+        ((0x416d8920c573a069,0xa5e89338ecb4820c,0xad5c0c2d7e7ff6cc,0xf59b8ef020589534),3),
+    )),
+    ('jumpsuit_worn:jumpskirt','ffffff',(
+        ((0x46a8d835879361eb,0xbd5c9b8c6b87930f,0xe2ed32c742f1b1db,0x5710669d1ba17e93),12),
+        ((0x46a8d835879361eb,0xbd5c9b8c6b87930f,0xe2ed32c742f1b1db,0x5710669d1ba17e93),12),
+        ((0x46a8d835879361eb,0xbd5c9b8c6b87930f,0x83fa100785b3793f,0x7f6bdb8e06995117),3),
+        ((0x46a8d835879361eb,0xbd5c9b8c6b87930f,0x83fa100785b3793f,0x7f6bdb8e06995117),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','3285ba',(
+        ((0x2f067ea25d1040f4,0xb05fd10aca3598b1,0xc9b639db5d4e79c3,0xde532186bdfd5487),12),
+        ((0x2f067ea25d1040f4,0xb05fd10aca3598b1,0xc9b639db5d4e79c3,0xde532186bdfd5487),12),
+        ((0xb761715e00c76df3,0x431571fcc4990c8a,0x3445c2d29a0badc3,0xedbd37d3185e67a3),3),
+        ((0xb761715e00c76df3,0x431571fcc4990c8a,0x3445c2d29a0badc3,0xedbd37d3185e67a3),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','3f3f3f',(
+        ((0x2b1035e62fab44b5,0xbf3019d1938ed33c,0xe08960f943778ca8,0x3d476226654055bc),12),
+        ((0x2b1035e62fab44b5,0xbf3019d1938ed33c,0xe08960f943778ca8,0x3d476226654055bc),12),
+        ((0x1cdd1790437e12cd,0xe4d4a4cd400323d4,0xfd64c99c218cf20c,0x93f5c6c867801414),3),
+        ((0x1cdd1790437e12cd,0xe4d4a4cd400323d4,0xfd64c99c218cf20c,0x93f5c6c867801414),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','52aecc',(
+        ((0xd6d338bf861ea4ea,0x3f0be5a890d52973,0xdb419f6728950f32,0x938f153c2f044666),12),
+        ((0xd6d338bf861ea4ea,0x3f0be5a890d52973,0xdb419f6728950f32,0x938f153c2f044666),12),
+        ((0xb47e1d620b3f7c49,0x06ff635f76131298,0x61b028662f862962,0x71604a7b40ca2b8e),3),
+        ((0xb47e1d620b3f7c49,0x06ff635f76131298,0x61b028662f862962,0x71604a7b40ca2b8e),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','6fbc22',(
+        ((0x94201b8b7973a729,0x632a03f0732c2ca4,0x8e87a55648a63e24,0xbcf10084e1c52cf4),12),
+        ((0x94201b8b7973a729,0x632a03f0732c2ca4,0x8e87a55648a63e24,0xbcf10084e1c52cf4),12),
+        ((0x68491df3ffa19ffa,0xa053bfef839a7293,0x8b14297130729d04,0x4cc26528cb93bb20),3),
+        ((0x68491df3ffa19ffa,0xa053bfef839a7293,0x8b14297130729d04,0x4cc26528cb93bb20),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','77f3b7',(
+        ((0x4f6607aafc3c06aa,0x61d29522d256cdd7,0xcb62af355c35843b,0x0f1ba3e9960027df),12),
+        ((0x4f6607aafc3c06aa,0x61d29522d256cdd7,0xcb62af355c35843b,0x0f1ba3e9960027df),12),
+        ((0x08d9a804f671238d,0x9f0726d44165eae8,0x3420524bad30d38b,0xb76cc9859bd7ef83),3),
+        ((0x08d9a804f671238d,0x9f0726d44165eae8,0x3420524bad30d38b,0xb76cc9859bd7ef83),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','9ed63a',(
+        ((0xd5e47b5cd941ebf1,0x31434c17e3a574f0,0xa4a797616f8e904f,0x7d0775f99f5f39a3),12),
+        ((0xd5e47b5cd941ebf1,0x31434c17e3a574f0,0xa4a797616f8e904f,0x7d0775f99f5f39a3),12),
+        ((0x2b716e9d2d6aeef0,0x2d82ec27f282a431,0x45afb6c3312fe47b,0x288f4b01cc42253b),3),
+        ((0x2b716e9d2d6aeef0,0x2d82ec27f282a431,0x45afb6c3312fe47b,0x288f4b01cc42253b),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','9f70cc',(
+        ((0xdc5ec79e9837b2bd,0x5a4b1baa81abc710,0xb95ecf7989243626,0xfff08ff366f677c6),12),
+        ((0xdc5ec79e9837b2bd,0x5a4b1baa81abc710,0xb95ecf7989243626,0xfff08ff366f677c6),12),
+        ((0x68593c08d18c16bb,0x7944df457f45e0da,0x69a432d378155e92,0xfb676b5fe731e72a),3),
+        ((0x68593c08d18c16bb,0x7944df457f45e0da,0x69a432d378155e92,0xfb676b5fe731e72a),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','a17229',(
+        ((0xf1a361bb1f497a01,0xfa9ce31343d2bad8,0x88e1d3978f33afcf,0x619ff92f0c563a57),12),
+        ((0xf1a361bb1f497a01,0xfa9ce31343d2bad8,0x88e1d3978f33afcf,0x619ff92f0c563a57),12),
+        ((0xae85c77ca77248cb,0x5d0b1d168e37937e,0x9e011a362b0f9c5f,0xbe08e4a8b883d873),3),
+        ((0xae85c77ca77248cb,0x5d0b1d168e37937e,0x9e011a362b0f9c5f,0xbe08e4a8b883d873),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','b3b3b3',(
+        ((0xb65bf1500aa8298c,0x41add2f5fae7a735,0x983d7396d3b4257d,0xf2eebdfd2a4fe619),12),
+        ((0xb65bf1500aa8298c,0x41add2f5fae7a735,0x983d7396d3b4257d,0xf2eebdfd2a4fe619),12),
+        ((0x6bf78c8b89abfdfa,0xb070e11f1effe893,0xec0c68554b4362dd,0x97940526916401f1),3),
+        ((0x6bf78c8b89abfdfa,0xb070e11f1effe893,0xec0c68554b4362dd,0x97940526916401f1),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','c59431',(
+        ((0xe6cdfea03e60ff3c,0xdaa7b3c9c07c560d,0xcd876b278c851860,0xe7fd04f5d1e9ee8c),12),
+        ((0xe6cdfea03e60ff3c,0xdaa7b3c9c07c560d,0xcd876b278c851860,0xe7fd04f5d1e9ee8c),12),
+        ((0x56393f21535abeaf,0xcb2f6f7d3b0eabae,0x210fbc14c59fd1c8,0x673ad3ef5889a9e4),3),
+        ((0x56393f21535abeaf,0xcb2f6f7d3b0eabae,0x210fbc14c59fd1c8,0x673ad3ef5889a9e4),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','cc295f',(
+        ((0x30e4c3898aaa9911,0xe116c5bd9b82dc24,0x8c161d31883c4925,0x0a292aabd6ed703d),12),
+        ((0x30e4c3898aaa9911,0xe116c5bd9b82dc24,0x8c161d31883c4925,0x0a292aabd6ed703d),12),
+        ((0x630de8a3b2a1a966,0x935a997bca74b1ff,0xab798a0f53e3ad09,0xd244efabd7fa9e5d),3),
+        ((0x630de8a3b2a1a966,0x935a997bca74b1ff,0xab798a0f53e3ad09,0xd244efabd7fa9e5d),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','eb0c07',(
+        ((0x956bfe50eb5500ee,0x67e9fdde9b872a57,0xbd9ef52c0927582a,0x729e8abdff7cd82e),12),
+        ((0x956bfe50eb5500ee,0x67e9fdde9b872a57,0xbd9ef52c0927582a,0x729e8abdff7cd82e),12),
+        ((0xcd14a5d9e80d62b9,0xfc057f2b058f09f8,0xefdc812198e9aff2,0x21d0d19695ab3272),3),
+        ((0xcd14a5d9e80d62b9,0xfc057f2b058f09f8,0xefdc812198e9aff2,0x21d0d19695ab3272),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','ff8c19',(
+        ((0x83745f7c287b0d91,0x7a7fde1010fc833c,0xd3e088c4c510598f,0xc9056d0e700bb5d7),12),
+        ((0x83745f7c287b0d91,0x7a7fde1010fc833c,0xd3e088c4c510598f,0xc9056d0e700bb5d7),12),
+        ((0xe230fd76f3e8f9b2,0x1de21ff1595bed17,0xd0ad2c4da83cab93,0x36509fe80d10a047),3),
+        ((0xe230fd76f3e8f9b2,0x1de21ff1595bed17,0xd0ad2c4da83cab93,0x36509fe80d10a047),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','ffa69b',(
+        ((0x14a3fa889c37a93c,0x45a3bb6e09ff7a81,0x26a3fd896b792ab2,0x37738c33c529bbbe),12),
+        ((0x14a3fa889c37a93c,0x45a3bb6e09ff7a81,0x26a3fd896b792ab2,0x37738c33c529bbbe),12),
+        ((0xd5253691fb7173a5,0xcd3a06d958db5848,0xad7a7a9c7aa11ca2,0xe22dbe066358af6e),3),
+        ((0xd5253691fb7173a5,0xcd3a06d958db5848,0xad7a7a9c7aa11ca2,0xe22dbe066358af6e),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','ffe14d',(
+        ((0x0252b1c29abf3aaa,0x8cfd3489c3fcacbb,0x90d20c5ba4bed743,0xb111f5f1511cd03b),12),
+        ((0x0252b1c29abf3aaa,0x8cfd3489c3fcacbb,0x90d20c5ba4bed743,0xb111f5f1511cd03b),12),
+        ((0xaacb56e214df0d49,0x67e9d235005912c0,0x02c10d52d354f1fb,0xd683c5ab2e1a7663),3),
+        ((0xaacb56e214df0d49,0x67e9d235005912c0,0x02c10d52d354f1fb,0xd683c5ab2e1a7663),3),
+    )),
+    ('jumpsuit_worn:jumpsuit','ffffff',(
+        ((0x0bebcab792f71302,0x83975de506f2a38f,0x7d4c7e9c0e292443,0xd58e534bd8763e27),12),
+        ((0x0bebcab792f71302,0x83975de506f2a38f,0x7d4c7e9c0e292443,0xd58e534bd8763e27),12),
+        ((0x0a24491c1eb0d6fa,0xd4c5ea0b8422c7cb,0x08bf2ee6435e8c73,0x539e822efb33a87b),3),
+        ((0x0a24491c1eb0d6fa,0xd4c5ea0b8422c7cb,0x08bf2ee6435e8c73,0x539e822efb33a87b),3),
+    )),
+    ('static:rainbow','',(
+        ((0x6f1077e9d40c588a,0x3b13ff52097f5c7d,0x5b894f1ed5ad347d,0x84e736e68fb82c71),12),
+        ((0x6f1077e9d40c588a,0x3b13ff52097f5c7d,0x5b894f1ed5ad347d,0x84e736e68fb82c71),12),
+        ((0xf193e568ad712df3,0x096b1ed029a9cabc,0xd46d9b26954cb1a9,0x3bf7eb4e47519711),3),
+        ((0xf193e568ad712df3,0x096b1ed029a9cabc,0xd46d9b26954cb1a9,0x3bf7eb4e47519711),3),
+    )),
+    ('static:rainbow_skirt','',(
+        ((0x63d814f038e42456,0xc711ee5ffc257646,0x396dbead68f70c66,0xed4cf38c681c3af6),12),
+        ((0x63d814f038e42456,0xc711ee5ffc257646,0x396dbead68f70c66,0xed4cf38c681c3af6),12),
+        ((0x63d814f038e42456,0xc711ee5ffc257646,0x5f74314f855ec695,0xbe3ed2d5b70efc25),3),
+        ((0x63d814f038e42456,0xc711ee5ffc257646,0x5f74314f855ec695,0xbe3ed2d5b70efc25),3),
+    )),
+)
+
 def exact_tree(root,paths,count,expected):
     # Commit metadata inventory proof: each Git-blob SHA1, byte size and
     # case-sensitive relative path. Failed/missing/changed reads never grant
@@ -455,7 +680,143 @@ def fixed_authored_palettes(root,groups,raw_veto):
     return authored_catalog(root,groups,raw_veto)[1]
 
 
-def write_table(groups,raw_veto,alpha_veto,output,fixed=(),fixed_only=()):
+def fit_source_guard(root):
+    return exact_tree(root,[root/p for p in FIT_SOURCE_FILES],len(FIT_SOURCE_FILES),FIT_SOURCE_DIGEST)
+
+
+def source_rgba(group,colors):
+    """Expand the already certified source recipe, not a hidden palette."""
+    raw_frames=[]
+    for frame in group[3]:
+        raw=bytearray(4096)
+        for pos,e in frame:
+            slot,r,g,b=group[2][e]
+            rgb=(r,g,b)
+            if slot:
+                if slot>len(colors):raise ValueError('Missing authored palette slot')
+                c=colors[slot-1]
+                rgb=tuple(x*y//255 for x,y in zip(rgb,c.to_bytes(3,'little')))
+            raw[4*pos:4*pos+4]=bytes((*rgb,255))
+        raw_frames.append(bytes(raw))
+    return raw_frames
+
+
+def literal_fit_group(root,state,cut):
+    states=read_sheet(root/SOURCE_ROOT/'under/color.dmi')
+    symbols,alpha,binary=compose(states,((state,0),))
+    expr=sorted({v for rows in symbols for v in rows if v is not None})
+    if not binary or not expr or len(expr)>128:raise ValueError('Nonbinary static fitted source')
+    ids={v:i for i,v in enumerate(expr)}
+    frames=tuple(tuple((i,ids[v]) for i,v in enumerate(row) if v is not None) for row in symbols)
+    return (3,cut,expr,frames,alpha,'static:'+state)
+
+
+def fit_masks(root):
+    masks={}
+    for path,names in FIT_MASK_FILES:
+        states=read_sheet(root/path)
+        for name in names:
+            dirs,count,frames=states[name]
+            if dirs!=4 or count!=1 or any(any(c not in (0,255) for c in raw) for raw in frames):
+                raise ValueError('Unsupported fitted mask source: '+name)
+            masks[name]=frames
+    return masks
+
+
+def apply_fit_mask(raw,mask):
+    # Binary RGB/alpha endpoints of the exact female mask: no rounding
+    # ambiguity in ICON_MULTIPLY. Reject any added/altered opaque pigment.
+    dst=bytearray(4096)
+    for i in range(0,4096,4):
+        if raw[i+3] and mask[i+3]:
+            px=bytes(raw[i+c]*mask[i+c]//255 for c in range(4))
+            if px!=raw[i:i+4]:raise ValueError('Non-identical opaque fitted pigment')
+            dst[i:i+4]=px
+    return bytes(dst)
+
+
+def mask_rows(raw):
+    return tuple(sum(1<<x for x in range(32) if raw[4*(32*y+x)+3]) for y in range(32))
+
+
+def bounded_fit_catalog(root,groups,fixed,fixed_only,raw_veto):
+    # This separate source path is optional. Never disable the previous
+    # exact authored or symbolic positives if extra fit metadata is absent.
+    empty=(groups,fixed_only,[],[])
+    if len(fixed)!=len(EXACT_AUTHORED) or not fit_source_guard(root):
+        print('Bounded fitted proof disabled: exact authored and six pinned fit metadata inputs required')
+        return empty
+    try:
+        masks=fit_masks(root)
+        gg=list(groups)
+        extra=[]
+        for state,cut in (('rainbow','Uniform'),('rainbow_skirt','Skirt')):
+            gg.append(literal_fit_group(root,state,cut))
+            extra.append(len(gg))
+        fitted=[];keep=[];ids={}
+        old_keys={h for _,keys,_ in fixed for h in keys}
+        observed=set()
+        for label,color,expected in FIT_RECEIPTS:
+            is_static=label.startswith('static:')
+            cut='Skirt' if 'skirt' in label else 'Uniform'
+            matches=[(i,g) for i,g in enumerate(gg,1) if g[0]==3 and g[1]==cut and g[-1]==label]
+            if len(matches)!=1:raise ValueError('Ambiguous fitted source group')
+            idx,group=matches[0]
+            colors=() if is_static else (int.from_bytes(bytes.fromhex(color),'little'),)
+            if not is_static and not any(i==idx and slots==colors for i,_,slots in fixed):
+                raise ValueError('Missing approved base palette')
+            raw=source_rgba(group,colors)
+            base_mask='female_top' if cut=='Skirt' else 'female_full'
+            for native,(keys,approx) in enumerate(expected):
+                # All source-compatible mask hypotheses proven by the
+                # pinned registry, including the two custom female data.
+                # Only corresponding cardinal masks define hidden cycles.
+                if native<2:
+                    options=('female_top','female_top_no_breasts','female_turtleneck','female_rus_army') if cut=='Skirt' else ('female_full','female_no_breasts')
+                else:
+                    options=('female_full','female_top')
+                actual=apply_fit_mask(raw[native],masks[base_mask][native])
+                output=[];rows=[];flags=0
+                for side,src in enumerate(raw):
+                    if side==native:
+                        out=actual
+                    else:
+                        alts=[apply_fit_mask(src,masks[m][side]) for m in options]
+                        union=bytearray(4096)
+                        for p in range(0,4096,4):
+                            if any(a[p+3] for a in alts):union[p:p+4]=src[p:p+4]
+                        out=bytes(union)
+                        if len(set(alts))>1:flags|=1<<side
+                    # The actual side may remove a native waist edge
+                    # texel. Hidden mask-family disagreement can also
+                    # remove one lower source texel. Keep exact received
+                    # and conservative hidden alpha, but require the same
+                    # contiguous seven-row short-skirt geometry envelope.
+                    rr=mask_rows(out)
+                    if cut=='Skirt':
+                        for word in rr[18:25]:
+                            n=word.bit_count()
+                            if n<5 or n>16 or word!=((1<<n)-1)<<(int.bit_length(word&-word)-1):
+                                raise ValueError('Fitted skirt lost the continuous lower profile')
+                    output.append(fnv(out));rows.append(rr)
+                if tuple(output)!=keys or flags!=approx or not flags or flags&(1<<native):
+                    raise ValueError('Bounded fitted receipt changed')
+                key=keys[native]
+                if key in observed or key in old_keys or key in raw_veto:
+                    raise ValueError('Conflicting bounded fitted raw receipt')
+                observed.add(key)
+                rows=tuple(rows)
+                if rows not in ids:
+                    keep.append(rows);ids[rows]=len(keep)
+                fitted.append((idx,ids[rows],native,flags,keys,colors))
+        if len(fitted)!=136:raise ValueError('Incomplete fitted receipt proof')
+    except (OSError,ValueError,KeyError) as exc:
+        print('Bounded fitted proof disabled:',exc)
+        return empty
+    return gg,tuple(fixed_only)+tuple(extra),keep,fitted
+
+
+def write_table(groups,raw_veto,alpha_veto,output,fixed=(),fixed_only=(),fit_keep=(),fitted=()):
     expr=[];pixels=[];gg=[];entries=[]
     for i,(role,cut,e,frames,alpha,label) in enumerate(groups,1):
         off=len(expr);expr.extend(e)
@@ -492,14 +853,27 @@ def write_table(groups,raw_veto,alpha_veto,output,fixed=(),fixed_only=()):
             f.write(','.join(f'0x{h:016x}ull' for h in keys))
             f.write('},{'+','.join(f'0x{c:06x}u' for c in colors)+'}},\n')
         f.write('};\n')
+        f.write('#define PRIMERA_BOUNDED_FIT_PALETTES 1\n')
+        f.write('inline constexpr FitMask fitMasks[] = {{},\n')
+        for dirs in fit_keep:
+            f.write('{{'+','.join('{'+','.join(f'0x{r:08x}u' for r in rows)+'}' for rows in dirs)+'}},\n')
+        f.write('};\ninline constexpr BoundedPalette boundedPalettes[] = {{},\n')
+        for group,mask,native,approx,keys,colors in fitted:
+            f.write(f'{{{group},{mask},{native},{approx},{len(colors)},{{')
+            f.write(','.join(f'0x{h:016x}ull' for h in keys))
+            f.write('},{'+','.join(f'0x{c:06x}u' for c in colors)+'}},\n')
+        f.write('};\n')
     pending.replace(output)
 
 
 def compile_clothing_presets(root, output):
     groups,raw,alpha,stats=collect(root)
     output_groups,fixed,fixed_only=authored_catalog(root,groups,raw)
-    write_table(output_groups,raw,alpha,output,fixed,fixed_only)
+    output_groups,fixed_only,fit_keep,fitted=bounded_fit_catalog(root,output_groups,fixed,fixed_only,raw)
+    write_table(output_groups,raw,alpha,output,fixed,fixed_only,fit_keep,fitted)
     stats['fixed_only_groups']=len(fixed_only)
+    stats['bounded_fitted_keys']=len(fitted)
+    stats['bounded_fit_masks']=len(fit_keep)
     stats['fixed_authored_palettes']=len(fixed)
     stats['fixed_authored_keys']=4*len(fixed)
     print('Clothing preset proof:',stats,'->',output)

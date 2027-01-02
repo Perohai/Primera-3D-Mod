@@ -27,12 +27,14 @@
 #include "character_model.h"
 #include "local_character_pose.h"
 #include "character_clothing.h"
+#include "character_backpack.h"
 #include "character_hair.h"
 #include "character_layers.h"
 #include "character_fallback.h"
 #include "hair_eye_cover.h"
 #include "character_presets.h"
 #include "character_reason_report.h"
+#include "character_headwear_neutral.h"
 #include "geometry.generated.h"
 #include "metal.generated.h"
 #include "space.generated.h"
@@ -232,6 +234,10 @@ struct CharacterAppearance {
     Texture texture, extras;
     CharacterHair::Profile hairProfile{};
     std::array<CharacterClothing::Profile,7> garmentProfiles{};
+    // Standalone worn accessory shell; never painted onto skin/garment.
+    std::vector<CharacterModel::Face> backpackFaces;
+    uint8_t backpackVariantApproxSides=0;
+    bool backpackReceipt=false, backpackApproxCaps=false;
     CharacterModel::EyeSource eyeNegative = CharacterModel::EyeSource::None,
                               eyePositive = CharacterModel::EyeSource::None;
     CharacterLayers::NativeIris neutralEye = CharacterLayers::NativeIris::None;
@@ -798,9 +804,12 @@ struct CharacterReport {
     CharacterReasonReport::Counts reasonDetails;
     unsigned lines = 0, presetModels = 0, approximateColorModels = 0, borrowedGarmentModels = 0,
              neutralEyeModels = 0, approximateOpacityModels = 0;
+    unsigned backpackModels=0,backpackApproxVariantModels=0,backpackApproxCapModels=0,backpackFlatModels=0;
     void record(CharacterResult result,bool preset = false,bool approximateColor = false,bool borrowedGarment = false,
                 bool neutralEye = false, const CharacterReasonDetails::TorsoEvidence *torso = nullptr,
-                const CharacterReasonReport::Failure *failure = nullptr, bool approximateOpacity = false) {
+                const CharacterReasonReport::Failure *failure = nullptr,bool approximateOpacity=false,
+                bool backpack=false,bool backpackVariantApprox=false,bool backpackCapApprox=false,
+                bool backpackFlat=false) {
         if (enabled) {
             ++counts[unsigned(result)];
             if (result == CharacterResult::NoChest) reasonDetails.countTorso(torso?*torso:CharacterReasonDetails::TorsoEvidence{});
@@ -812,6 +821,10 @@ struct CharacterReport {
             if (result == CharacterResult::Model && approximateOpacity) ++approximateOpacityModels;
             if (result == CharacterResult::Model && borrowedGarment) ++borrowedGarmentModels;
             if (result == CharacterResult::Model && neutralEye) ++neutralEyeModels;
+            if(result==CharacterResult::Model&&backpack)++backpackModels;
+            if(result==CharacterResult::Model&&backpackVariantApprox)++backpackApproxVariantModels;
+            if(result==CharacterResult::Model&&backpackCapApprox)++backpackApproxCapModels;
+            if(result==CharacterResult::Model&&backpackFlat)++backpackFlatModels;
         }
     }
     void flush() {
@@ -845,6 +858,9 @@ struct CharacterReport {
             used += size_t(sprintf_s(line + used, sizeof(line)-used, " %s=%u", names[j], counts[j]));
         used += size_t(sprintf_s(line + used,sizeof(line)-used," preset_models=%u approximate_color_models=%u borrowed_garment_models=%u neutral_eye_models=%u approximate_opacity_models=%u",
                                  presetModels,approximateColorModels,borrowedGarmentModels,neutralEyeModels,approximateOpacityModels));
+        used += size_t(sprintf_s(line + used,sizeof(line)-used,
+            " backpack_models=%u backpack_approx_variant_models=%u backpack_approx_cap_models=%u backpack_flat_models=%u",
+            backpackModels,backpackApproxVariantModels,backpackApproxCapModels,backpackFlatModels));
         if (!reasonDetails.append(line,sizeof(line),used) || used+2>sizeof(line) ||
                 size.QuadPart<0 || !CharacterReasonReport::fits(uint64_t(size.QuadPart),used+2,lines)) {
             CloseHandle(file);
@@ -859,6 +875,7 @@ struct CharacterReport {
         enabled = ok && written == used;
         ++lines;
         presetModels = approximateColorModels = borrowedGarmentModels = neutralEyeModels = approximateOpacityModels = 0;
+        backpackModels=backpackApproxVariantModels=backpackApproxCapModels=backpackFlatModels=0;
         std::fill(std::begin(counts), std::end(counts), 0u);
         reasonDetails = {};
     }
@@ -1068,6 +1085,9 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.tested = true;
     cache.ready = cache.hasExtras = false;
     cache.presetRoles = 0;
+    cache.backpackFaces.clear();
+    cache.backpackVariantApproxSides=0;
+    cache.backpackReceipt=cache.backpackApproxCaps=false;
     cache.approximateColorRoles = cache.borrowedGarmentRoles = cache.approximateOpacityRoles = {};
     cache.neutralEye=NativeIris::None;
     cache.detailedEyeSides={};
@@ -1200,6 +1220,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         eyeReplay[layers.size()-1] = provenEye && eyePatch;
         if (preset) {
             layers.back().presetCut = preset->cut;
+            layers.back().approximateOpacitySides = preset->approximateOpacitySides;
             presetMatches.push_back(std::move(*preset));
             presetSlot[layers.size()-1] = static_cast<uint8_t>(presetMatches.size());
         }
@@ -1326,12 +1347,99 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     }
     std::vector<unsigned char> decoded;
     const auto &views = DirectionalViews::index();
+    // Known raw on-body bag art was previously only Detail. Promote the
+    // globally audited specific frames on an unshifted, regular actor.
+    // No job/slot/item name is read. Preserve the previous native detail
+    // path for an uncertain, tinted, duplicate or competing back module.
+    size_t backpackLayer=layers.size(),candidateLayer=layers.size();
+    CharacterBackpack::PreparedMaterial backpackMaterial;
+    unsigned bagCount=0,bodyRegions=0;
+    bool competingBack=false;
+    for(size_t n=0;n<layers.size();++n) {
+        const auto &l=layers[n];const auto &t=*sources[n];
+        if(l.hint.role==Role::Body && t.hasSourceAlpha)
+            bodyRegions|=bit(l.hint.region);
+        if(l.hint.role==Role::Control)competingBack=true;
+        if(l.hint.role==Role::Detail && CharacterBackpack::candidate(t.hash)) {
+            candidateLayer=n;++bagCount;
+        }
+    }
+    cache.backpackReceipt=bagCount!=0;
+    if(bagCount==1 && !competingBack && cardinalBody &&
+            nativeBodyFacing==(1u<<nativeSide)) {
+        auto &l=layers[candidateLayer];const auto &t=*sources[candidateLayer];
+        const auto &received=sprites[entries[nativeOrder[candidateLayer]]];
+        const bool aligned=received.anchor.icon==base.anchor.icon&&
+            received.x==base.anchor.x&&received.y==base.anchor.y;
+        bool laterCoverConflict=false;
+        for(size_t n=candidateLayer+1;n<layers.size()&&!laterCoverConflict;++n) {
+            const auto&cover=layers[n];const auto&coverArt=*sources[n];
+            if(isFlatDetail(cover.hint.role))continue; // final RGBA row equality checks these
+            // A coat/uniform above the actual bag in source order is not
+            // the ordinary BACK-above-suit recipe. Don't raise the bag
+            // outside it using a silhouette from an unseen alternative.
+            if(cover.hint.role==Role::Uniform||cover.hint.role==Role::Outer||cover.hint.role==Role::Control) {
+                laterCoverConflict=true;continue;
+            }
+            // Other later visible non-flat source must not be hidden by
+            // projecting the bag outward from an overlapping current texel.
+            if(coverArt.rgba.size()!=4096){laterCoverConflict=true;continue;}
+            for(int y=0;y<32&&!laterCoverConflict;++y)for(int x=0;x<32;++x){
+                int cx=x-cover.x,cy=y-cover.y;
+                if(cx<0||cx>=32||cy<0||cy>=32)continue;
+                if(t.rgba[(y*32+x)*4+3]>8&&coverArt.rgba[(cy*32+cx)*4+3]>8){
+                    laterCoverConflict=true;break;
+                }
+            }
+        }
+        CharacterBackpack::Receipt r{t.w,t.h,nativeSide,bodyRegions,bagCount,
+            l.x,l.y,l.tint,l.matrix!=nullptr,true,aligned&&!laterCoverConflict,t.rgba.data()};
+        auto decodeBag=[&](uint64_t key,CharacterBackpack::Frame&frame) {
+            const auto *h=views.find(key,32,32);
+            if(!h)return false;
+            std::vector<unsigned char> bytes;
+            for(unsigned d=0;d<h->dirs;++d) {
+                if(!(h->mask&(1u<<d)))continue;
+                if(views.decode(views.offset(*h,d),32*32,bytes)&&bytes.size()==frame.size()&&
+                        fingerprint32(bytes.data())==key) {
+                    std::copy_n(bytes.data(),frame.size(),frame.data());return true;
+                }
+            }
+            return false;
+        };
+        if(CharacterBackpack::prepareMaterial(r,decodeBag,backpackMaterial)) {
+            backpackLayer=candidateLayer;
+            l.hint.role=Role::Backpack;
+            cache.backpackVariantApproxSides=backpackMaterial.match.approximateSides;
+            l.approximateOpacitySides=backpackMaterial.match.approximateSides;
+            l.approximateColorSides=backpackMaterial.match.approximateSides;
+        }
+    }
     bool strictShellFailure = false, presetFailure = false, garmentFailure = false;
     auto resolve = [&](size_t n, unsigned side, const unsigned char *&out) {
         const auto &t = *sources[n];
         out = nullptr;
         if (eyeSuppressed[n]) return true;
+        if(n==backpackLayer) {
+            // Exact native receipt is the authority. Alternate source frames
+            // (or explicit Messenger union) are validated as a complete set.
+            out=side==nativeSide?t.rgba.data():backpackMaterial.frames[side].data();
+            return true;
+        }
         if (side == nativeSide) {
+            // The known static short skirt already has an exact role/group.
+            // Confirm its actual received visible bytes against the pinned
+            // native DMI1 frame before selecting the distinctive new cut.
+            // No new source role/admission is inferred from its silhouette.
+            if(staticShortSkirt(layers[n].hint)) {
+                const auto h=views.find(t.hash,32,32);
+                if(!cardinalBody||!h||!(h->mask&(1u<<nativeSide))||
+                    !views.decode(views.offset(*h,nativeSide),1024,decoded)||
+                    decoded.size()!=t.rgba.size())return false;
+                for(unsigned p=0;p<4096;p+=4)
+                    if(decoded[p+3]!=t.rgba[p+3]||(decoded[p+3]&&
+                            std::memcmp(decoded.data()+p,t.rgba.data()+p,4)))return false;
+            }
             out = t.rgba.data(); // Always retain the actual received frame, even at a diagonal.
             return true;
         }
@@ -1350,7 +1458,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                 presetFailure = true;
                 return false;
             }
-            out = decoded.data(); // Every colour is proven from this live recipe.
+            out = decoded.data(); // Exact source pigment; bounded hidden alpha is separately marked.
             return true;
         }
         const auto role = t.characterHint.role;
@@ -1393,6 +1501,31 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             // No inferred state, dirs8 or unrelated layer can use this.
             const auto consensus=cardinalGarmentView(t.hash,t.w,t.h,nativeSide,side);
             if(consensus!=ambiguousView)want=consensus;
+        }
+        // Three exact received rear-headwear aliases from the full pinned
+        // corpus only. Preserve the actual N texture; use conservative source
+        // opaque union and an observed rear-shell neutral color on disputed
+        // alt pixels, never assume the hidden visor state. Keep old fallback
+        // if the exact source table or any alternate is missing/invalid.
+        if(cardinalBody&&nativeBodyFacing==2u&&nativeSide==1&&exactAnchor&&
+                role==Role::Headwear&&want==ambiguousView&&identityEyeMatrix(layers[n].matrix)) {
+            const auto proof=CharacterHeadwearNeutral::find(t.hash,t.w,t.h,nativeSide);
+            auto decodeExact=[&](uint64_t h,std::vector<unsigned char>&bytes) {
+                const auto *hint=views.find(h,32,32);
+                if(!hint)return false;
+                for(unsigned d=0;d<hint->dirs;++d)if(hint->mask&(1u<<d))
+                    return views.decode(views.offset(*hint,d),32*32,bytes)&&fingerprint32(bytes.data())==h;
+                return false;
+            };
+            const auto approx=CharacterHeadwearNeutral::alternate(proof,t.rgba.data(),side,decodeExact,decoded);
+            if(approx.valid) {
+                if(approx.colorApproximate)layers[n].approximateColorSides|=uint8_t(1u<<side);
+                if(approx.alphaApproximate)layers[n].approximateOpacitySides|=uint8_t(1u<<side);
+                layers[n].unprovenEyeSides|=uint8_t(1u<<side);
+                layers[n].unresolvedAlternateSides|=uint8_t(1u<<side);
+                out=decoded.data();
+                return true;
+            }
         }
         if (cardinalBody && exactAnchor && role == Role::Outer && nativeSide==2 && want == ambiguousView) {
             // Specific proven common vest silhouette: actual stock base
@@ -1528,6 +1661,8 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         bit(Region::LeftArm) | bit(Region::RightArm) | bit(Region::LeftLeg) | bit(Region::RightLeg);
     if (cache.presetRoles && (atlas.regions & regularBody) != regularBody)
         return refuse(Result::PresetProof,{Gate::PresetBody});
+    if(backpackLayer!=layers.size() && (atlas.regions&regularBody)!=regularBody)
+        return refuse(Result::ExactShell,{Gate::ShellProfile});
     cache.detailedEyeSides=atlas.detailedEyeSides;
     // An explicitly artistic neutral counterpart makes an ordinary uncovered
     // profile receipt read like a paired face from the front. It conveys no
@@ -1618,6 +1753,14 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                           {k==K::Headwear||k==K::Control?Gate::ShellProfile:
                            (cache.presetRoles&bit(role))?Gate::PresetProfile:Gate::None});
         cache.garmentProfiles[static_cast<unsigned>(k)] = std::move(profile);
+    }
+    if(backpackLayer!=layers.size()) {
+        cache.backpackFaces=CharacterBackpack::fittedGeometry(atlas,backpackMaterial.frames,
+            backpackMaterial.match.shape,cache.garmentProfiles);
+        if(cache.backpackFaces.empty())
+            return refuse(Result::ExactShell,{Gate::ShellProfile});
+        cache.backpackApproxCaps=std::any_of(cache.backpackFaces.begin(),cache.backpackFaces.end(),
+            [](const CharacterModel::Face&f){return f.p[0].z==f.p[1].z&&f.p[1].z==f.p[2].z&&f.p[2].z==f.p[3].z;});
     }
     auto &t = cache.texture;
     t.w = characterAtlasWidth;
@@ -2130,7 +2273,11 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 base.character && base.character->neutralEye!=CharacterLayers::NativeIris::None,
                 torsoEvidence?&*torsoEvidence:nullptr,detailedReport?&reportFailure:nullptr,
                 base.character && std::any_of(base.character->approximateOpacityRoles.begin(),
-                    base.character->approximateOpacityRoles.end(),[](unsigned roles){return roles!=0;}));
+                    base.character->approximateOpacityRoles.end(),[](unsigned roles){return roles!=0;}),
+                base.character&&!base.character->backpackFaces.empty(),
+                base.character&&base.character->backpackVariantApproxSides,
+                base.character&&base.character->backpackApproxCaps,
+                base.character&&base.character->backpackReceipt&&base.character->backpackFaces.empty());
         // A failed model-enabled mob body must retain the already composed
         // native receipt. Camera-selected layer aliases are not coherent
         // evidence for a complete actor that failed admission.
@@ -2877,6 +3024,11 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
     garment(Role::Shoes, Kind::Shoes);
     garment(Role::Gloves, Kind::Gloves);
     garment(Role::Control, Kind::Control);
+    if(actor.roles&CharacterLayers::bit(Role::Backpack)) {
+        row=CharacterLayers::backpackRow;
+        for(const auto&face:actor.backpackFaces)
+            if(parts&CharacterModel::bit(face.part))emit(face);
+    }
     if (actor.roles & CharacterLayers::bit(Role::Hair)) {
         row = CharacterLayers::row(Role::Hair);
         CharacterHair::emit(actor.hairProfile, parts, emit);

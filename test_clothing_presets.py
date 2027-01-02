@@ -102,6 +102,15 @@ class PresetSourceTests(unittest.TestCase):
             self.assertIn('0x000000000000000bull',text)
             self.assertEqual(sum(f'{{0x{presets.fnv(alpha):016x}ull,1,{s}}}' in text for s in range(4)),4)
 
+    def test_fit_mask_only_keeps_actual_source_pigment(self):
+        raw=image((1,100,150,200,255),(9,50,60,70,255))
+        mask=image((1,255,255,255,255),(2,255,255,255,255))
+        self.assertEqual(presets.apply_fit_mask(raw,mask),image((1,100,150,200,255)))
+        with self.assertRaises(ValueError):
+            presets.apply_fit_mask(raw,image((1,0,0,0,255)))
+        with TemporaryDirectory() as directory:
+            self.assertFalse(presets.fit_source_guard(Path(directory)))
+
     def test_fixed_only_group_does_not_enter_generic_solver(self):
         with TemporaryDirectory() as directory:
             root=Path(directory)
@@ -189,6 +198,23 @@ class PresetSourceTests(unittest.TestCase):
             self.assertEqual(len(presets.fixed_authored_palettes(ASSETS,groups,raw|{one})),len(fixed)-1)
         else:
             self.assertEqual(fixed,[]) # asset-only / changed metadata safe
+        gg,ff,only=presets.authored_catalog(ASSETS,groups,raw)
+        after,bounded_only,keep,receipts=presets.bounded_fit_catalog(ASSETS,gg,ff,only,raw)
+        if presets.fit_source_guard(ASSETS) and len(ff)==len(presets.EXACT_AUTHORED):
+            self.assertEqual(len(receipts),136)
+            self.assertEqual(len(keep),4)
+            self.assertEqual(len(after),len(gg)+2)
+            self.assertEqual(len(bounded_only),len(only)+2)
+            observed={keys[side] for _,_,side,_,keys,_ in receipts}
+            self.assertEqual(len(observed),136)
+            self.assertEqual(observed,{keys[d] for _,_,sides in presets.FIT_RECEIPTS for d,(keys,_) in enumerate(sides)})
+            self.assertFalse(observed & raw)
+            # Conflicting observed source key revokes the whole bounded
+            # proof; previous independent fixed/raw/generic paths stand.
+            bad=next(iter(observed))
+            self.assertEqual(presets.bounded_fit_catalog(ASSETS,gg,ff,only,raw|{bad}),(gg,only,[],[]))
+        else:
+            self.assertEqual((after,bounded_only,keep,receipts),(gg,only,[],[]))
 
 
 
