@@ -21,6 +21,7 @@
 #include "directional_views.h"
 #include "structure_models.h"
 #include "folder_frames.h"
+#include "beaker_lid_frames.h"
 #include "decorative_stairs.h"
 #include "vent_plan_frames.h"
 #include "character_model.h"
@@ -1780,10 +1781,12 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
     std::unordered_map<uint64_t, std::vector<unsigned>> groups;
     const bool firstPerson = GetFirstPersonView().enabled;
     const bool modelsEnabled = firstPerson && StructureModelsEnabled();
-    // Refuse a layered folder before composition/upload. Native/F9-off
-    // scenes are not scanned or reclassified.
-    const auto rejectedFolders = modelsEnabled
-        ? FolderFrames::keepStandalone(sprites, StructureModels::portableItem, supportCid)
+    // Refuse unsupported layered folders and open beakers before composition.
+    // A rubber lid is part of the native appearance, not the open cup mesh.
+    // Native/F9-off scenes are not scanned or reclassified.
+    const auto rejectedStandalone = modelsEnabled
+        ? FolderFrames::keepStandalone(sprites, StructureModels::portableItem, supportCid,
+            [](uint64_t hash) { return FolderFrames::body(hash) || BeakerFrames::needsStandalone(hash); })
         : std::unordered_set<uint64_t>{};
     const bool characterModels = modelsEnabled && allowCharacterModels;
     // The option is configured before the client launches. Leave the default
@@ -1858,12 +1861,12 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
         // A rejected portable-only canvas must use the actually received
         // artwork, not a camera-picked alternate of a labeled sibling. A
         // real structure/machine owner retains all its established behavior.
-        const bool nativeFolder = !rejectedFolders.empty() && rejectedFolders.count(supportCid(base.data)) &&
+        const bool nativeStandalone = !rejectedStandalone.empty() && rejectedStandalone.count(supportCid(base.data)) &&
             std::none_of(entries.begin(), entries.end(), [&](unsigned i) {
                 const auto &s=sprites[i];
                 return s.kind || s.model || s.mech || s.barSign || s.griddle || s.stove || s.shutter || s.stairMarker;
             });
-        bool billboard = !nativeFolder && firstPerson && cid != selfCid && (uint32_t(cid) == 1 || uint32_t(cid) == 2);
+        bool billboard = !nativeStandalone && firstPerson && cid != selfCid && (uint32_t(cid) == 1 || uint32_t(cid) == 2);
         unsigned sharedMask = 0xff;
         bool directional = false, wallFront = false;
         uint64_t hash = 14695981039346656037ull;
@@ -1905,7 +1908,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                     }
                 }
             }
-            if (!nativeFolder && (t->kind == 14 || t->kind == 36 || t->kind == 63) && !t->nativeArt.empty())
+            if (!nativeStandalone && (t->kind == 14 || t->kind == 36 || t->kind == 63) && !t->nativeArt.empty())
                 wallFront = true;
             if (billboard && t->directions && !s.kind &&
                     !(characterCandidate && t->nativeOnlyCharacterOverlay)) {

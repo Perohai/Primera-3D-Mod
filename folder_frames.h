@@ -21,18 +21,18 @@ constexpr bool body(uint64_t hash) {
 }
 // Inspect only a received visual scene. A non-drawing parent can survive as
 // an anchor; an attached drawable can instead have its own (or no) Cid.
-// No per-folder scan over the world: collect the candidates once, then the
+// No per-item scan over the world: collect the candidates once, then the
 // visible owners/ancestors. No table-coordinate guesses or DMI reads here.
-template<class Scene, class Identity>
-inline std::unordered_set<uint64_t> keepStandalone(Scene &sprites, unsigned portableKind, Identity id) {
+template<class Scene, class Identity, class Body = decltype(&body)>
+inline std::unordered_set<uint64_t> keepStandalone(Scene &sprites, unsigned portableKind, Identity id, Body standalone = &body) {
     struct Candidate { std::size_t first; bool reject; };
     std::unordered_map<uint64_t,Candidate> candidates;
-    auto isFolder = [&](const auto &s) {
-        return s.model && s.kind == portableKind && body(s.model->hash);
+    auto isTarget = [&](const auto &s) {
+        return s.model && s.kind == portableKind && standalone(s.model->hash);
     };
     for (std::size_t i=0; i<sprites.size(); ++i) {
         const auto &s=sprites[i];
-        if (!isFolder(s) || !(s.color>>24)) continue;
+        if (!isTarget(s) || !(s.color>>24)) continue;
         auto found=candidates.emplace(id(s.data), Candidate{i,false});
         if (!found.second) found.first->second.reject=true;
     }
@@ -57,7 +57,7 @@ inline std::unordered_set<uint64_t> keepStandalone(Scene &sprites, unsigned port
     for (const auto &c:candidates)
         if (c.second.reject) rejected.insert(c.first);
     // A second already-registered portable (wrench, cell, etc.) must not
-    // become the UV owner of the same ambiguous canvas after the folder
+    // become the UV owner of the same ambiguous canvas after the standalone
     // model is removed. Other Cids and real non-portable owners stay intact.
     if (!rejected.empty()) for (auto &s:sprites) {
         if (s.kind==portableKind && rejected.count(id(s.data))) {

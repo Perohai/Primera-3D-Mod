@@ -100,6 +100,18 @@ def prepare(assets, repository, output):
     for kind in ('extinguisher','extinguisher_default','extinguisher_mini','extinguisher_advanced','extinguisher_crafted'):
         for door in ('door','door_open'):
             compose('cab-'+kind+'-'+door,[('cab-'+kind,(255,255,255)),('cab-'+door,(255,255,255))])
+    # Append only: preserve all 118 established fixture records and order.
+    # A closed beaker is not an open-cup geometry with a re-tinted label.
+    for state in ('beaker','beakerlarge','beakerwhite'):
+        icon='icons/obj/medical/chemical.dmi'
+        source(state, icon, state)
+        source(state+'-lid', icon, state+'_lid')
+        compose(state+'-closed', [(state,(255,255,255)), (state+'-lid',(255,255,255))])
+    # Parent reagent_containers.dm provides a separate coloured fill layer.
+    # The open-cup geometry has no elevated reagent surface.
+    for state in ('beaker','beakerlarge','beakerwhite'):
+        source(state+'-fill100','icons/obj/medical/reagent_fillings.dmi',state+'100')
+        compose(state+'-filled',[(state,(255,255,255)),(state+'-fill100',(255,255,255))])
     output.mkdir(parents=True, exist_ok=False)
     data=bytearray(struct.pack('<4sI',b'EQA1',len(frames)))
     for key,image in frames.items():

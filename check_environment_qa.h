@@ -415,6 +415,70 @@ static void checkEnvironmentDevice(IDirect3DDevice9* device) {
         unsigned door=s.add("cab-door_open",3.2f,-4,3.f,0);ENV_CHECK(!s.sprites[door].model);
         environmentReport("cab-unmounted",a,cam);
     }
+    // The three pinned open beakers have an actual lid overlay in the DM.
+    // Verify exact native 2D pixels on floor/table; unsupported visible layers
+    // must not be mapped to the open mesh. No new geometry entries.
+    for (const std::string state : {"beaker","beakerlarge","beakerwhite"}) {
+        const auto* reference=envTexture(device,state+"-closed");
+        ENV_CHECK(envTexture(device,state)->model && !envTexture(device,state+"-lid")->model && !reference->model);
+        for (bool table : {false,true}) for (bool flat : {false,true}) {
+            auto s=scene();auto cam=environmentCamera(0,35,54,table?12.f:1.f);
+            if (table) s.add("table",2.8f);
+            unsigned i=s.add(flat?state+"-closed":state,3.1f,-4,0,0,serial+30);
+            if (!flat) s.add(state+"-lid",3.2f,-4,0,0,serial+30);
+            unsigned neighbor=s.add(state,3.1f,-4,9,0);
+            s.assemble(cam); s.place(cam);
+            const auto& item=s.sprites[i];
+            ENV_CHECK(!item.model && item.kind==0 && !item.viewAppearance &&
+                      item.appearance->alpha==reference->alpha);
+            for (size_t k=0; k<reference->alpha.size(); ++k)
+                if (reference->alpha[k]>8)
+                    ENV_CHECK(!memcmp(&item.appearance->rgba[4*k],&reference->rgba[4*k],4));
+            ENV_CHECK(environmentPick(item,cam,true));
+            ENV_CHECK(s.sprites[neighbor].model==envTexture(device,state)->model);
+        }
+        // A full reagent layer also needs a liquid surface the bare mesh
+        // does not provide. Compare exact white art and actual tinted 2D
+        // composition (don't invent volume, material or colour matrix).
+        const auto* filled=envTexture(device,state+"-filled");
+        ENV_CHECK(!filled->model&&!envTexture(device,state+"-fill100")->model);
+        for (DWORD tint : {0xffffffffu,0xffc0d0ffu}) {
+            std::vector<unsigned char> nativeRgba,nativeAlpha;
+            for (bool models : {false,true}) {
+                enabled.store(models); modelPreference().active.store(models);
+                auto s=scene();auto cam=environmentCamera(0);
+                unsigned i=s.add(state,3.1f,-4,0,0,serial+30);
+                s.add(state+"-fill100",3.2f,-4,0,0,serial+30,tint);
+                s.assemble(cam);
+                const auto& item=s.sprites[i];
+                ENV_CHECK(!item.model&&!item.kind&&!item.viewAppearance);
+                if (!models) {nativeRgba=item.appearance->rgba;nativeAlpha=item.appearance->alpha;}
+                else {
+                    ENV_CHECK(item.appearance->rgba==nativeRgba&&item.appearance->alpha==nativeAlpha);
+                    if (tint==0xffffffffu) {
+                        ENV_CHECK(item.appearance->alpha==filled->alpha);
+                        // PIL and native float blend round a few translucent
+                        // white-beaker RGB channels differently (<=1). Native
+                        // F9 off/on remains a strict byte comparison above.
+                        for (size_t k=0;k<filled->alpha.size();++k)
+                            if (filled->alpha[k]>8)
+                                for (unsigned c=0;c<3;++c)
+                                    ENV_CHECK(std::abs(int(item.appearance->rgba[4*k+c])-int(filled->rgba[4*k+c]))<=1);
+                    }
+                    s.place(cam);ENV_CHECK(environmentPick(item,cam,true));
+                }
+            }
+        }
+        for (bool models : {false,true}) {
+            enabled.store(models); modelPreference().active.store(models);
+            auto s=scene();auto cam=environmentCamera(0);
+            unsigned i=s.add(state,3.1f,-4,0,0,serial+30);
+            s.add(state+"-lid",3.2f,-4,0,0,serial+30,0u); // invisible lid
+            s.assemble(cam);s.place(cam);
+            ENV_CHECK(bool(s.sprites[i].model)==models);
+        }
+        enabled.store(true); modelPreference().active.store(true);
+    }
     modelPreference().facePlayer=previousFace;modelPreference().active=previousModels;enabled=previousEnabled;
     activeCamera=previousCamera;lightWidth=oldW;lightHeight=oldH;
     for(unsigned i=0;i<count;++i){auto it=textures.find(58500+i);if(it!=textures.end()){if(it->second.gpu)it->second.gpu->Release();textures.erase(it);}}
