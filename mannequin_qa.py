@@ -9,10 +9,11 @@ import argparse
 from collections import Counter, defaultdict
 import csv
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFile, ImageFont
 
 CELL_W, CELL_H = 160, 204
 ROLE_BITS = {'Body':1,'Detail':2,'Uniform':3,'Outer':4,'Shoes':5,'Gloves':6,
@@ -51,11 +52,25 @@ def load_results(manifest, results):
     if set(rows)!=keys:
         raise ValueError(f'Missing/extra camera samples: {len(keys-set(rows))}/{len(set(rows)-keys)}')
     if len(keys)!=config['view_count']:raise ValueError('Manifest camera count inconsistent')
+    if ImageFile.LOAD_TRUNCATED_IMAGES:
+        raise ValueError('Relaxed truncated image decoding cannot validate QA captures')
     for case,desc in expected.items():
         raw=rendered_sheet(results,case)
         if not raw.is_file():raise ValueError('Missing actual rendered sheet: '+case)
-        with Image.open(raw) as pic:
-            if pic.size!=(CELL_W*8,CELL_H*desc['elevations']):raise ValueError('Invalid sheet dimensions: '+case)
+        try:
+            # Image.open() is lazy: a half-written BMP or PNG with a missing
+            # IEND may still have the exact header dimensions. Verify structure
+            # (PNG chunks) and decode all pixels (BMP), even for --no-sheets.
+            # Use one byte snapshot for both checks: verify() closes its file.
+            encoded=raw.read_bytes()
+            with Image.open(BytesIO(encoded)) as pic:
+                if pic.size!=(CELL_W*8,CELL_H*desc['elevations']):raise ValueError('Invalid sheet dimensions: '+case)
+                if pic.format!={'bmp':'BMP','png':'PNG'}[raw.suffix[1:]]:raise ValueError('Invalid sheet format: '+case)
+                pic.verify()
+            with Image.open(BytesIO(encoded)) as pic:
+                pic.load()
+        except (OSError,SyntaxError) as exc:
+            raise ValueError('Invalid or incomplete rendered sheet: '+case) from exc
     return config,expected,rows
 
 def audit(config,expected,rows):

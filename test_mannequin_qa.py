@@ -8,8 +8,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, ImageFile
 
 import mannequin_qa as qa
 
@@ -67,6 +68,64 @@ class MannequinGateTests(unittest.TestCase):
             self.write(results,rows)
             Image.new('RGB',(5,5)).save(results/'diagnostic-arms-s.bmp')
             with self.assertRaisesRegex(ValueError,'Invalid sheet'):
+                qa.load_results(path,results)
+
+    def test_incomplete_capture_never_passes_no_sheets(self):
+        # Header size alone is insufficient: file transfers can keep a valid
+        # BMP header or PNG IHDR but lose part of the actual capture.
+        for archive_png in (False,True):
+            with self.subTest(archive_png=archive_png), tempfile.TemporaryDirectory() as temp:
+                where=Path(temp);path,results,_=self.fixture(where)
+                capture=results/'diagnostic-arms-s.bmp'
+                if archive_png:
+                    saved=results/'lossless-archive'/('diagnostic-arms-s.png')
+                    saved.parent.mkdir()
+                    with Image.open(capture) as image:image.save(saved)
+                    capture.unlink();capture=saved
+                original=capture.read_bytes()
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(qa.main(path,results,where/'intact-report',
+                                             strict=True,make_sheets=False),0)
+                if archive_png:
+                    self.assertEqual(original[-8:-4],b'IEND')
+                    capture.write_bytes(original[:-12])
+                else:
+                    capture.write_bytes(original[:len(original)//2])
+                # Both damaged files retain the expected header dimensions.
+                with Image.open(capture) as image:
+                    self.assertEqual(image.size,(qa.CELL_W*8,qa.CELL_H))
+                rejected_report=where/'incomplete-report'
+                with contextlib.redirect_stdout(io.StringIO()), \
+                        self.assertRaisesRegex(ValueError,'Invalid or incomplete rendered sheet: diagnostic-arms-s'):
+                    qa.main(path,results,rejected_report,strict=True,make_sheets=False)
+                self.assertFalse(rejected_report.exists())
+
+    def test_incomplete_baseline_is_rejected_before_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            where=Path(temp)
+            before=where/'before';before.mkdir()
+            after=where/'after';after.mkdir()
+            _,old,_=self.fixture(before)
+            path,new,_=self.fixture(after)
+            capture=old/'diagnostic-arms-s.bmp'
+            raw=capture.read_bytes();capture.write_bytes(raw[:len(raw)//2])
+            output=where/'comparison'
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaisesRegex(ValueError,'Invalid or incomplete rendered sheet: diagnostic-arms-s'):
+                qa.main(path,new,output,baseline=old,strict=True,make_sheets=False)
+            self.assertFalse(output.exists())
+
+    def test_relaxed_decode_or_wrong_format_is_not_a_capture(self):
+        with tempfile.TemporaryDirectory() as temp:
+            where=Path(temp);path,results,_=self.fixture(where)
+            with patch.object(ImageFile,'LOAD_TRUNCATED_IMAGES',True):
+                with self.assertRaisesRegex(ValueError,'Relaxed truncated image'):
+                    qa.load_results(path,results)
+            target=results/'diagnostic-arms-s.bmp'
+            # Pillow guesses format from bytes, but the contract is the
+            # actual BMP or a lossless archived PNG, not a renamed JPEG.
+            Image.new('RGB',(qa.CELL_W*8,qa.CELL_H)).save(target,format='JPEG')
+            with self.assertRaisesRegex(ValueError,'Invalid sheet format'):
                 qa.load_results(path,results)
 
     def test_defects_separate_from_valid_sample_count(self):
