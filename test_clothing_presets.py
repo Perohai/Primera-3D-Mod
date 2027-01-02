@@ -67,6 +67,27 @@ class PresetSourceTests(unittest.TestCase):
             self.assertIn('Entry entries[] = {{0,0,0},',text)
             self.assertFalse(out.with_suffix('.h.tmp').exists())
 
+    def test_exact_tree_requires_paths_count_bytes(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory);f=root/'a.dmi';f.write_bytes(b'x')
+            h=hashlib.sha1(b'blob 1\0x').hexdigest()
+            digest=hashlib.sha256(b'a.dmi\0'+f'{h}:1\n'.encode()).hexdigest()
+            self.assertTrue(presets.exact_tree(root,[f],1,digest))
+            f.write_bytes(b'y')
+            self.assertFalse(presets.exact_tree(root,[f],1,digest))
+            f.write_bytes(b'x')
+            self.assertFalse(presets.exact_tree(root,[f,root/'extra.dmi'],1,digest))
+            self.assertFalse(presets.exact_tree(root,[],1,digest))
+            self.assertFalse(presets.exact_tree(root,[root/'missing.dmi'],1,digest))
+            self.assertFalse(presets.exact_corpus(root))
+
+    def test_no_uncertified_fixed_palettes(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            self.assertEqual(presets.fixed_authored_palettes(root,[],set()),[])
+            with patch.object(presets,'exact_corpus',return_value=False):
+                self.assertEqual(presets.fixed_authored_palettes(root,[object()],set()),[])
+
     def test_compact_offsets_and_veto_lists(self):
         with TemporaryDirectory() as directory:
             root=Path(directory)
@@ -144,6 +165,18 @@ class PresetSourceTests(unittest.TestCase):
         self.assertTrue(any(g[1]=='Tee' for g in groups))
         self.assertTrue(any(g[1]=='Shirt' for g in groups))
         self.assertFalse(any(g[-1].startswith('jacket_lawyer:') for g in groups))
+        fixed=presets.fixed_authored_palettes(ASSETS,groups,raw)
+        if presets.exact_corpus(ASSETS):
+            self.assertEqual(len(fixed),2)
+            self.assertEqual({h for _,keys,_ in fixed for h in keys},
+                             {h for *_,keys in presets.EXACT_AUTHORED for h in keys})
+            # A new static raw alias is an independent veto on that whole
+            # authored turnaround. The other palette remains unchanged.
+            one=fixed[0][1][0]
+            self.assertEqual(len(presets.fixed_authored_palettes(ASSETS,groups,raw|{one})),1)
+        else:
+            self.assertEqual(fixed,[]) # asset-only / changed metadata safe
+
 
 
 if __name__=='__main__':

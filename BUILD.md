@@ -65,6 +65,8 @@ $env:PRIMERA_TEST_CHARACTER_DEVICE = "1"
 
 Метаданные подтверждённых нейтральных пресетов одежды генерируются из тех же закреплённых DMI; при изменении правил пресетов отдельно выполните `& $env:PRIMERA_PYTHON .\compile_clothing_presets.py --assets-root $env:PRIMERA_ROOT` перед `.\build.cmd --code-only`. Полная сборка вызывает генератор сама. Файл `clothing_presets.generated.h` является производным и не добавляется в Git.
 
+Исключение для двух точных штатных GAGS-палитр (чёрные кеды и серый комбинезон) теперь требует **полный закреплённый исходный набор**, а не только распакованные DMI: 2528 DMI из `icons/` и `modular_bandastation/`, 258 DM/JSON из `code/datums/greyscale/config_types/`, `code/datums/greyscale/json_configs/`, `modular_bandastation/objects/code/greyscale/config_types/` и `code/__DEFINES/species_clothing_paths.dm`. Генератор сверяет количество, пути и Git-blob байты обеих областей с `756b2da5568a2cc42aa68a8c1c3b505f83e68a93`. При неполном/изменённом наборе выводится `Authored palette proof disabled`: старые правила и fallback сохраняются; новый восьмикадровый допуск отключён. Для нового плана GAGS требуется именно полный закреплённый источник.
+
 ### Установщик Windows
 
 Для сборки MSI дополнительно распакуйте [wix314-binaries.zip из WiX 3.14.1](https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm) в папку `bin\wix` и запустите следующую команду.

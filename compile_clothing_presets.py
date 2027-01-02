@@ -273,7 +273,97 @@ def collect(root):
     return groups,raw_veto,{fnv(a) for a in veto_masks},stats
 
 
-def write_table(groups,raw_veto,alpha_veto,output):
+
+# Exact *authored*, deliberately finite pinned palette receipts. The alpha
+# veto remains binding for all other raw art. The complete source inventory
+# proof includes known competing GAGS recipes, partial palette alpha with
+# IconForge's nearest rounding, nested/reference/animated alternatives,
+# every native DMI exact RGBA alias and all four cardinal outputs. Matching
+# hash alone is insufficient: the runtime independently renders and compares
+# the actual visible source bytes before using this fixed source group.
+EXACT_CORPUS = 'e49d1ca8a11a47b7e48e44b351e3e51a19c40a437fc54fbcb86f7b63b1695b70'
+EXACT_CORPUS_COUNT = 2528
+# The authored exception is tied to the audited *config namespace* too,
+# not DMI bytes alone. Build from the verified text+asset source pin.
+EXACT_CONFIG_ROOTS = (
+    'code/datums/greyscale/config_types',
+    'code/datums/greyscale/json_configs',
+    'modular_bandastation/objects/code/greyscale/config_types',
+)
+EXACT_CONFIG_DEFINE = 'code/__DEFINES/species_clothing_paths.dm'
+EXACT_CONFIG_COUNT = 258
+EXACT_CONFIG_DIGEST = '69ceb82593b17c6e9177ae829ea3ce886479daa5adca86b3ee82efbca17d74f8'
+EXACT_AUTHORED = (
+    ('sneakers:sneakers',5,'Boots',('2d2d33','ffffff'),
+     (0x2e242746f7ea62e5,0x5e604f90f393ef95,0xb6d9db4b6377771f,0x2306bccb5b4d5b07)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('b3b3b3',),
+     (0xbc3443295838fd1a,0x2c4222ad1d547f43,0x0ee880d129d4bd75,0x8e311a133fadfe75)),
+)
+
+
+def exact_tree(root,paths,count,expected):
+    # Commit metadata inventory proof: each Git-blob SHA1, byte size and
+    # case-sensitive relative path. Failed/missing/changed reads never grant
+    # an authored palette exception (the ordinary catalogue still works).
+    files=sorted((p.relative_to(root).as_posix(),p) for p in paths)
+    if len(files)!=count:return False
+    digest=hashlib.sha256()
+    try:
+        for name,p in files:
+            if not p.is_file() or p.is_symlink():return False
+            raw=p.read_bytes()
+            blob=hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest()
+            digest.update(name.encode()+b'\0'+f'{blob}:{len(raw)}'.encode()+b'\n')
+    except OSError:return False
+    return digest.hexdigest()==expected
+
+
+def exact_corpus(root):
+    # Case-insensitive suffix check catches additional DMI files even on
+    # case-sensitive hosts. Complete text config roots/defines also pinned.
+    paths=(p for folder in ('icons','modular_bandastation') for p in (root/folder).rglob('*')
+           if p.suffix.lower()=='.dmi' and p.is_file())
+    if not exact_tree(root,paths,EXACT_CORPUS_COUNT,EXACT_CORPUS):return False
+    metadata=[p for folder in EXACT_CONFIG_ROOTS for p in (root/folder).rglob('*')
+              if p.suffix.lower() in ('.dm','.json') and p.is_file()]
+    metadata.append(root/EXACT_CONFIG_DEFINE)
+    return exact_tree(root,metadata,EXACT_CONFIG_COUNT,EXACT_CONFIG_DIGEST)
+
+
+def fixed_authored_palettes(root,groups,raw_veto):
+    # Any changed/missing/added asset or config revokes the finite proof (ordinary
+    # exact-source and symbolic paths are unchanged). Re-render the source
+    # expressions and verify all four pinned RGBA fingerprints and raw
+    # collision veto. No raw image or alternate sprite is persisted here.
+    if not groups:return []
+    if not exact_corpus(root):
+        print('Authored palette proof disabled: exact pinned DMI and GAGS config inventories required')
+        return []
+    fixed=[]
+    for label,role,cut,colors,keys in EXACT_AUTHORED:
+        matches=[(i,g) for i,g in enumerate(groups,1)
+                 if g[0]==role and g[1]==cut and g[-1]==label]
+        if len(matches)!=1 or len(set(keys))!=4 or set(keys)&raw_veto:continue
+        i,g=matches[0];expr,frames=g[2],g[3]
+        palette=[bytes.fromhex(x) for x in colors]
+        if any(slot>len(palette) for slot,*_ in expr):continue
+        actual=[]
+        for frame in frames:
+            raw=bytearray(4096)
+            for pos,e in frame:
+                slot,r,gc,b=expr[e]
+                rgb=(r,gc,b)
+                if slot:rgb=tuple(x*c//255 for x,c in zip(rgb,palette[slot-1]))
+                raw[4*pos:4*pos+4]=bytes((*rgb,255))
+            actual.append(fnv(raw))
+        if tuple(actual)!=keys:continue
+        # RGB is packed like runtime source palette slots (R low byte).
+        packed=[int.from_bytes(c,'little') for c in palette]
+        fixed.append((i,tuple(keys),tuple(packed)))
+    return fixed
+
+
+def write_table(groups,raw_veto,alpha_veto,output,fixed=()):
     expr=[];pixels=[];gg=[];entries=[]
     for i,(role,cut,e,frames,alpha,label) in enumerate(groups,1):
         off=len(expr);expr.extend(e)
@@ -303,12 +393,22 @@ def write_table(groups,raw_veto,alpha_veto,output):
         f.write('};\ninline constexpr uint64_t alphaVeto[] = {0,\n')
         for h in sorted(alpha_veto): f.write(f'0x{h:016x}ull,\n')
         f.write('};\n')
+        f.write('#define PRIMERA_FIXED_AUTHORED_PALETTES 1\n')
+        f.write('inline constexpr FixedPalette fixedPalettes[] = {{},\n')
+        for group,keys,colors in fixed:
+            f.write(f'{{{group},{len(colors)},{{')
+            f.write(','.join(f'0x{h:016x}ull' for h in keys))
+            f.write('},{'+','.join(f'0x{c:06x}u' for c in colors)+'}},\n')
+        f.write('};\n')
     pending.replace(output)
 
 
 def compile_clothing_presets(root, output):
     groups,raw,alpha,stats=collect(root)
-    write_table(groups,raw,alpha,output)
+    fixed=fixed_authored_palettes(root,groups,raw)
+    write_table(groups,raw,alpha,output,fixed)
+    stats['fixed_authored_palettes']=len(fixed)
+    stats['fixed_authored_keys']=4*len(fixed)
     print('Clothing preset proof:',stats,'->',output)
     return stats
 

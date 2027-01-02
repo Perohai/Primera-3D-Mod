@@ -278,7 +278,7 @@ def prepare(root:Path,repo:Path,output:Path,plan:Path):
                 if not any(rendered[side][3::4]):continue
                 bench='-bench' if item.get('bench_side')==side else ''
                 add(f'gags-{role.lower()}-{key}-{name}{bench}',side,rendered[side],side_meta,expected)
-                if expected and first is None and not known and cuts[side]!='None':
+                if expected and first is None and not known and cuts[side]!='None' and side_meta['proof_status']!='authored-fixed':
                     first=(role,key,rendered,dict(side_meta),side)
     # Reproducible non-source mutations are explicitly robustness-only,
     # while ordinary palette variants above are actual pinned source recipes.

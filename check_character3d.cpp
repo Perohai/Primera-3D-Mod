@@ -5,6 +5,7 @@
 #include "character_model.h"
 #include "character_layers.h"
 #include "character_fallback.h"
+#include "character_presets.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -255,7 +256,50 @@ static void checkNativeActorFallback() {
             }
 }
 
+// The generated fixed-authored table is absent in the asset-free build.
+// On the exact source pin, exercise the production match and every alternate
+// using the independent group expressions, not a hash-only synthetic sprite.
+static void checkFixedAuthoredGags() {
+    namespace CP=CharacterPresets;
+    unsigned cases=0;
+    for(const auto &p:CP::Catalog::fixedPalettes) {
+        if(!p.group)continue;
+        const auto &g=CP::Catalog::groups[p.group];
+        CP::Match src;src.group=p.group;src.role=g.role;src.cut=g.cut;src.mask=15;src.status=CP::Status::Valid;
+        for(unsigned i=0;i<g.count;++i){
+            const auto e=CP::Catalog::expressions[g.offset+i];
+            const unsigned c=e.slot?p.slots[e.slot-1]:0xffffffu;
+            src.colors[i]=(e.r*(c&255u)/255u)|((e.g*((c>>8)&255u)/255u)<<8)|((e.b*((c>>16)&255u)/255u)<<16);
+        }
+        using Pixels=std::array<unsigned char,4096>;
+        std::array<Pixels,4> authored{};
+        for(unsigned side=0;side<4;++side)
+            require(CP::alternate(src,side,authored[side].data())&&
+                CP::detail::rawHash(authored[side].data())==p.views[side],"authored palette fingerprint mismatch");
+        for(unsigned side=0;side<4;++side){
+            auto m=CP::match(authored[side].data(),32,32,side);
+            require(m&&m.group==src.group&&m.role==src.role&&m.cut==src.cut&&m.mask==(1u<<side),"authored exact role/facing rejected");
+            for(unsigned d=0;d<4;++d){
+                Pixels replay{};
+                require(CP::alternate(m,d,replay.data())&&replay==authored[d],"authored alternate changed pixels");
+                if(d!=side)require(!CP::fixedAuthored(authored[side].data(),32,32,d)&&!CP::match(authored[side].data(),32,32,d),"authored wrong facing accepted");
+            }
+            auto altered=authored[side];unsigned at=0;
+            while(at<4096&&!altered[at+3])at+=4;
+            require(at<4096,"empty authored palette");
+            altered[at]^=1;
+            require(!CP::fixedAuthored(altered.data(),32,32,side),"authored changed color accepted");
+            altered=authored[side];altered[at+3]=128;
+            require(!CP::match(altered.data(),32,32,side),"authored partial alpha accepted");
+            require(!CP::fixedAuthored(authored[side].data(),16,64,side),"authored wrong dimensions accepted");
+            ++cases;
+        }
+    }
+    require(cases==0||cases==4||cases==8,"unexpected authored palette count");
+}
+
 void run() {
+    checkFixedAuthoredGags();
     checkNativeActorFallback();
     require(body(Mask{}).empty(), "empty mask emitted body");
     const auto full=body(allParts), local=body(lowerBody);

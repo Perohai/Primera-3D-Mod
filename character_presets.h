@@ -31,6 +31,9 @@ struct Pixel { uint16_t pos; uint8_t expr; };
 struct Frame { uint32_t offset; uint16_t count; };
 struct Group { Cut cut; uint8_t role; uint16_t offset; uint8_t count; Frame frame[4]; };
 struct Entry { uint64_t alpha; uint16_t group; uint8_t side; };
+// Finite authored recipe proof emitted only for the exact pinned corpus.
+// Colors are RGB source palette slots, not per-view guessed materials.
+struct FixedPalette { uint16_t group; uint8_t count; uint64_t views[4]; uint32_t slots[8]; };
 #if __has_include("clothing_presets.generated.h")
 #include "clothing_presets.generated.h"
 #else
@@ -40,6 +43,10 @@ inline constexpr Group groups[]={{}};
 inline constexpr Entry entries[]={{0,0,0}};
 inline constexpr uint64_t rawVeto[]={0};
 inline constexpr uint64_t alphaVeto[]={0};
+#endif
+#ifndef PRIMERA_FIXED_AUTHORED_PALETTES
+// An old or asset-free generated header remains strictly conservative.
+inline constexpr FixedPalette fixedPalettes[]={{}};
 #endif
 }
 namespace detail {
@@ -191,6 +198,54 @@ inline bool alternate(const Match &m,unsigned side,unsigned char *rgba) {
     return true;
 }
 
+// Narrow exact-source route over the general silhouette veto. This is not
+// a color heuristic: a finite source-authored palette and all four exact
+// generated outputs were proved against the pinned source corpus at build
+// time. Compare visible RGBA byte-for-byte after the hash shortlist; never
+// override a received static/other-role raw veto or an absent cardinal.
+inline Match fixedAuthored(const unsigned char *rgba,unsigned w,unsigned h,unsigned nativeSide) {
+    if(!rgba||w!=32||h!=32||nativeSide>4||std::size(Catalog::fixedPalettes)<=1)return {};
+    const auto raw=detail::rawHash(rgba);
+    if(std::binary_search(std::begin(Catalog::rawVeto),std::end(Catalog::rawVeto),raw))return {};
+    Match found;
+    for(const auto &p:Catalog::fixedPalettes) {
+        if(!p.group||p.group>=std::size(Catalog::groups)||!p.count||p.count>8)continue;
+        unsigned mask=0;
+        for(unsigned d=0;d<4;++d)if(p.views[d]==raw)mask|=1u<<d;
+        // Reviewed authored frames are distinct and have one cardinal each.
+        if(!mask||(mask&(mask-1))||(nativeSide<4&&!(mask&(1u<<nativeSide))))continue;
+        const auto &g=Catalog::groups[p.group];
+        const bool pilot=(g.role==3&&g.cut==Cut::Uniform&&p.count==1)||
+                         (g.role==5&&g.cut==Cut::Boots&&p.count==2);
+        if(!pilot||!g.count||g.count>maxExpressions||
+                size_t(g.offset)+g.count>std::size(Catalog::expressions))continue;
+        Match m;m.status=Status::Valid;m.candidate=true;m.group=p.group;m.role=g.role;m.cut=g.cut;m.mask=uint8_t(mask);
+        bool valid=true;
+        for(unsigned i=0;i<g.count;++i){
+            const auto e=Catalog::expressions[g.offset+i];
+            if(e.slot>p.count){valid=false;break;}
+            const auto color=e.slot?p.slots[e.slot-1]:0xffffffu;
+            m.colors[i]=detail::pack(e.r*(color&255u)/255u,e.g*((color>>8)&255u)/255u,e.b*((color>>16)&255u)/255u);
+        }
+        std::array<unsigned char,4096> pixels{};
+        for(unsigned side=0;valid&&side<4;++side){
+            if(!alternate(m,side,pixels.data())||detail::rawHash(pixels.data())!=p.views[side]||
+                    std::binary_search(std::begin(Catalog::rawVeto),std::end(Catalog::rawVeto),p.views[side])){
+                valid=false;break;
+            }
+            if(mask&(1u<<side))for(unsigned i=0;i<4096;i+=4) {
+                if(rgba[i+3]!=pixels[i+3]||(rgba[i+3]&&std::memcmp(rgba+i,pixels.data()+i,4))){
+                    valid=false;break;
+                }
+            }
+        }
+        if(!valid)continue;
+        if(found)return {}; // defensive: a malformed duplicate grants nothing.
+        found=m;
+    }
+    return found;
+}
+
 // Call only after positively identifying an upright native human, on the
 // received raw texture before live tint/matrix. A successful single view
 // MUST NOT switch to a flat native sprite just because the actor turns on
@@ -199,6 +254,7 @@ inline bool alternate(const Match &m,unsigned side,unsigned char *rgba) {
 // same core, never recurse or use previous actor state. The renderer caches
 // this bounded check per raw appearance, not per camera frame.
 inline Match match(const unsigned char *rgba,unsigned w,unsigned h,unsigned nativeSide=4) {
+    if(auto exact=fixedAuthored(rgba,w,h,nativeSide))return exact;
     Match result=detail::matchCore(rgba,w,h,nativeSide);
     if(!result) return result;
     std::array<unsigned char,4096> rendered{};

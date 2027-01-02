@@ -71,10 +71,10 @@
         "colors": "#b3b3b3",
         "dm_source": "code/modules/clothing/under/color.dm",
         "expect": [
-          false,
-          false,
-          false,
-          false
+          true,
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -83,16 +83,16 @@
           false
         ],
         "expected_cuts": [
-          "None",
-          "None",
-          "None",
-          "None"
+          "Uniform",
+          "Uniform",
+          "Uniform",
+          "Uniform"
         ],
         "proof_status": [
-          "veto",
-          "veto",
-          "unstable-direction",
-          "unstable-direction"
+          "authored-fixed",
+          "authored-fixed",
+          "authored-fixed",
+          "authored-fixed"
         ]
       },
       {
@@ -2107,10 +2107,10 @@
         "colors": "#2d2d33#ffffff",
         "dm_source": "code/modules/clothing/shoes/sneakers.dm",
         "expect": [
-          false,
-          false,
-          false,
-          false
+          true,
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -2119,16 +2119,16 @@
           false
         ],
         "expected_cuts": [
-          "None",
-          "None",
-          "None",
-          "None"
+          "Boots",
+          "Boots",
+          "Boots",
+          "Boots"
         ],
         "proof_status": [
-          "veto",
-          "veto",
-          "veto",
-          "veto"
+          "authored-fixed",
+          "authored-fixed",
+          "authored-fixed",
+          "authored-fixed"
         ]
       }
     ]
