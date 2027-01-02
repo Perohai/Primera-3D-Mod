@@ -5,6 +5,9 @@ from tempfile import TemporaryDirectory
 import json
 import csv
 import unittest
+from argparse import Namespace
+from contextlib import redirect_stdout
+from io import StringIO
 from PIL import Image
 import wardrobe_qa as qa
 
@@ -65,6 +68,85 @@ class WardrobeAuditTests(unittest.TestCase):
         self.assertEqual(qa.audit_exit_status(True,0,[1]),1)
         self.assertEqual(qa.audit_exit_status(True,1,[]),1)
         self.assertEqual(qa.audit_exit_status(False,1,[1]),0)
+
+    def _audit_alternate(self, exact, actual, *, model=True, kind='isolated'):
+        """Exercise the real audit entry point with controlled TSV evidence.
+
+        A tiny synthetic garment has exact native/side art. The provided
+        sidecar can represent an omitted alternate (not an actual GPU run).
+        """
+        c='wardrobe-uniform-0000000-l08-s'
+        native=qa.hash32(image((3,(10,20,30,255))))
+        alternate=qa.hash32(image((17,(20,30,40,255))))
+        empty=f'{qa.EMPTY_HASH:016x}'
+        def evidence(h, common=None):
+            return {'exact':h,'common':h if common is None else common,
+                    'approved_neutral':None,'same_alpha':True,'eye_opaque':{}}
+        expected=[evidence(native),evidence(exact,alternate if exact is None else exact),
+                  evidence(native),evidence(native)]
+        alias={'icon':'icons/mob/clothing/under/test.dmi','state':'exact_test',
+               'phase':0,'direction':0,'dirs':4,'role':'Uniform'}
+        roster=[alias] if exact is not None else [alias,{**alias,'state':'alternate_test'}]
+        target={'icon':alias['icon'],'state':'exact_test',
+                'phase':0,'role':'Uniform','index':8,'native_hash':native,
+                'kind':kind,'expected_sides':expected,'alias_roster':roster,
+                'cross_role_aliases':[]}
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);plan=root/'plan';results=root/'results';report=root/'report'
+            batch='batch-0000';p=plan/batch;r=results/batch
+            p.mkdir(parents=True);r.mkdir(parents=True)
+            payload=p/'mannequin-input.bin'
+            payload.write_bytes(b'synthetic analyzer fixture; not native MNQ1')
+            (p/'mannequin-input.json').write_text(json.dumps(
+                {'input_sha256':qa.file_digest(payload),'cases':[{'id':c,'native_direction':'s','target':target}]}))
+            (plan/'plan.json').write_text(json.dumps(
+                {'pinned_asset_commit':qa.PIN,'batches':[{'name':batch,'cases':1,'views':8}],
+                 'counts':{'native_cases':1,'observer_views':8}}))
+            (results/'mode.json').write_text(json.dumps({'mode':'synthetic analyzer regression'}))
+            row={'case':c,'native':'s','model':int(model),'reason':qa.REASONS.index('Model' if model else 'ExactShell'),
+                 'facing':0,'roles':1<<qa.ROLE_BITS['Uniform'],'raw_hash':native,
+                 'row_valid':int(model),'native_mismatch':0,'atlas_s':native,
+                 'atlas_n':actual,'atlas_e':native,'atlas_w':native,'faces':24,
+                 'geometry_hash':'1234','eye_other':0,'backing_mismatch':0}
+            def write(path,records):
+                with path.open('w',newline='') as f:
+                    wr=csv.DictWriter(f,fieldnames=records[0].keys(),delimiter='\t')
+                    wr.writeheader();wr.writerows(records)
+            write(r/'wardrobe.tsv',[row])
+            write(r/'metrics.tsv',[{'case':c,'elevation':0,'octant':d,'model':int(model),
+                                  'actual_facing':0,'visible':1,'pick':int(model)} for d in range(8)])
+            with redirect_stdout(StringIO()):
+                status=qa.audit(Namespace(plan=plan,results=results,output=report,
+                                          strict=True,baseline_results=None))
+            data=json.loads((report/'report.json').read_text())
+            with (report/'all-cases.csv').open(encoding='utf-8-sig',newline='') as f:
+                finding=next(csv.DictReader(f))
+            return status,data['counts'],finding
+
+    def test_strict_exact_non_native_material_missing_is_an_issue(self):
+        exact=qa.hash32(image((17,(20,30,40,255))))
+        empty=f'{qa.EMPTY_HASH:016x}'
+        status,counts,row=self._audit_alternate(exact,empty)
+        self.assertEqual(status,1,'strict audit must reject loss of known opaque source art')
+        self.assertEqual(counts['automated_issue_cases'],1)
+        self.assertIn('n:exact_alternate_missing',row['issues'])
+        self.assertNotIn('n:safe_omission',row['notes'])
+
+    def test_strict_preserves_exact_blank_unknown_omission_and_fallback(self):
+        exact=qa.hash32(image((17,(20,30,40,255))))
+        empty=f'{qa.EMPTY_HASH:016x}'
+        for h,actual,kind,model,want_note in (
+                (exact,exact,'isolated',True,''),
+                (empty,empty,'isolated',True,''),
+                (None,empty,'isolated',True,'n:safe_omission'),
+                (exact,empty,'outfit',True,''),
+                (exact,empty,'isolated',False,'')):
+            with self.subTest(h=h,actual=actual,kind=kind,model=model):
+                status,counts,row=self._audit_alternate(h,actual,kind=kind,model=model)
+                self.assertEqual(status,0)
+                self.assertEqual(counts['automated_issue_cases'],0)
+                self.assertFalse(row['issues'])
+                self.assertEqual(row['notes'],want_note)
 
     def test_paired_source_consensus_exact_and_common(self):
         class Source:

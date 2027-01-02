@@ -369,7 +369,14 @@ def analyze_batch(folder,results):
                         notes.append(f'{DIRECTIONS[side]}:approved_neutral_colour')
                         if not (int(p.get('approx_color_'+DIRECTIONS[side],0)) & (1<<ROLE_BITS[t['role']])):
                             issues.append(f'{DIRECTIONS[side]}:unmarked_approximate_colour')
-                    elif side!=native and actual==f'{EMPTY_HASH:016x}':notes.append(f'{DIRECTIONS[side]}:safe_omission')
+                    elif side!=native and actual==f'{EMPTY_HASH:016x}':
+                        # A known blank matched above. Omitting an unproved
+                        # alternate is conservative; losing exact nonblank
+                        # source art from an isolated valid row is not.
+                        if e['exact'] is None:
+                            notes.append(f'{DIRECTIONS[side]}:safe_omission')
+                        else:
+                            issues.append(f'{DIRECTIONS[side]}:exact_alternate_missing')
                     else:
                         issue=f'{DIRECTIONS[side]}:unproven_alternate_or_side_texture'
                         issues.append(issue)
