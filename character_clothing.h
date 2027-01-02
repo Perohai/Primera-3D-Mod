@@ -52,7 +52,7 @@ inline constexpr bool compatiblePreset(Kind kind, CharacterPresets::Cut cut) {
     switch(cut) {
     case C::None:return true;
     case C::Tee:case C::Shirt:return kind==Kind::Uniform||kind==Kind::Outer;
-    case C::Trousers:case C::Uniform:return kind==Kind::Uniform;
+    case C::Trousers:case C::Uniform:case C::Skirt:return kind==Kind::Uniform;
     case C::Jacket:case C::Labcoat:return kind==Kind::Outer;
     case C::Gloves:return kind==Kind::Gloves;
     case C::Boots:return kind==Kind::Shoes;
@@ -78,6 +78,7 @@ inline constexpr CharacterModel::Mask presetCoverage(Kind kind,CharacterPresets:
         // shirt ends at row 22. The shin starts at native row 26.5.
         return coverage(kind)&(upper|(bottom>23?(bit(P::ThighL)|bit(P::ThighR)):Mask(0)));
     case C::Trousers:return coverage(kind)&trousers;
+    case C::Skirt:return coverage(kind)&(upper&~bit(P::Pelvis));
     // Jackets/labcoats can extend below the waist, and glove/boot hem heights
     // vary. Keep their shared topology; actual observed alpha decides which
     // sleeve, hem, cuff and toe faces are visible. No guessed fixed length.
@@ -221,6 +222,21 @@ inline CharacterLayers::Role role(Kind k) {
     }
 }
 
+// Short skirt is the exact conventional on-body jumpskirt profile,
+// not the invisible fabric of two independent trouser legs. The waist
+// starts at native y18 and the hem ends after y24 for this source family.
+// Require all four observed contiguous opaque rows before fitting.
+inline bool supportedShortSkirt(const Profile &p) {
+    if(p.sides!=15u || p.top>=18 || p.bottom!=25)return false;
+    for(unsigned side=0;side<4;++side)for(unsigned y=18;y<25;++y) {
+        const auto &r=p.spans[side][y];
+        if(!r.visible()||r.count!=r.right-r.left||r.count<5||r.count>16)return false;
+        const uint32_t mask=((uint32_t(1)<<r.count)-1u)<<r.left;
+        if(p.opaque[side][y]!=mask)return false;
+    }
+    return true;
+}
+
 inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
                        CharacterPresets::Cut cut = CharacterPresets::Cut::None) {
     using namespace CharacterLayers;
@@ -229,6 +245,7 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
     bool exact=true;
     for(unsigned side=0;side<4;++side)
         exact &= !(atlas.approximateRoles[side]&bit(r));
+    if(cut==CharacterPresets::Cut::Skirt && (!exact || !compatiblePreset(kind,cut)))return p;
     if(exact && compatiblePreset(kind,cut))p.cut=cut;
     const int rowIndex = row(r);
     if (rowIndex < 0 || !(atlas.roles & bit(r)) ||
@@ -282,7 +299,7 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
     // body skin completion, visibility, picking, or actual material backing.
     static_assert(CharacterLayers::regionCount==6,"preset reference region order");
     for(unsigned side=0;side<4;++side) {
-        if(atlas.approximateRoles[side]&bit(r))continue;
+        if((atlas.approximateRoles[side]|atlas.approximateOpacityRoles[side])&bit(r))continue;
         for(unsigned y=0;y<32;++y) {
             if(!p.opaque[side][y])continue;
             for(unsigned reg=0;reg<CharacterLayers::regionCount;++reg) {
@@ -293,6 +310,7 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
             }
         }
     }
+    if(p.cut==C::Skirt && !supportedShortSkirt(p))p.supported=false;
     if(p.supported)prepare(p,kind);
     return p;
 }
@@ -357,6 +375,111 @@ struct Ring {
         return {xs[k]*width,(front-rear)*.5f+ys[k]*(front+rear)*.5f,z};
     }
 };
+
+// One continuous flared skirt envelope with an open hem, rather than
+// projecting that same source row independently on two thigh meshes. The
+// waist intersects the torso, and the silhouette of the four exact native
+// cardinal scanlines controls every ring. No overhead/underside texture is
+// available; do not create arbitrary opaque material across the opening.
+constexpr float skirtHeight(unsigned row) {
+    return 16.2f-(float(row)-18.f)*.90f;
+}
+inline Radius skirtNativeRadius(const Profile &p,unsigned y) {
+    const auto &s=p.spans[0][y],&n=p.spans[1][y],&e=p.spans[2][y],&w=p.spans[3][y];
+    return {.83f*std::max({spanRadius(s,15.5f,true),spanRadius(s,15.5f,false),
+                          spanRadius(n,15.5f,true),spanRadius(n,15.5f,false)}),
+            .60f*std::max(spanRadius(e,15.5f,false),spanRadius(w,16.5f,true)),
+            .60f*std::max(spanRadius(e,15.5f,true),spanRadius(w,16.5f,false))};
+}
+// Neutral resting body cross-sections. All skirt vertices are in the
+// same rig as the already admitted limbs. The torso/pelvis/thigh overlap
+// is intentional; an opaque skirt must cover them from the side.
+inline Radius skirtSkinRadius(float z) {
+    Radius r{};
+    constexpr Part parts[]={Part::Torso,Part::Pelvis,Part::ThighL,Part::ThighR};
+    for(Part part:parts) {
+        const auto &s=CharacterModel::detail::shapes[unsigned(part)];
+        if(z<s.rings[0].z||z>s.rings[s.n-1].z)continue;
+        unsigned k=0;while(k+2<s.n&&z>s.rings[k+1].z)++k;
+        const auto &a=s.rings[k],&b=s.rings[k+1];
+        const float f=bound((z-a.z)/(b.z-a.z),0.f,1.f);
+        const float x=lerp(a.x,b.x,f),y=lerp(a.y,b.y,f);
+        const float w=lerp(a.w,b.w,f),d=lerp(a.d,b.d,f);
+        r.width=std::max(r.width,std::abs(x)+w);
+        r.rear=std::max(r.rear,d-y);r.front=std::max(r.front,d+y);
+    }
+    return r;
+}
+struct SkirtRing : Ring {
+    float chamfer=.20f;
+    Point point(unsigned k) const {
+        const float c=chamfer;
+        const float xs[]={-1.f+c,1.f-c,1.f,1.f,1.f-c,-1.f+c,-1.f,-1.f};
+        const float ys[]={-1.f,-1.f,-1.f+c,1.f-c,1.f,1.f,1.f-c,-1.f+c};
+        return {xs[k]*width,(front-rear)*.5f+ys[k]*(front+rear)*.5f,z};
+    }
+};
+inline SkirtRing skirtRing(const Profile &p,unsigned row) {
+    const float z=skirtHeight(row);
+    if(row==18) {
+        // Attach the waist directly to the existing inflated lower torso
+        // ring. No guessed horizontal cloth cap between disjoint shells.
+        const auto &s=CharacterModel::detail::shapes[unsigned(Part::Torso)];
+        const auto &a=s.rings[0],&b=s.rings[1];
+        constexpr float grow=clearance(Kind::Uniform,Part::Torso);
+        const float z0=a.z-grow*.30f;
+        const float f=bound((z-z0)/(b.z-z0),0.f,1.f);
+        const float w=lerp(a.w,b.w,f)+grow,d=lerp(a.d,b.d,f)+grow,y=lerp(a.y,b.y,f);
+        return {{z,w,d-y,d+y},s.chamfer};
+    }
+    const auto a=skirtNativeRadius(p,row-1),b=skirtNativeRadius(p,std::min(24u,row));
+    // Max the close rig cross-sections including any bend/overlap ring
+    // inside the surrounding interval. 1.12 clears the .20 chamfer even
+    // at the corner of the observed convex leg rectangle; .20 clearance
+    // prevents equal-depth body/fabric seams on a standing neutral rig.
+    Radius skin{};
+    auto grow=[&](float t) {
+        const auto q=skirtSkinRadius(t);
+        skin.width=std::max(skin.width,q.width);
+        skin.rear=std::max(skin.rear,q.rear);skin.front=std::max(skin.front,q.front);
+    };
+    const float lo=std::max(skirtHeight(25),z-.90f),hi=z+.90f;
+    grow(lo);grow(z);grow(hi);
+    constexpr Part parts[]={Part::Torso,Part::Pelvis,Part::ThighL,Part::ThighR};
+    for(Part part:parts) {
+        const auto &s=CharacterModel::detail::shapes[unsigned(part)];
+        for(unsigned k=0;k<s.n;++k)if(s.rings[k].z>lo&&s.rings[k].z<hi)grow(s.rings[k].z);
+    }
+    return {{z,std::max(skin.width*1.12f+.20f,(a.width+b.width)*.5f),
+            std::max(skin.rear*1.12f+.20f,(a.rear+b.rear)*.5f),
+            std::max(skin.front*1.12f+.20f,(a.front+b.front)*.5f)},.20f};
+}
+inline UV skirtUV(const SkirtRing &r,Point q,Side side,const Span &span,unsigned row) {
+    const float x=bound((q.x/r.width+1.f)*.5f,0.f,1.f);
+    const float y=bound((q.y+r.rear)/(r.rear+r.front),0.f,1.f);
+    // Stretch the exact source cardinal across that broad wall, not
+    // merely a centre crop. Chamfers reuse edge texels, not new material.
+    const float margin=.5f*r.chamfer;
+    const float profile=bound((y-margin)/(1.f-r.chamfer),0.f,1.f);
+    const float frontal=bound((x-margin)/(1.f-r.chamfer),0.f,1.f);
+    const float u=side==Side::Back?1.f-frontal:side==Side::Right?profile:side==Side::Left?1.f-profile:frontal;
+    return {lerp(float(span.left)+.5f,float(span.right)-.5f,u)/32.f,(float(row)+.5f)/32.f};
+}
+template<class Emit>void skirt(const Profile &p,Emit&&out) {
+    constexpr Side walls[]={Side::Back,Side::Back,Side::Left,Side::Front,
+                           Side::Front,Side::Front,Side::Right,Side::Back};
+    constexpr float shade[]={.80f,.80f,.91f,.98f,.98f,.98f,.86f,.80f};
+    for(unsigned y=18;y<p.bottom;++y) {
+        const auto hi=skirtRing(p,y),lo=skirtRing(p,y+1);
+        for(unsigned k=0;k<8;++k) {
+            const unsigned j=(k+1)%8;const Side side=walls[k];
+            const auto &span=p.spans[CharacterModel::atlasColumn(side)][y];
+            Face f{Part::Pelvis,side,{lo.point(k),lo.point(j),hi.point(j),hi.point(k)}, {},shade[k]};
+            for(unsigned i=0;i<4;++i)f.uv[i]=skirtUV(i<2?lo:hi,f.p[i],side,span,y);
+            out(f);
+        }
+    }
+}
 
 inline Ring hatRing(const Profile &p,unsigned boundaryRow) {
     const unsigned a=std::max(unsigned(p.top),boundaryRow?boundaryRow-1:0);
@@ -673,6 +796,7 @@ inline void prepare(Profile &p, Kind kind) {
         // identical and still samples only the exact garment atlas.
         detail::fitFace(p,f,push);
     });
+    if(p.cut==CharacterPresets::Cut::Skirt)detail::skirt(p,push);
     if(preset && p.faces.empty()) {
         // A registered recipe can still be completely outside this rig after
         // native shifts or translucent composition. Refuse rather than make

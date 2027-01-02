@@ -295,7 +295,7 @@ static void checkFixedAuthoredGags() {
             ++cases;
         }
     }
-    require(cases==0||cases==4||cases==8,"unexpected authored palette count");
+    require(cases==4*(std::size(CP::Catalog::fixedPalettes)-1),"unexpected authored palette count");
 }
 
 void run() {

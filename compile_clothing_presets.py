@@ -298,6 +298,68 @@ EXACT_AUTHORED = (
      (0x2e242746f7ea62e5,0x5e604f90f393ef95,0xb6d9db4b6377771f,0x2306bccb5b4d5b07)),
     ('jumpsuit_worn:jumpsuit',3,'Uniform',('b3b3b3',),
      (0xbc3443295838fd1a,0x2c4222ad1d547f43,0x0ee880d129d4bd75,0x8e311a133fadfe75)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('3f3f3f',),
+     (0x591c39dfc90014bd,0x02da81bed4ce10cc,0x74a7812cc623eecc,0x7aebd5bc065e0c44)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('52aecc',),
+     (0xc0773edc4c85092e,0x2261cce1f36f5429,0xfe6f016ed660ebc1,0xd3393498579b4df5)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('a17229',),
+     (0x35f8996b1b5ba0f4,0x7bc9421190fe6941,0xa24e84ae1bf663f5,0x7940a20c6d1cd099)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('3285ba',),
+     (0x15b4f97d650d6998,0x371203a70630e7f4,0x5d35df9e3940f364,0x5cff6ec27427c9f4)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('6fbc22',),
+     (0xb2b22600008e8cc7,0x91cc17970d3db61f,0xd95accc01291e4df,0x2089ecc6a0d16bdb)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('9ed63a',),
+     (0x8014309d27afa831,0xd89b6c7b41bbd1aa,0x8b82b14cc332c682,0x697b3b62ac3710b2)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('b3b3b3',),
+     (0x1df828e5ff2e3991,0xf96b5cc6f7c44917,0xf3663d1bf3254fb7,0x3d07093be49a27ef)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('c59431',),
+     (0x50247d45e14dc6f3,0x5b3dd8606947c37f,0xa2990e6388787723,0x2755d28919f629df)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('9f70cc',),
+     (0x8e1773acbea6b3bb,0xa68fd14441dba538,0x107a3b6075ee2cd0,0xea3823736331aea0)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('cc295f',),
+     (0x91ee2567d233b3fe,0xc16327b4588b945e,0x2f5b5622a2d0c4ee,0x357f498ceec789be)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('ff8c19',),
+     (0x33d3c32b7756105e,0xb7a4d02f50f43740,0x5aaf20cde6f8b1d0,0x83baed0e43388780)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('ffa69b',),
+     (0xdbe79c855a782e58,0xb08208651e78534b,0xd1808ae8e0f48937,0x69fe8f4f9b517587)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('eb0c07',),
+     (0x1aee3aa0573b2214,0x42fffe3f048fd4b5,0x9c682b950490bf4d,0x98180bc9e56ae43d)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('77f3b7',),
+     (0xc9fa6382ec983247,0x5e005e2f2f8bc70c,0x0043006ca57403b8,0x7119c58444a4dcd4)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('ffffff',),
+     (0xaa54e7d6472fefa7,0x97e75536538b09bb,0x829b2ab8bffd940f,0xa8cbca6f5b22ab13)),
+    ('jumpsuit_worn:jumpskirt',3,'Skirt',('ffe14d',),
+     (0x65bf44ccc9fb1aa5,0x83151852e8eba724,0xe0484c3f1813db94,0x30e4039024a243a4)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('3f3f3f',),
+     (0xc5a333841c91f245,0x029a1754bd5ea234,0x8c893d49be0cbfe4,0xafd0fcc79a94182c)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('52aecc',),
+     (0xb021361b5638cfc9,0xaafeb2bb8a271b98,0x5b6a0b836eb780ae,0xa82b624ba40fbdea)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('a17229',),
+     (0x81562542db640133,0x7ad3e8392ea6b202,0x5a2597c2fa9ff0eb,0x59dc0dbfe2ae5f27)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('3285ba',),
+     (0xe9d93b2a8132075b,0xeecbef95051d7fb2,0x87e0ea8dfdf61ce7,0xb7475713d49b530f)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('6fbc22',),
+     (0x7259fae59791d43e,0xe4114940305dd42b,0x2fd8a445f186abb4,0xfe4fab7741f9c0b0)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('9ed63a',),
+     (0xa258623b3e074734,0x3fbcd820f2bf0785,0x7bb0f592de623e53,0xb9c8c2399ad4e983)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('c59431',),
+     (0x22fa14b22ccecb7b,0xa23de94b0e0820ea,0xef324e942fb7f584,0x260e50a16dfb1a00)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('9f70cc',),
+     (0xef73c7ff89f657c3,0xfea12d070356cac6,0xaab071bcffc82612,0xcda49e8610203182)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('cc295f',),
+     (0x43f9bf3b914f9a6e,0x2b1f242a2083288b,0x3996aa3eef9caf21,0xf9a8c89359e7c509)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('ff8c19',),
+     (0x5e084f763d7e6d52,0x1378ff9af81e63db,0x72613703ec19ce63,0x302712f2cf5c5c63)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('ffa69b',),
+     (0xa43aae8b3cd86065,0x7ecabd3fd0b31298,0x03a8591f0a6fd302,0xc52c0a886c54d36a)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('eb0c07',),
+     (0x09d885a68fcf5ba9,0x8af173d3195d9990,0x154581dbb3758c66,0x64fe87677abe6ebe)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('77f3b7',),
+     (0xfcaaa9b07d857201,0x88e5dfc94ef526bc,0x0166393e2cb37b63,0xfdc0c33bf22aae6f)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('ffffff',),
+     (0xab438cf6419cbbce,0x013a5f1db2b8e2b7,0x40bd31bb8503cca3,0x99b85e99beff7eb7)),
+    ('jumpsuit_worn:jumpsuit',3,'Uniform',('ffe14d',),
+     (0xd9ffe3b10a57c3b5,0xc879011768cfa148,0x1d8021d0a1a5ae53,0x33d83657dbeff973)),
 )
 
 
@@ -330,18 +392,36 @@ def exact_corpus(root):
     return exact_tree(root,metadata,EXACT_CONFIG_COUNT,EXACT_CONFIG_DIGEST)
 
 
-def fixed_authored_palettes(root,groups,raw_veto):
-    # Any changed/missing/added asset or config revokes the finite proof (ordinary
-    # exact-source and symbolic paths are unchanged). Re-render the source
-    # expressions and verify all four pinned RGBA fingerprints and raw
-    # collision veto. No raw image or alternate sprite is persisted here.
-    if not groups:return []
+def exact_skirt_group(root):
+    # The normal recipe remains an explicit generic negative. Only the
+    # authored finite receipt route can use this extra source group. No
+    # alpha entries from it are added to the symbolic preset solver.
+    recipes=[x for x in RECIPES if x[0]=='under/color.dmi' and x[1]=='jumpsuit_worn'
+             and x[2]=='jumpskirt' and x[3]=='None' and x[4]==3]
+    if len(recipes)!=1:return None
+    recipe=recipes[0]
+    states=read_sheet(root/SOURCE_ROOT/recipe[0])
+    symbols,alpha,binary=compose(states,recipe[-1])
+    expr=sorted({v for rows in symbols for v in rows if v is not None})
+    if not binary or not expr or len(expr)>128 or not all(any(v) for v in alpha):return None
+    ids={v:i for i,v in enumerate(expr)}
+    frames=tuple(tuple((i,ids[v]) for i,v in enumerate(row) if v is not None) for row in symbols)
+    return (3,'Skirt',expr,frames,alpha,'jumpsuit_worn:jumpskirt')
+
+
+def authored_catalog(root,groups,raw_veto):
+    # Changed/missing/added asset or config revokes the finite proof
+    # (ordinary exact-source and symbolic paths unchanged).
+    if not groups:return groups,[],()
     if not exact_corpus(root):
         print('Authored palette proof disabled: exact pinned DMI and GAGS config inventories required')
-        return []
+        return groups,[],()
+    skirt=exact_skirt_group(root)
+    group_list=list(groups)+([skirt] if skirt else [])
+    extra_ids=(len(group_list),) if skirt else ()
     fixed=[]
     for label,role,cut,colors,keys in EXACT_AUTHORED:
-        matches=[(i,g) for i,g in enumerate(groups,1)
+        matches=[(i,g) for i,g in enumerate(group_list,1)
                  if g[0]==role and g[1]==cut and g[-1]==label]
         if len(matches)!=1 or len(set(keys))!=4 or set(keys)&raw_veto:continue
         i,g=matches[0];expr,frames=g[2],g[3]
@@ -357,20 +437,32 @@ def fixed_authored_palettes(root,groups,raw_veto):
                 raw[4*pos:4*pos+4]=bytes((*rgb,255))
             actual.append(fnv(raw))
         if tuple(actual)!=keys:continue
-        # RGB is packed like runtime source palette slots (R low byte).
         packed=[int.from_bytes(c,'little') for c in palette]
         fixed.append((i,tuple(keys),tuple(packed)))
-    return fixed
+    # No different finite receipt may claim the same observed raw key.
+    # This guard fails both palettes closed even if a future table edit
+    # accidentally introduces a duplicate.
+    occurrences=defaultdict(int)
+    for _,keys,_ in fixed:
+        for h in keys:occurrences[h]+=1
+    fixed=[r for r in fixed if all(occurrences[h]==1 for h in r[1])]
+    if extra_ids and not any(i in extra_ids for i,_,_ in fixed):
+        group_list=list(groups);extra_ids=()
+    return group_list,fixed,extra_ids
 
 
-def write_table(groups,raw_veto,alpha_veto,output,fixed=()):
+def fixed_authored_palettes(root,groups,raw_veto):
+    return authored_catalog(root,groups,raw_veto)[1]
+
+
+def write_table(groups,raw_veto,alpha_veto,output,fixed=(),fixed_only=()):
     expr=[];pixels=[];gg=[];entries=[]
     for i,(role,cut,e,frames,alpha,label) in enumerate(groups,1):
         off=len(expr);expr.extend(e)
         ff=[]
         for side,(f,a) in enumerate(zip(frames,alpha)):
             ff.append((len(pixels),len(f)));pixels.extend(f)
-            entries.append((fnv(a),i,side))
+            if i not in fixed_only:entries.append((fnv(a),i,side))
         gg.append((role,cut,off,len(e),ff,label))
     if len(expr)>=65535 or len(groups)>=65535 or len(pixels)>=2**32-1:
         raise ValueError('Preset catalogue exceeds compact C++ index limits')
@@ -405,8 +497,9 @@ def write_table(groups,raw_veto,alpha_veto,output,fixed=()):
 
 def compile_clothing_presets(root, output):
     groups,raw,alpha,stats=collect(root)
-    fixed=fixed_authored_palettes(root,groups,raw)
-    write_table(groups,raw,alpha,output,fixed)
+    output_groups,fixed,fixed_only=authored_catalog(root,groups,raw)
+    write_table(output_groups,raw,alpha,output,fixed,fixed_only)
+    stats['fixed_only_groups']=len(fixed_only)
     stats['fixed_authored_palettes']=len(fixed)
     stats['fixed_authored_keys']=4*len(fixed)
     print('Clothing preset proof:',stats,'->',output)

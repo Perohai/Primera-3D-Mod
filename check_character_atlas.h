@@ -177,6 +177,45 @@ static void checkActorAtlas() {
             at(eyeRow,0,16,6,3)==255 && at(eyeRow,2,18,6,3)==255,
             "closed visor did not remove only the exact hidden iris");
 
+    // Bounded unseen opacity cover is independent from borrowed art
+    // and color-only approximation. It preserves actual source visibility
+    // while closing an uncertain hidden eye without granting anatomy.
+    const auto exactEyeAtlas=atlas.rgba;
+    eyes[4].hint.mask=1; // actual front
+    eyes[4].approximateOpacitySides=4; // independently proved East union
+    put(4,2,18,6,60,60,60,255);
+    require(buildAtlas(eyes,resolve,atlas)&&atlas.approximateOpacityRoles[2]==bit(Role::Headwear)&&
+            !atlas.approximateOpacityRoles[0]&&!atlas.approximateRoles[2]&&!atlas.approximateColorRoles[2],
+            "bounded opacity evidence conflated with exact or borrowed material");
+    require(!at(eyeRow,2,18,6,3)&&at(5,2,18,6,3)==255&&
+            at(bodyRow(Region::Head),2,18,6,0)==60,
+            "bounded unseen cover leaked hidden eye or skin");
+    for(unsigned row=0;row<height;++row)
+        require(std::equal(atlas.rgba.begin()+size_t(row)*width*4,
+                           atlas.rgba.begin()+size_t(row)*width*4+32*4,
+                           exactEyeAtlas.begin()+size_t(row)*width*4),
+                "bounded hidden opacity altered received front pixels");
+    eyes[4].approximateOpacitySides=1;
+    require(!buildAtlas(eyes,resolve,atlas),"bounded opacity changed received cardinal");
+    eyes[4].approximateOpacitySides=4;eyes[4].approximateSides=4;
+    require(!buildAtlas(eyes,resolve,atlas),"unbounded borrowed art promoted to source union");
+    eyes[4].approximateSides=0;eyes[4].hint.mask=3;
+    require(!buildAtlas(eyes,resolve,atlas),"bounded opacity admitted ambiguous current cardinal");
+    eyes[4].hint.mask=1;
+    auto missingOpacity=[&](size_t layer,unsigned side,const unsigned char*& px) {
+        if(layer==4&&side==2){px=nullptr;return true;}
+        return resolve(layer,side,px);
+    };
+    require(!buildAtlas(eyes,missingOpacity,atlas),"bounded opacity union was absent");
+    const auto unionSource=tex[4][2];tex[4][2].fill(0);
+    require(!buildAtlas(eyes,resolve,atlas),"empty bounded opacity claimed as a model cover");
+    tex[4][2]=unionSource;
+    eyes[4].hint.role=Role::Hair;
+    require(!buildAtlas(eyes,resolve,atlas),"unapproved hair opacity approximation accepted");
+    eyes[4].hint.role=Role::Headwear;
+    eyes[0].hint.mask=1;eyes[0].approximateOpacitySides=4;
+    require(!buildAtlas(eyes,resolve,atlas),"bounded opacity minted anatomy");
+
     // Same-role evidence must agree before choosing a new cut. A preset
     // never trumps an already known native layer of different construction.
     using C=CharacterPresets::Cut;

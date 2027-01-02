@@ -102,6 +102,19 @@ class PresetSourceTests(unittest.TestCase):
             self.assertIn('0x000000000000000bull',text)
             self.assertEqual(sum(f'{{0x{presets.fnv(alpha):016x}ull,1,{s}}}' in text for s in range(4)),4)
 
+    def test_fixed_only_group_does_not_enter_generic_solver(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            alpha=bytes([255,0,255]+[0]*1021)
+            g=(3,'Skirt',[(1,200,200,200)],
+                 (((0,0),(2,0)),)*4,(alpha,)*4,'synthetic:fixed-only')
+            out=root/'preset.h'
+            presets.write_table([g],{7,11},{presets.fnv(alpha)},out,fixed_only=(1,))
+            text=out.read_text()
+            self.assertIn('Cut::Skirt',text)
+            self.assertIn('Entry entries[] = {{0,0,0},\n};',text)
+            self.assertIn(f'0x{presets.fnv(alpha):016x}ull,',text)
+
     def test_exact_reviewed_negative_recipes_not_positive(self):
         refused=[r for r in presets.RECIPES if r[2].endswith('_d') or
                  'jumpskirt' in r[2] or r[1] in ('jacket_lawyer','football_armor')]
@@ -167,13 +180,13 @@ class PresetSourceTests(unittest.TestCase):
         self.assertFalse(any(g[-1].startswith('jacket_lawyer:') for g in groups))
         fixed=presets.fixed_authored_palettes(ASSETS,groups,raw)
         if presets.exact_corpus(ASSETS):
-            self.assertEqual(len(fixed),2)
+            self.assertEqual(len(fixed),len(presets.EXACT_AUTHORED))
             self.assertEqual({h for _,keys,_ in fixed for h in keys},
                              {h for *_,keys in presets.EXACT_AUTHORED for h in keys})
             # A new static raw alias is an independent veto on that whole
             # authored turnaround. The other palette remains unchanged.
             one=fixed[0][1][0]
-            self.assertEqual(len(presets.fixed_authored_palettes(ASSETS,groups,raw|{one})),1)
+            self.assertEqual(len(presets.fixed_authored_palettes(ASSETS,groups,raw|{one})),len(fixed)-1)
         else:
             self.assertEqual(fixed,[]) # asset-only / changed metadata safe
 

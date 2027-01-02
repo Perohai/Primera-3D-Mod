@@ -238,7 +238,7 @@ struct CharacterAppearance {
     std::array<uint8_t,4> detailedEyeSides{};
     unsigned noseSides=0,mouthSides=0; // positively uncovered artistic base face
     unsigned roles = 0, regions = 0, checked = 0, presetRoles = 0;
-    std::array<unsigned,4> approximateColorRoles{}, borrowedGarmentRoles{};
+    std::array<unsigned,4> approximateColorRoles{}, borrowedGarmentRoles{}, approximateOpacityRoles{};
     uint64_t sourceHash = 0;
     bool ready = false, tested = false, hasExtras = false;
     CharacterResult result = CharacterResult::Atlas;
@@ -797,10 +797,10 @@ struct CharacterReport {
     unsigned counts[unsigned(CharacterResult::Count)]{};
     CharacterReasonReport::Counts reasonDetails;
     unsigned lines = 0, presetModels = 0, approximateColorModels = 0, borrowedGarmentModels = 0,
-             neutralEyeModels = 0;
+             neutralEyeModels = 0, approximateOpacityModels = 0;
     void record(CharacterResult result,bool preset = false,bool approximateColor = false,bool borrowedGarment = false,
                 bool neutralEye = false, const CharacterReasonDetails::TorsoEvidence *torso = nullptr,
-                const CharacterReasonReport::Failure *failure = nullptr) {
+                const CharacterReasonReport::Failure *failure = nullptr, bool approximateOpacity = false) {
         if (enabled) {
             ++counts[unsigned(result)];
             if (result == CharacterResult::NoChest) reasonDetails.countTorso(torso?*torso:CharacterReasonDetails::TorsoEvidence{});
@@ -809,6 +809,7 @@ struct CharacterReport {
             else if (result == CharacterResult::ExactShell) reasonDetails.countShell(failure?*failure:CharacterReasonReport::Failure{});
             if (result == CharacterResult::Model && preset) ++presetModels;
             if (result == CharacterResult::Model && approximateColor) ++approximateColorModels;
+            if (result == CharacterResult::Model && approximateOpacity) ++approximateOpacityModels;
             if (result == CharacterResult::Model && borrowedGarment) ++borrowedGarmentModels;
             if (result == CharacterResult::Model && neutralEye) ++neutralEyeModels;
         }
@@ -842,8 +843,8 @@ struct CharacterReport {
         size_t used = size_t(sprintf_s(line, "character_group_samples frame=%u", frames));
         for (unsigned j = 0; j < unsigned(CharacterResult::Count); ++j)
             used += size_t(sprintf_s(line + used, sizeof(line)-used, " %s=%u", names[j], counts[j]));
-        used += size_t(sprintf_s(line + used,sizeof(line)-used," preset_models=%u approximate_color_models=%u borrowed_garment_models=%u neutral_eye_models=%u",
-                                 presetModels,approximateColorModels,borrowedGarmentModels,neutralEyeModels));
+        used += size_t(sprintf_s(line + used,sizeof(line)-used," preset_models=%u approximate_color_models=%u borrowed_garment_models=%u neutral_eye_models=%u approximate_opacity_models=%u",
+                                 presetModels,approximateColorModels,borrowedGarmentModels,neutralEyeModels,approximateOpacityModels));
         if (!reasonDetails.append(line,sizeof(line),used) || used+2>sizeof(line) ||
                 size.QuadPart<0 || !CharacterReasonReport::fits(uint64_t(size.QuadPart),used+2,lines)) {
             CloseHandle(file);
@@ -857,7 +858,7 @@ struct CharacterReport {
         CloseHandle(file);
         enabled = ok && written == used;
         ++lines;
-        presetModels = approximateColorModels = borrowedGarmentModels = neutralEyeModels = 0;
+        presetModels = approximateColorModels = borrowedGarmentModels = neutralEyeModels = approximateOpacityModels = 0;
         std::fill(std::begin(counts), std::end(counts), 0u);
         reasonDetails = {};
     }
@@ -1067,7 +1068,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.tested = true;
     cache.ready = cache.hasExtras = false;
     cache.presetRoles = 0;
-    cache.approximateColorRoles = cache.borrowedGarmentRoles = {};
+    cache.approximateColorRoles = cache.borrowedGarmentRoles = cache.approximateOpacityRoles = {};
     cache.neutralEye=NativeIris::None;
     cache.detailedEyeSides={};
     cache.noseSides=cache.mouthSides=0;
@@ -1556,7 +1557,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                 safe=false;
             else if((isFlatDetail(l.hint.role)||l.hint.role==Role::Hair||potentialIrisCover(l,*sources[n]))&&
                     ((l.unresolvedAlternateSides & (1u|4u|8u) & ~l.consensusCoverSides)||
-                     l.approximateSides||l.approximateColorSides))
+                     l.approximateSides||l.approximateColorSides||l.approximateOpacitySides))
                 safe=false;
         }
         if(safe) {
@@ -1646,6 +1647,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         return refuse(Result::Upload);
     }
     cache.approximateColorRoles = atlas.approximateColorRoles;
+    cache.approximateOpacityRoles = atlas.approximateOpacityRoles;
     constexpr unsigned wornRoles = bit(Role::Uniform)|bit(Role::Outer)|bit(Role::Shoes)|bit(Role::Gloves);
     for (unsigned side=0;side<4;++side)
         cache.borrowedGarmentRoles[side] = atlas.approximateRoles[side] & wornRoles;
@@ -1657,7 +1659,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     // the actual resolved source. RGB tint remains the existing live art.
     if(contourFrames&&contourSides==15u&&hair.sides==15u&&!(atlas.roles&bit(Role::Headwear))) {
         const auto &l=layers[contourLayer];
-        bool exact=!l.unresolvedAlternateSides&&!l.approximateSides&&!l.approximateColorSides;
+        bool exact=!l.unresolvedAlternateSides&&!l.approximateSides&&!l.approximateColorSides&&!l.approximateOpacitySides;
         for(unsigned side=0;exact&&side<4;++side)
             for(unsigned y=0;exact&&y<32;++y)
                 for(unsigned x=0;x<32;++x)
@@ -2126,7 +2128,9 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 base.character && std::any_of(base.character->borrowedGarmentRoles.begin(),
                     base.character->borrowedGarmentRoles.end(),[](unsigned roles){return roles!=0;}),
                 base.character && base.character->neutralEye!=CharacterLayers::NativeIris::None,
-                torsoEvidence?&*torsoEvidence:nullptr,detailedReport?&reportFailure:nullptr);
+                torsoEvidence?&*torsoEvidence:nullptr,detailedReport?&reportFailure:nullptr,
+                base.character && std::any_of(base.character->approximateOpacityRoles.begin(),
+                    base.character->approximateOpacityRoles.end(),[](unsigned roles){return roles!=0;}));
         // A failed model-enabled mob body must retain the already composed
         // native receipt. Camera-selected layer aliases are not coherent
         // evidence for a complete actor that failed admission.

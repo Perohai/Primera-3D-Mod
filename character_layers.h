@@ -294,6 +294,13 @@ inline constexpr bool isFaceDetail(Role r) {
 inline constexpr bool isFlatDetail(Role r) {
     return r == Role::Detail || isFaceDetail(r);
 }
+inline constexpr bool boundedOpacityRole(Role role) {
+    switch(role) {
+    case Role::Uniform:case Role::Outer:case Role::Shoes:case Role::Gloves:
+    case Role::Headwear:case Role::Control:return true;
+    default:return false;
+    }
+}
 inline constexpr int row(Role role) {
     switch (role) {
     case Role::Body: case Role::Detail:
@@ -313,7 +320,7 @@ inline constexpr bool presetCompatible(Role role, CharacterPresets::Cut cut) {
     switch (cut) {
     case Cut::None: return true;
     case Cut::Tee: case Cut::Shirt: return role == Role::Uniform || role == Role::Outer;
-    case Cut::Trousers: case Cut::Uniform: return role == Role::Uniform;
+    case Cut::Trousers: case Cut::Uniform: case Cut::Skirt: return role == Role::Uniform;
     case Cut::Jacket: case Cut::Labcoat: return role == Role::Outer;
     case Cut::Gloves: return role == Role::Gloves;
     case Cut::Boots: return role == Role::Shoes;
@@ -354,6 +361,11 @@ struct Input {
     uint8_t consensusCoverSides = 0;
     std::array<std::array<uint16_t,2>,4> consensusEyeCover{};
     std::array<uint8_t,4> consensusFaceCover{};
+    // An independently bounded source-pixel alpha union on an UNOBSERVED
+    // cardinal only. Distinct from borrowed art and RGB-only estimates.
+    // May conservatively cover confirmed skin/eyes; never supplies anatomy
+    // or proves exact directional material/UV fitting.
+    uint8_t approximateOpacitySides = 0;
 };
 struct Atlas {
     std::vector<unsigned char> rgba; // top-down, straight alpha, not BGRA or premultiplied
@@ -364,6 +376,7 @@ struct Atlas {
     std::array<std::array<std::array<uint32_t,cell>,4>,regionCount> bodySupport{};
     std::array<unsigned,4> approximateRoles{}; // per-side material rows with borrowed, not exact art
     std::array<unsigned,4> approximateColorRoles{}; // proven mask, neutral unseen accents
+    std::array<unsigned,4> approximateOpacityRoles{}; // proven upper envelope, not exact alpha
     std::array<uint8_t,4> detailedEyeSides{}; // actual detailed iris bits (Left=1, Right=2)
     bool eyeAreaCovered = false; // any actual material overlaps a possible eye zone
     std::array<std::array<uint16_t,2>,4> eyeCover{}; // any-alpha union for neutral art
@@ -544,6 +557,7 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
     std::array<uint8_t, width * cell> surface{}, owner{};
     std::array<std::array<EyePalette,2>,4> eyePalettes{};
     std::array<bool,static_cast<unsigned>(Role::Control)+1> cutSeen{};
+    bool skirtSeen=false;
     // Keep marks separate until after skin completion. Only a true
     // source-space Body pixel grants a region; details never grant anatomy.
     std::vector<unsigned char> marks(size_t(width) * cell * regionCount * 4, 0);
@@ -605,6 +619,17 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                     if(mask)result.eyeAreaCovered=true;
                 }
                 result.faceCover[side]|=l.consensusFaceCover[side];
+            }
+            if(l.approximateOpacitySides & (1u<<side)) {
+                // Only source-proved alternate clothing/accessory cover;
+                // neither the received side nor unbounded art nor anatomy.
+                if(!image||!l.hint.mask||(l.hint.mask&(l.hint.mask-1))||l.hint.mask>8||
+                    (l.hint.mask&(1u<<side))||(l.approximateSides&(1u<<side))||
+                    !boundedOpacityRole(l.hint.role))return false;
+                bool visibleEnvelope=false;
+                for(unsigned p=0;p<32u*32u;++p)visibleEnvelope|=image[4*p+3]!=0;
+                if(!visibleEnvelope)return false;
+                result.approximateOpacityRoles[side] |= bit(l.hint.role);
             }
             if (!image)
                 continue;
@@ -718,6 +743,10 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                         // region, use that observed garment texel as backing.
                         // This keeps sealed armour closed at mesh seams while
                         // preserving native open collars/visors/short sleeves.
+                        // A separately proved upper alpha envelope may only
+                        // add conservative cover/backing on an unseen side;
+                        // its role is marked non-exact above and cannot
+                        // authorize a new skin region or exact UV fit.
                         const auto region = static_cast<Region>(owner[offset]);
                         if (region != Region::None && coversSkin(l.hint.role,region,unsigned(py)) &&
                                 !(l.approximateSides & (1u << side)) &&
@@ -771,7 +800,10 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                     visible = true;
                 }
         }
+        if((l.approximateOpacitySides&~15u)||
+                (l.approximateOpacitySides&l.hint.mask))return false;
         if (visible) {
+            skirtSeen |= l.presetCut==CharacterPresets::Cut::Skirt;
             result.roles |= bit(l.hint.role);
             if (l.hint.role == Role::Body)
                 result.regions |= bit(l.hint.region);
@@ -781,6 +813,10 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                 result.presetCuts[role] = CharacterPresets::Cut::None;
             cutSeen[role] = true;
         }
+    }
+    if(skirtSeen) {
+        if(result.presetCuts[unsigned(Role::Uniform)]!=CharacterPresets::Cut::Skirt)return false;
+        for(unsigned side=0;side<4;++side)if(result.approximateRoles[side]&bit(Role::Uniform))return false;
     }
     if (!eligible(result.regions))
         return false;

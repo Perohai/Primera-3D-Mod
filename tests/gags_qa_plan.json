@@ -13,10 +13,10 @@
         "colors": "#52aecc",
         "dm_source": "code/modules/clothing/under/color.dm",
         "expect": [
-          false,
-          false,
-          false,
-          false
+          true,
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -25,16 +25,16 @@
           false
         ],
         "expected_cuts": [
-          "None",
-          "None",
-          "None",
-          "None"
+          "Uniform",
+          "Uniform",
+          "Uniform",
+          "Uniform"
         ],
         "proof_status": [
-          "veto",
-          "veto",
-          "unstable-direction",
-          "unstable-direction"
+          "authored-fixed",
+          "authored-fixed",
+          "authored-fixed",
+          "authored-fixed"
         ]
       },
       {
@@ -42,10 +42,10 @@
         "colors": "#eb0c07",
         "dm_source": "code/modules/clothing/under/color.dm",
         "expect": [
-          false,
-          false,
-          false,
-          false
+          true,
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -54,16 +54,16 @@
           false
         ],
         "expected_cuts": [
-          "None",
-          "None",
-          "None",
-          "None"
+          "Uniform",
+          "Uniform",
+          "Uniform",
+          "Uniform"
         ],
         "proof_status": [
-          "veto",
-          "veto",
-          "unstable-direction",
-          "unstable-direction"
+          "authored-fixed",
+          "authored-fixed",
+          "authored-fixed",
+          "authored-fixed"
         ]
       },
       {
@@ -179,10 +179,10 @@
         "colors": "#52aecc",
         "dm_source": "code/modules/clothing/under/color.dm",
         "expect": [
-          false,
-          false,
-          false,
-          false
+          true,
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -191,16 +191,16 @@
           false
         ],
         "expected_cuts": [
-          "None",
-          "None",
-          "None",
-          "None"
+          "Skirt",
+          "Skirt",
+          "Skirt",
+          "Skirt"
         ],
         "proof_status": [
-          "none",
-          "none",
-          "none",
-          "none"
+          "authored-fixed",
+          "authored-fixed",
+          "authored-fixed",
+          "authored-fixed"
         ]
       }
     ]

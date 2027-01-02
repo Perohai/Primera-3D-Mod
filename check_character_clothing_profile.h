@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "character_clothing.h"
+#include "character_presets.h"
+#include "local_character_pose.h"
 #include <cmath>
 #include <stdexcept>
 
@@ -98,6 +100,11 @@ inline void checkCharacterClothingProfile() {
     q=profile(Kind::Outer,a);
     require(!CharacterClothing::detail::fittedRange(q,Part::UpperArmL,Side::Front,12,fit),"guessed directional UV fitted");
     a.approximateRoles[0]=0;
+    a.approximateOpacityRoles[0]=bit(Role::Outer);
+    q=profile(Kind::Outer,a);
+    require(!CharacterClothing::detail::fittedRange(q,Part::UpperArmL,Side::Front,12,fit)&&
+        q.opaque[0][12]&(uint32_t(1)<<22),"bounded cover was used as exact fit or lost opaque union");
+    a.approximateOpacityRoles[0]=0;
     set(a,Role::Outer,0,12,22,254);
     q=profile(Kind::Outer,a);
     require(!CharacterClothing::detail::fittedRange(q,Part::UpperArmL,Side::Front,12,fit),"fractional alpha counted as full opacity");
@@ -152,6 +159,112 @@ inline void checkCharacterClothingProfile() {
     for(const auto &f:pants.faces)
         require(f.part!=Part::UpperArmL&&f.part!=Part::UpperArmR&&f.part!=Part::ForearmL&&
                 f.part!=Part::ForearmR&&f.part!=Part::Neck,"trouser art repeated on arms/neck");
+    // The conventional short jumpskirt must be one joined garment and
+    // not disconnected trouser legs. Test exact pinned generated palettes
+    // when present, independent of the source matcher and live body colour.
+    unsigned authoredSkirts=0;
+    for(const auto &rp:CharacterPresets::Catalog::fixedPalettes) {
+        using namespace CharacterPresets;
+        if(!rp.group||rp.group>=std::size(CharacterPresets::Catalog::groups))continue;
+        const auto &g=CharacterPresets::Catalog::groups[rp.group];
+        if(g.cut!=Cut::Skirt)continue;
+        ++authoredSkirts;
+        require(g.role==unsigned(Role::Uniform)&&rp.count==1,"wrong skirt source class");
+        Match seed;seed.status=Status::Valid;seed.group=rp.group;
+        seed.cut=Cut::Skirt;seed.role=g.role;seed.mask=1;
+        for(unsigned e=0;e<g.count;++e) {
+            const auto q=CharacterPresets::Catalog::expressions[g.offset+e];
+            const auto c=q.slot?rp.slots[q.slot-1]:0xffffffu;
+            seed.colors[e]=CharacterPresets::detail::pack(q.r*(c&255u)/255u,
+                q.g*((c>>8)&255u)/255u,q.b*((c>>16)&255u)/255u);
+        }
+        a=make(Role::Uniform);
+        for(unsigned d=0;d<4;++d) {
+            std::array<unsigned char,4096> raw{};
+            require(alternate(seed,d,raw.data()),"skirt source generation failed");
+            require(CharacterPresets::detail::rawHash(raw.data())==rp.views[d],"skirt source key changed");
+            const auto m=match(raw.data(),32,32,d);
+            require(m&&m.group==rp.group&&m.cut==Cut::Skirt,"exact skirt receipt refused");
+            auto wrong=match(raw.data(),32,32,(d+1)%4);
+            require(!wrong,"wrong skirt cardinal admitted");
+            for(unsigned y=0;y<32;++y)
+                std::copy_n(raw.data()+y*128,128,
+                    a.rgba.data()+((size_t(row(Role::Uniform))*32+y)*width+32*d)*4);
+        }
+        const auto rawAtlas=a.rgba;
+        const auto skirt=profile(Kind::Uniform,a,Cut::Skirt);
+        require(skirt.valid&&skirt.supported&&skirt.cut==Cut::Skirt&&skirt.bottom==25,
+                "source jumpskirt profile refused");
+        require(a.rgba==rawAtlas,"skirt profile changed exact source pixels");
+        unsigned n=0;
+        std::array<std::array<const Face*,8>,7> rings{};
+        for(const auto &f:skirt.faces) {
+            validFace(f);
+            require(f.part!=Part::ThighL&&f.part!=Part::ThighR&&f.part!=Part::ShinL&&f.part!=Part::ShinR,
+                    "jumpskirt projected as trousers");
+            if(f.part!=Part::Pelvis)continue;
+            require(n<56,"skirt has arbitrary cap or duplicated wall");
+            const unsigned y=18+n/8,k=n%8;
+            rings[n/8][k]=&f;++n;
+            const unsigned side=atlasColumn(f.side);
+            for(unsigned j=0;j<4;++j) {
+                const unsigned u=unsigned(f.uv[j].u*32.f),v=unsigned(f.uv[j].v*32.f);
+                require(v==y&&u<32&&(skirt.opaque[side][y]&(uint32_t(1)<<u)),
+                        "skirt sampled hidden or transparent source texel");
+                // The local affine stance applies to both fabric and skin.
+                const auto q=LocalCharacterPose::point(f.part,f.p[j]);
+                require(q.x==f.p[j].x&&q.z==f.p[j].z&&std::abs(q.y-(f.p[j].y+7.5f-f.p[j].z))<1e-5f,
+                        "skirt left the common local pose");
+            }
+        }
+        require(n==56,"skirt not a full joined seven-row envelope");
+        auto same=[](Point x,Point y){return x.x==y.x&&x.y==y.y&&x.z==y.z;};
+        for(unsigned y=0;y<7;++y)for(unsigned k=0;k<8;++k) {
+            const auto &x=*rings[y][k];const auto &next=*rings[y][(k+1)%8];
+            require(same(x.p[1],next.p[0])&&same(x.p[2],next.p[3]),"skirt opened a side seam");
+            if(y) {
+                const auto &hi=*rings[y-1][k];
+                require(same(x.p[2],hi.p[1])&&same(x.p[3],hi.p[0]),"skirt opened a horizontal seam");
+            }
+        }
+        const auto waist=CharacterClothing::detail::skirtRing(skirt,18);
+        const auto hem=CharacterClothing::detail::skirtRing(skirt,25);
+        require(hem.width>waist.width&&hem.z<waist.z,"short skirt did not flare");
+        // Verify actual resting body vertices through the garment, not just
+        // its cardinal UVs. Any visible skin through the opaque ring fails.
+        for(unsigned yi=0;yi<=70;++yi) {
+            const unsigned q=std::min(yi/10,6u);const float f=(float(yi)-q*10.f)/10.f;
+            const auto top=CharacterClothing::detail::skirtRing(skirt,18+q);
+            const auto lower=CharacterClothing::detail::skirtRing(skirt,19+q);
+            Point ring[8];
+            for(unsigned k=0;k<8;++k)ring[k]=CharacterClothing::detail::mix(top.point(k),lower.point(k),f);
+            const float z=ring[0].z;
+            for(auto part:{Part::Torso,Part::Pelvis,Part::ThighL,Part::ThighR}) {
+                const auto &shape=CharacterModel::detail::shapes[unsigned(part)];
+                if(z<shape.rings[0].z||z>shape.rings[shape.n-1].z)continue;
+                unsigned seg=0;
+                while(seg+2<shape.n&&z>shape.rings[seg+1].z)++seg;
+                const float t=(z-shape.rings[seg].z)/(shape.rings[seg+1].z-shape.rings[seg].z);
+                for(unsigned v=0;v<(shape.chamfer?8u:4u);++v) {
+                    const auto a=CharacterModel::detail::ringPoint(shape,seg,v).p;
+                    const auto b=CharacterModel::detail::ringPoint(shape,seg+1,v).p;
+                    const auto skin=CharacterClothing::detail::mix(a,b,t);
+                    for(unsigned k=0;k<8;++k) {
+                        const auto x=ring[k],y=ring[(k+1)%8];
+                        require((y.x-x.x)*(skin.y-x.y)-(y.y-x.y)*(skin.x-x.x)>-1e-4f,
+                                "opaque skirt wall leaked through resting body");
+                    }
+                }
+            }
+        }
+        a.approximateRoles[1]=bit(Role::Uniform);
+        require(!profile(Kind::Uniform,a,Cut::Skirt).supported,"skirt degraded into approximate trousers");
+        a.approximateRoles[1]=0;
+        // No whole dress is invented from a damaged/missing direction.
+        set(a,Role::Uniform,0,20,15,0);
+        require(!profile(Kind::Uniform,a,Cut::Skirt).supported,"damaged skirt profile accepted");
+    }
+    if(authoredSkirts)require(authoredSkirts==16,"incomplete finite skirt palette roster");
     a=make(Role::Outer);
     for(unsigned side=0;side<4;++side)for(unsigned y=11;y<22;++y)
         for(unsigned x=8;x<24;++x)set(a,Role::Outer,side,y,x);

@@ -215,7 +215,7 @@ inline Match fixedAuthored(const unsigned char *rgba,unsigned w,unsigned h,unsig
         // Reviewed authored frames are distinct and have one cardinal each.
         if(!mask||(mask&(mask-1))||(nativeSide<4&&!(mask&(1u<<nativeSide))))continue;
         const auto &g=Catalog::groups[p.group];
-        const bool pilot=(g.role==3&&g.cut==Cut::Uniform&&p.count==1)||
+        const bool pilot=(g.role==3&&(g.cut==Cut::Uniform||g.cut==Cut::Skirt)&&p.count==1)||
                          (g.role==5&&g.cut==Cut::Boots&&p.count==2);
         if(!pilot||!g.count||g.count>maxExpressions||
                 size_t(g.offset)+g.count>std::size(Catalog::expressions))continue;
