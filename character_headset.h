@@ -46,6 +46,21 @@ inline constexpr bool pinnedCorpusVerified(){
  return false;
 #endif
 }
+// Narrow exact-source geometry clearance for the two asymmetric shoulder
+// cells of an already admitted ClownDuffel + service right headset pair.
+// Caller must independently prove both complete source identities/owner;
+// this does not grant a generic source/headwear clearance exception.
+inline bool knownDuffelShoulderClear(const Frame&bag,const Frame&ear,unsigned side){
+ if(side>=4)return false;
+ for(unsigned y=0;y<=9;++y)for(unsigned x=0;x<32;++x){
+  const auto alpha=bag[(y*32+x)*4+3];if(!alpha)continue;
+  if(alpha!=255||y!=9||!((side==2&&x==7)||(side==3&&x==24)))return false;
+  for(unsigned ey=0;ey<32;++ey)for(unsigned ex=0;ex<32;++ex)if(ear[(ey*32+ex)*4+3]){
+   int dx=int(x)-int(ex),dy=int(y)-int(ey);if(dx*dx+dy*dy<37)return false;
+  }
+ }
+ return true;
+}
 inline bool sameVisible(const unsigned char*a,const unsigned char*b){
  if(!a||!b)return false;
  for(unsigned i=0;i<4096;i+=4)if(a[i+3]!=b[i+3]||

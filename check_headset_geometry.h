@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "character_headset.h"
+#include "character_backpack.h"
 #include "directional_views.h"
 #include <cassert>
 #include <cstdio>
 static void checkHeadsetGeometry(){
  using namespace CharacterHeadset;
  using namespace CharacterLayers;
+ // Geometry clearance helper is independently fail-closed for every
+ // unexpected shoulder coordinate/alpha and nearby source ear pixel.
+ Frame shoulder{},clearEar{};shoulder[(9*32+7)*4+3]=255;clearEar[(8*32+13)*4+3]=255;
+ assert(knownDuffelShoulderClear(shoulder,clearEar,2));
+ assert(!knownDuffelShoulderClear(shoulder,clearEar,0));
+ auto wrong=shoulder;wrong[(8*32+7)*4+3]=255;assert(!knownDuffelShoulderClear(wrong,clearEar,2));
+ wrong=shoulder;wrong[(9*32+7)*4+3]=78;assert(!knownDuffelShoulderClear(wrong,clearEar,2));
+ auto near=clearEar;near[(9*32+13)*4+3]=255;assert(!knownDuffelShoulderClear(shoulder,near,2));
+ assert(!knownDuffelShoulderClear(shoulder,clearEar,4));
  if(!pinnedCorpusVerified())return; // asset-free or changed corpus cannot promote
  const auto&views=DirectionalViews::index();
  auto decode=[&](uint64_t key,Frame&out){
@@ -35,5 +45,15 @@ static void checkHeadsetGeometry(){
    ++positive;
  }
  assert(positive==9);
+ if(CharacterBackpack::pinnedCorpusVerified()) {
+   const auto group=CharacterBackpack::groupForKind(CharacterBackpack::Kind::ClownDuffel);
+   assert(group==8&&proofs[2].family==3&&!proofs[2].left);
+   for(unsigned side=0;side<4;++side){
+     Frame bag{},ear{};assert(decode(CharacterBackpack::views[group][side],bag));
+     assert(CharacterLayers::fingerprint32(bag.data())==CharacterBackpack::views[group][side]);
+     if(proofs[2].hashes[side]){assert(decode(proofs[2].hashes[side],ear));assert(CharacterLayers::fingerprint32(ear.data())==proofs[2].hashes[side]);}
+     assert(knownDuffelShoulderClear(bag,ear,side));
+   }
+ }
  std::printf("Headset source proof: %u exact visible receipts, %u fail-closed controls, all 12 source texels represented\n",positive,negative);
 }

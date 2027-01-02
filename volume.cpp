@@ -1486,8 +1486,22 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                         if(want==art.hash)std::copy_n(art.rgba.data(),material.size(),material.data());
                         else if(!decodeEar(want,material)){clear=false;break;}
                     }
-                    for(unsigned y=0;y<=9&&clear;++y)for(unsigned x=0;x<32;++x)
-                        if(material[(y*32+x)*4+3]){clear=false;break;}
+                    // The separately admitted exact ClownDuffel has one
+                    // shoulder texel in row9 of each profile, far from the
+                    // exact service right-ear source. Do not veto this pair
+                    // merely for those two pixels. Other bag/gear families,
+                    // unknown/shifted art and every other head-row pixel keep
+                    // the existing conservative guard.
+                    const bool compatibleDuffel=n==backpackLayer&&role==Role::Backpack&&
+                        backpackMaterial.match.kind==CharacterBackpack::Kind::ClownDuffel&&
+                        !backpackMaterial.match.approximateSides&&headsetMaterial.family==3&&
+                        !headsetMaterial.left;
+                    if(compatibleDuffel) {
+                        clear=CharacterHeadset::knownDuffelShoulderClear(material,headsetMaterial.frames[side],side);
+                    } else {
+                        for(unsigned y=0;y<=9&&clear;++y)for(unsigned x=0;x<32;++x)
+                            if(material[(y*32+x)*4+3]){clear=false;break;}
+                    }
                 }
             }
             if(clear) {
