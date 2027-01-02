@@ -99,10 +99,10 @@
         "name": "collapsed",
         "colors": "#000000",
         "expect": [
-          false,
-          false,
-          false,
-          false
+          true,
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -111,16 +111,16 @@
           false
         ],
         "expected_cuts": [
-          "None",
-          "None",
-          "None",
-          "None"
+          "Uniform",
+          "Uniform",
+          "Uniform",
+          "Uniform"
         ],
         "proof_status": [
-          "veto",
-          "veto",
-          "incomplete",
-          "incomplete"
+          "proved-source-material",
+          "proved-source-material",
+          "proved-source-material",
+          "proved-source-material"
         ]
       }
     ]
@@ -419,7 +419,7 @@
         "colors": "#787878#723E0E#4D7EAC",
         "dm_source": "code/modules/clothing/under/pants.dm",
         "expect": [
-          false,
+          true,
           false,
           false,
           false
@@ -431,23 +431,26 @@
           false
         ],
         "expected_cuts": [
-          "None",
+          "Trousers",
           "None",
           "None",
           "None"
         ],
         "proof_status": [
-          "veto",
+          "proved-source-material",
           "veto",
           "veto",
           "veto"
+        ],
+        "required_native_sides": [
+          0
         ]
       },
       {
         "name": "custom-sand",
         "colors": "#c3ccdf#553018#bfb982",
         "expect": [
-          false,
+          true,
           false,
           false,
           false
@@ -459,16 +462,19 @@
           false
         ],
         "expected_cuts": [
-          "None",
+          "Trousers",
           "None",
           "None",
           "None"
         ],
         "proof_status": [
-          "veto",
+          "proved-source-material",
           "veto",
           "veto",
           "veto"
+        ],
+        "required_native_sides": [
+          0
         ]
       }
     ]
@@ -1421,7 +1427,8 @@
           "valid",
           "valid"
         ],
-        "bench_side": 0
+        "bench_side": 0,
+        "fixture_controls_side": 0
       },
       {
         "name": "custom-bright",
@@ -2020,10 +2027,10 @@
         "colors": "#4f88df#ffffff",
         "dm_source": "code/modules/clothing/shoes/sneakers.dm",
         "expect": [
-          false,
-          false,
-          false,
-          false
+          true,
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -2032,16 +2039,16 @@
           false
         ],
         "expected_cuts": [
-          "None",
-          "None",
-          "None",
-          "None"
+          "Boots",
+          "Boots",
+          "Boots",
+          "Boots"
         ],
         "proof_status": [
-          "veto",
-          "veto",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material",
+          "proved-source-material",
+          "proved-source-material"
         ]
       },
       {
@@ -2049,10 +2056,10 @@
         "colors": "#a52f29#ffffff",
         "dm_source": "code/modules/clothing/shoes/sneakers.dm",
         "expect": [
-          false,
-          false,
-          false,
-          false
+          true,
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -2061,16 +2068,16 @@
           false
         ],
         "expected_cuts": [
-          "None",
-          "None",
-          "None",
-          "None"
+          "Boots",
+          "Boots",
+          "Boots",
+          "Boots"
         ],
         "proof_status": [
-          "veto",
-          "veto",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material",
+          "proved-source-material",
+          "proved-source-material"
         ]
       },
       {
@@ -2078,10 +2085,10 @@
         "colors": "#ffffff#ffffff",
         "dm_source": "code/modules/clothing/shoes/sneakers.dm",
         "expect": [
-          false,
-          false,
-          false,
-          false
+          true,
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -2090,16 +2097,16 @@
           false
         ],
         "expected_cuts": [
-          "None",
-          "None",
-          "None",
-          "None"
+          "Boots",
+          "Boots",
+          "Boots",
+          "Boots"
         ],
         "proof_status": [
-          "veto",
-          "veto",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material",
+          "proved-source-material",
+          "proved-source-material"
         ]
       },
       {
@@ -2147,10 +2154,10 @@
         "colors": "#d15b1b#ffffff",
         "dm_source": "code/modules/clothing/shoes/sneakers.dm",
         "expect": [
-          false,
-          false,
-          false,
-          false
+          true,
+          true,
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -2159,16 +2166,16 @@
           false
         ],
         "expected_cuts": [
-          "None",
-          "None",
-          "None",
-          "None"
+          "Boots",
+          "Boots",
+          "Boots",
+          "Boots"
         ],
         "proof_status": [
-          "veto",
-          "veto",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material",
+          "proved-source-material",
+          "proved-source-material"
         ]
       }
     ]

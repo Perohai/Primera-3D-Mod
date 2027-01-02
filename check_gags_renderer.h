@@ -120,9 +120,72 @@ static unsigned gagsNativePixelMismatch(const std::array<unsigned char,4096>& ce
     }
     return mismatch;
 }
+#ifdef PRIMERA_COLOR_RECIPES
+// The generic mannequin intentionally flushes all caches between cases. Gather
+// pinned samples, then exercise the *production* memo in ONE call with no flush.
+// This is strictly test-only; no item name, actor history or inventory reaches
+// the matcher. Preserve the fixture's normal cache while running the trace.
+static void checkGagsMaterialCacheTrace(const std::string& name,unsigned native,const Texture& raw) {
+    using F=std::array<unsigned char,4096>;
+    static std::array<std::array<F,4>,2> actor{};
+    static unsigned seen[2]{};
+    static F positive{};static bool havePositive=false,done=false;
+    if(done||raw.w!=32||raw.h!=32||raw.rgba.size()!=4096||native>=4)return;
+    if(name.rfind("gags-shoes-mat-sneakers-m-blue-l",0)==0&&native==0) {
+        std::copy(raw.rgba.begin(),raw.rgba.end(),positive.begin());havePositive=true;return;
+    }
+    const int who=name.rfind("gags-outer-mat-labcoat-m-back-a-l",0)==0?0:
+                  name.rfind("gags-outer-mat-labcoat-m-back-b-l",0)==0?1:-1;
+    if(who<0)return;
+    std::copy(raw.rgba.begin(),raw.rgba.end(),actor[who][native].begin());seen[who]|=1u<<native;
+    if(seen[0]!=15||seen[1]!=15)return;
+    assert(havePositive);done=true;
+    unsigned delta=0;
+    for(unsigned d=0;d<4;++d) {
+        if(d==1) {
+            for(unsigned i=0;i<1024;++i)delta+=memcmp(actor[0][d].data()+4*i,actor[1][d].data()+4*i,4)!=0;
+        } else assert(actor[0][d]==actor[1][d]);
+    }
+    assert(delta==24);
+    decltype(characterPresetMemo) normal;normal.swap(characterPresetMemo);
+    const auto hash=[](const F& f){return CharacterLayers::fingerprint32(f.data());};
+    auto sample=[&](const F& f,uint64_t key,bool expectHit,bool forbiddenRear,bool expectPositive=false) {
+        Texture t;t.w=t.h=32;t.hash=key;t.rgba.assign(f.begin(),f.end());
+        const auto it=characterPresetMemo.find(key);
+        assert((it!=characterPresetMemo.end()&&it->second.rgba==f)==expectHit);
+        const auto ref=CharacterPresets::match(f.data(),32,32);
+        auto m=characterPreset(t); // checks *full* received bytes even after hash hit
+        assert((bool(ref)==bool(m))&&m.status==ref.status&&m.role==ref.role&&m.cut==ref.cut&&
+               m.group==ref.group&&m.mask==ref.mask&&m.colors==ref.colors&&m.colorRecipe==ref.colorRecipe&&
+               m.materialSides==ref.materialSides&&m.boundedFit==ref.boundedFit&&
+               m.approximateOpacitySides==ref.approximateOpacitySides&&m.candidate==ref.candidate);
+        assert(characterPresetMemo.at(key).rgba==f);
+        if(expectPositive)assert(m&&m.colorRecipe);
+        if(forbiddenRear) {
+            F hidden{};assert(!(m.materialSides&2u)&&!CharacterPresets::knownMaterialSide(m,1,hidden.data()));
+            assert(!CharacterPresets::alternate(m,1,hidden.data()));
+        }
+    };
+    sample(actor[0][1],hash(actor[0][1]),false,false); // A back
+    sample(actor[0][0],hash(actor[0][0]),false,true);  // A front
+    sample(actor[1][1],hash(actor[1][1]),false,false); // B has different rear dye
+    sample(actor[1][0],hash(actor[1][0]),true,true);   // identical front: real memo hit
+    sample(actor[0][1],hash(actor[0][1]),true,false);  // restore A
+    const auto forced=hash(positive);
+    sample(positive,forced,false,false,true);
+    sample(actor[1][0],forced,false,true);             // adversarial same key, different bytes
+    sample(actor[0][0],forced,true,true);              // valid hit, still no rear colour
+    sample(positive,forced,false,false,true);          // restore positive, not cached rejection
+    normal.swap(characterPresetMemo);
+    puts("GAGS MATCACHE PASS: production A/B/A; identical-front hit, rear dye hidden; hash collision and positive restore");
+}
+#endif
 static void writeGagsEvidence(FILE* table,const std::string& name,unsigned native,
                             const Sprite& actor,const Sprite& target,const Texture& raw) {
     if(!table)return;
+#ifdef PRIMERA_COLOR_RECIPES
+    checkGagsMaterialCacheTrace(name,native,raw);
+#endif
     using R=CharacterLayers::Role;using K=CharacterClothing::Kind;
     const R role=gagsRole(name);const K kind=gagsKind(role);
     unsigned status=0,candidate=0,mask=0,matchCut=0,matchRole=0,presetRoles=0,cut=0,faces=0,mismatch=~0u;

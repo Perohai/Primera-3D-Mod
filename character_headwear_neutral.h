@@ -17,6 +17,11 @@ struct Proof {
     uint64_t rear=0;
     std::array<std::array<uint64_t,4>,2> views{};
     CharacterLayers::Role role=CharacterLayers::Role::Headwear;
+    // For tint-consensus proofs, views[0] is only a material witness;
+    // no hidden state is selected. A set RGB bit means at least one
+    // opaque texel in that channel differs somewhere across source aliases.
+    bool exactTintOnly=false;
+    std::array<uint8_t,4> disputedChannels{};
     explicit operator bool() const {return rear!=0;}
 };
 inline Proof find(uint64_t hash,unsigned w,unsigned h,unsigned nativeSide) {
@@ -25,6 +30,22 @@ inline Proof find(uint64_t hash,unsigned w,unsigned h,unsigned nativeSide) {
     for(const auto&r:CharacterLayers::Catalog::rearHeadwearProofs)if(r[0]==hash){
         Proof p;p.rear=r[0];for(unsigned v=0;v<2;++v)for(unsigned d=0;d<4;++d)p.views[v][d]=r[1+v*4+d];
         if(p.views[0][1]!=hash||p.views[1][1]!=hash)return {};
+        return p;
+    }
+#endif
+#ifdef PRIMERA_TINT_HEADWEAR_PROOF
+    const auto& table=CharacterLayers::Catalog::tintHeadwearProofs;
+    const auto end=std::end(table);
+    auto it=std::lower_bound(std::begin(table),end,hash,
+        [](const auto &row,uint64_t h){return row[0]<h;});
+    if(it!=end&&(*it)[0]==hash){
+        const auto&r=*it;
+        if(r[2]!=hash||r[6])return {};
+        Proof p;p.rear=hash;p.exactTintOnly=true;
+        for(unsigned d=0;d<4;++d){
+            if(!r[1+d]||r[5+d]>7)return {};
+            p.views[0][d]=r[1+d];p.disputedChannels[d]=uint8_t(r[5+d]);
+        }
         return p;
     }
 #endif
@@ -44,16 +65,27 @@ inline Proof findOuter(uint64_t hash,unsigned w,unsigned h,unsigned nativeSide) 
 #endif
     return {};
 }
-struct Result {bool valid=false,alphaApproximate=false,colorApproximate=false;};
+struct Result {bool valid=false,alphaApproximate=false,colorApproximate=false,exactThroughTint=false;};
+// Strict sufficient condition: no disagreement survives the actual live
+// tint. Being close or rounding similarly is deliberately not evidence.
+inline bool erasesDisagreement(uint8_t channels,uint32_t tint) {
+    if(channels>7||(tint>>24)!=255)return false;
+    for(unsigned c=0;c<3;++c)
+        if((channels&(1u<<c))&&((tint>>(8*c))&255u))return false;
+    return true;
+}
 inline bool rawEqual(const unsigned char*a,const unsigned char*b) {
     for(unsigned i=0;i<4096;i+=4)if(a[i+3]!=b[i+3]||(a[i+3]&&std::memcmp(a+i,b+i,4)))return false;
     return true;
 }
 inline uint32_t rgb(const unsigned char*p) {return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16);}
-template<class Decode> inline Result alternate(const Proof&p,const unsigned char*received,unsigned side,Decode decode,std::vector<unsigned char>&out) {
+template<class Decode> inline Result alternate(const Proof&p,const unsigned char*received,unsigned side,Decode decode,std::vector<unsigned char>&out,uint32_t tint=0xffffffffu) {
     using namespace CharacterLayers;
     if(!p||!received||side>=4||side==1||fingerprint32(received)!=p.rear||
             (p.role!=Role::Headwear&&p.role!=Role::Outer))return {};
+    // Refuse ordinary white/partial tints before decoding if they would
+    // expose an unknown channel. Identity matrix/anchor are caller gates.
+    if(p.exactTintOnly&&(p.role!=Role::Headwear||!erasesDisagreement(p.disputedChannels[side],tint)))return {};
     std::vector<unsigned char> rear;
     auto exact=[&](uint64_t key,unsigned cardinal,std::vector<unsigned char>&bytes){
         if(!key||!decode(key,bytes)||bytes.size()!=4096||fingerprint32(bytes.data())!=key)return false;
@@ -63,6 +95,17 @@ template<class Decode> inline Result alternate(const Proof&p,const unsigned char
         return true;
     };
     if(!exact(p.rear,1,rear)||!rawEqual(received,rear.data()))return {};
+    if(p.exactTintOnly) {
+        std::vector<unsigned char> material;
+        if(!exact(p.views[0][side],side,material))return {};
+        // Never retain a possible hidden pigment. Every cleared component
+        // is multiplied by exactly zero by the live layer; RGBA after tint
+        // is byte-identical to *every* eligible source. Alpha is untouched.
+        for(unsigned c=0;c<3;++c)if(p.disputedChannels[side]&(1u<<c))
+            for(unsigned i=c;i<material.size();i+=4)material[i]=0;
+        out=std::move(material);
+        return {true,false,false,true};
+    }
     // A common opaque color from the actual observed rear shell, not
     // a guessed visor state or a new palette sampled from someone else.
     std::map<uint32_t,unsigned> colors;

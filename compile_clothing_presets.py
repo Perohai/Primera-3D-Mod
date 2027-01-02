@@ -919,7 +919,7 @@ def bounded_clown_catalog(root,groups,fixed,fixed_only,keep,fitted,raw_veto):
     return gg,tuple(fixed_only)+tuple(extra),kk,ff
 
 
-def write_table(groups,raw_veto,alpha_veto,output,fixed=(),fixed_only=(),fit_keep=(),fitted=()):
+def write_table(groups,raw_veto,alpha_veto,output,fixed=(),fixed_only=(),fit_keep=(),fitted=(),color_tables=None):
     expr=[];pixels=[];gg=[];entries=[]
     for i,(role,cut,e,frames,alpha,label) in enumerate(groups,1):
         off=len(expr);expr.extend(e)
@@ -949,6 +949,17 @@ def write_table(groups,raw_veto,alpha_veto,output,fixed=(),fixed_only=(),fit_kee
         f.write('};\ninline constexpr uint64_t alphaVeto[] = {0,\n')
         for h in sorted(alpha_veto): f.write(f'0x{h:016x}ull,\n')
         f.write('};\n')
+        if color_tables is not None:
+            by_alpha,guards,hard,raw=color_tables
+            f.write('#define PRIMERA_COLOR_RECIPES 1\n')
+            for name,rows in [('colorEntries',by_alpha),('colorGuards',guards)]:
+                f.write(f'inline constexpr Entry {name}[] = {{{{0,0,0}},\n')
+                for h,i,d in rows:f.write(f'{{0x{h:016x}ull,{i},{d}}},\n')
+                f.write('};\n')
+            for name,keys in [('colorAlphaVeto',hard),('colorRawVeto',raw)]:
+                f.write(f'inline constexpr uint64_t {name}[] = {{0,\n')
+                for h in sorted(keys):f.write(f'0x{h:016x}ull,\n')
+                f.write('};\n')
         f.write('#define PRIMERA_FIXED_AUTHORED_PALETTES 1\n')
         f.write('inline constexpr FixedPalette fixedPalettes[] = {{},\n')
         for group,keys,colors in fixed:
@@ -974,7 +985,17 @@ def compile_clothing_presets(root, output):
     output_groups,fixed,fixed_only=authored_catalog(root,groups,raw)
     output_groups,fixed_only,fit_keep,fitted=bounded_fit_catalog(root,output_groups,fixed,fixed_only,raw)
     output_groups,fixed_only,fit_keep,fitted=bounded_clown_catalog(root,output_groups,fixed,fixed_only,fit_keep,fitted,raw)
-    write_table(output_groups,raw,alpha,output,fixed,fixed_only,fit_keep,fitted)
+    from gags_source_recipes import collect_color
+    try:
+        new,positive,guards,hard,aliases,report=collect_color(root,output_groups,
+            inventory_ok=len(fixed)==len(EXACT_AUTHORED))
+    except (ValueError,KeyError,OSError,UnicodeError) as e:
+        print('GAGS source proof disabled:',e)
+        new,positive,guards,hard,aliases,report=[],[],[],set(),set(),{'color_source_guard':False}
+    stats.update(report)
+    extra=tuple(range(1+len(output_groups),1+len(output_groups)+len(new)))
+    write_table(list(output_groups)+new,raw,alpha,output,fixed,tuple(fixed_only)+extra,fit_keep,fitted,
+                (positive,guards,hard,aliases) if report['color_source_guard'] else None)
     stats['fixed_only_groups']=len(fixed_only)
     stats['bounded_fitted_keys']=len(fitted)
     stats['bounded_fit_masks']=len(fit_keep)

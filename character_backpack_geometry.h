@@ -210,6 +210,50 @@ inline FitSurface fitSurface(const CharacterLayers::Atlas&atlas,const std::vecto
 }
 
 
+// An admitted backpack and a raised Control are mutually exclusive. On a
+// proven material conflict only, its otherwise unused control strip can hold
+// the final *wall* colour, at the same native UV. No extra texture/geometry,
+// atlas height, click coordinate, cap colour or depth surface changes.
+inline constexpr unsigned paintedWallRow=unsigned(CharacterLayers::row(CharacterLayers::Role::Control));
+inline bool capFace(const Face&f){
+ return f.p[0].z==f.p[1].z&&f.p[1].z==f.p[2].z&&f.p[2].z==f.p[3].z;
+}
+inline unsigned surfaceRow(const Face&f,bool separated){
+ return separated&&!capFace(f)?paintedWallRow:CharacterLayers::backpackRow;
+}
+inline bool separateFlatPaint(CharacterLayers::Atlas&atlas,const Frames&material,
+                              const CharacterLayers::FlatSurfacePaint&proof){
+ using namespace CharacterLayers;
+ if(!proof.safe||proof.strokes.empty()||atlas.rgba.size()!=size_t(width)*height*4||
+        !(atlas.roles&bit(Role::Backpack))||(atlas.roles&bit(Role::Control)))return false;
+ const size_t stride=size_t(cell)*width*4;
+ auto*stock=atlas.rgba.data()+backpackRow*stride;
+ auto*display=atlas.rgba.data()+paintedWallRow*stride;
+ if(std::any_of(display,display+stride,[](unsigned char c){return c!=0;}))return false;
+ // Unwind actual source-order writes. Every step must match the independently
+ // recorded opaque source byte-for-byte, then restore its witnessed previous
+ // value. A wrong alpha, unexplained pixel, or broken chain fails closed.
+ std::array<unsigned char,4*cell*cell*4> isolated;
+ std::copy_n(stock,stride,isolated.data());
+ for(auto i=proof.strokes.rbegin();i!=proof.strokes.rend();++i){
+  const unsigned side=i->texel/(cell*cell),pix=i->texel%(cell*cell);
+  if(side>=4||i->before[3]!=255||i->source[3]!=255)return false;
+  auto*p=isolated.data()+4*(width*(pix/cell)+side*cell+pix%cell);
+  if(!std::equal(i->source.begin(),i->source.end(),p))return false;
+  std::copy(i->before.begin(),i->before.end(),p);
+ }
+ for(unsigned side=0;side<4;++side)for(unsigned j=0;j<cell*cell;++j){
+  const auto*p=isolated.data()+4*(width*(j/cell)+side*cell+j%cell);
+  const auto*q=material[side].data()+4*j;
+  if(p[3]!=q[3]||(p[3]&&!std::equal(p,p+3,q)))return false;
+ }
+ // Commit only after proving the complete isolated cardinal material.
+ // fittedGeometry still enforces its original independent RGBA check.
+ std::copy_n(stock,stride,display);
+ std::copy(isolated.begin(),isolated.end(),stock);
+ return true;
+}
+
 template<class Profiles>
 inline std::vector<Face> fittedGeometry(const CharacterLayers::Atlas&atlas,const Frames&material,Shape shape,const Profiles&profiles){
  using namespace CharacterLayers;

@@ -419,6 +419,27 @@ struct Input {
     // or proves exact directional material/UV fitting.
     uint8_t approximateOpacitySides = 0;
 };
+// Evidence for an opaque, untransformed Detail drawn onto one separately
+// owned surface. Sparse and cold-cache only: unaffected actors allocate no
+// entries. Keep the actual previous pixel AND the later source pixel, not
+// just a flag authorizing arbitrary colour differences in the finished row.
+struct FlatSurfacePaint {
+    struct Stroke {
+        uint16_t texel; // four 32x32 native cardinal frames
+        std::array<unsigned char,4> before, source;
+    };
+    size_t layer = 0;
+    bool safe = false;
+    std::vector<Stroke> strokes;
+    void record(size_t texel,const unsigned char *before,const unsigned char *source) {
+        if (std::equal(before,before+4,source)) return;
+        if (before[3]!=255 || source[3]!=255 || strokes.size()>=4*cell*cell) {safe=false;return;}
+        Stroke s{};s.texel=uint16_t(texel);
+        std::copy_n(before,4,s.before.begin());
+        std::copy_n(source,4,s.source.begin());
+        strokes.push_back(s);
+    }
+};
 struct Atlas {
     std::vector<unsigned char> rgba; // top-down, straight alpha, not BGRA or premultiplied
     unsigned roles = 0, regions = 0; // only parts with pixels after tint and matrix
@@ -589,7 +610,15 @@ inline bool completeSkin(std::vector<unsigned char> &rgba, unsigned row) {
 // reverse of a face detail), false on decoding failure. The pointer must span 4096 bytes until
 // the next callback. Four cardinal columns belong to the actor; rotating the camera does not
 // change the atlas. This is called on a cache miss, not on each draw, pick or camera turn.
-template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resolve resolve, Atlas &out) {
+template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resolve resolve, Atlas &out,
+                                         FlatSurfacePaint *paint=nullptr) {
+    // Source ownership is local to this trial. Never keep receipts across
+    // retries, appearance/actor changes or a failed compositor invocation.
+    if (paint) {
+        paint->strokes.clear();
+        paint->safe=paint->layer<inputs.size() && inputs[paint->layer].hint.role==Role::Backpack &&
+            std::count_if(inputs.begin(),inputs.end(),[](const Input&l){return l.hint.role==Role::Backpack;})==1;
+    }
     if (inputs.empty() || inputs.size() > 96)
         return false;
     unsigned candidates = 0;
@@ -849,6 +878,15 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                         }
                     }
                     auto *dst = result.rgba.data() + (size_t(target) * cell * width + offset) * 4;
+                    if (paint && paint->safe && i>paint->layer && target==backpackRow && isFlatDetail(l.hint.role)) {
+                        // Only replay the exact raw source pixel on the already
+                        // opaque surface that actually owned this coordinate.
+                        // No alpha blending, tint/matrix, inferred alternate or
+                        // eye glyph can authorize the added material path.
+                        if (l.hint.role!=Role::Detail || l.eyePatch || l.tint!=0xffffffffu || l.matrix || l.x || l.y)
+                            paint->safe=false;
+                        else paint->record(side*cell*cell+unsigned(py)*cell+unsigned(px),dst,src);
+                    }
                     blend(dst,color); // original native material row/ordering
                     if (isFlatDetail(l.hint.role) && target == 0) {
                         // Exact canonical eyes become tiny dedicated patches.
@@ -875,6 +913,13 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                     visible = true;
                 }
         }
+        // resolve() can flag an unknown alternate AFTER it resolved an
+        // earlier cardinal. Never treat an omitted/uncertain later flat
+        // layer as proof of disjoint coverage, even if it supplied no ink.
+        if(paint && paint->safe && i>paint->layer && isFlatDetail(l.hint.role) &&
+                (l.unresolvedAlternateSides || l.unprovenEyeSides || l.consensusCoverSides ||
+                 l.approximateSides || l.approximateColorSides || l.approximateOpacitySides))
+            paint->safe=false;
         if((l.approximateOpacitySides&~15u)||
                 (l.approximateOpacitySides&l.hint.mask))return false;
         if((staticSkirt||staticShoes||staticBalloon)&&(l.approximateSides||l.approximateColorSides||

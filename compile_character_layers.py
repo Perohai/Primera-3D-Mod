@@ -613,7 +613,37 @@ def _normal_cardinal_rgba(tile):
     return bytes(data)
 
 
-def collect_cardinal_garment_views(root, table):
+def _pool_tinted_headwear(pool, key, views, rgba, table):
+    """A constant-sized witness, not a chosen hidden item state.
+
+    Store which RGB components ever disagree at the same *opaque* texel.
+    Those components can only be used if the actual layer tint erases them.
+    A single coverage disagreement, missing side or semantic alias vetoes
+    the entire key. Caller subsequently audits unlabelled source sheets too.
+    """
+    if key in pool and pool[key] is None:
+        return
+    label=('Headwear','None')
+    if (len(views)!=4 or len(rgba)!=4 or views[1]!=key or
+            any(not table.get(h) or table[h][0]!=label or not table[h][1]&(1<<i)
+                for i,h in enumerate(views)) or
+            any(set(raw[3::4])-{0,255} for raw in rgba)):
+        pool[key]=None
+        return
+    if key not in pool:
+        pool[key]=(views,rgba,[0]*4)
+        return
+    _,sample,masks=pool[key]
+    for i,(old,new) in enumerate(zip(sample,rgba)):
+        if old[3::4]!=new[3::4]:
+            pool[key]=None
+            return
+        for channel in range(3):
+            if old[channel::4]!=new[channel::4]:
+                masks[i]|=1<<channel
+
+
+def collect_cardinal_garment_views(root, table, *, tinted_heads=None):
     """Exact complete directional groups conditional on *known inherited* dir.
 
     Only currently ambiguous positive worn keys; all same-cardinal candidates
@@ -631,6 +661,8 @@ def collect_cardinal_garment_views(root, table):
     candidates={}
     targets={}
     bad=set()
+    tint_pool={}
+    bad_tint=set()
     # First collect exact direction groups and masks for a small shortlist of
     # already-positive ambiguous garment keys. No alpha-only admission.
     paths=[path for folder in folders for path in sorted((root/folder).rglob('*.dmi'))]
@@ -657,6 +689,9 @@ def collect_cardinal_garment_views(root, table):
                     if key in targets and targets[key]!=target:
                         bad.add(key);continue
                     targets[key]=target
+                    if (tinted_heads is not None and i==1 and dirs==4 and
+                            keys[key][0]==('Headwear','None') and keys[key][1]==2):
+                        _pool_tinted_headwear(tint_pool,key,views,rgba,table)
                     for side in ((i,) if dirs==4 else range(4)):
                         k=(key,side)
                         value=(views,rgba)
@@ -666,6 +701,11 @@ def collect_cardinal_garment_views(root, table):
         # does not index), any dirs8 occurrence, and any raw-hash/RGBA collision
         # among same-alpha candidates. Masks only speed up this global scan.
         possible={k[0] for k,value in candidates.items() if value is not None and k[0] not in bad}
+        # Share the expensive all-sheets alias veto with the pre-existing
+        # exact-cardinal proof. No second corpus/texture pass per frame.
+        eligible_tint={key for key,witness in tint_pool.items()
+                       if witness and any(witness[2]) and not witness[2][1] and key not in bad}
+        possible.update(eligible_tint)
         possible&=set(targets)
         masks={}
         for key in possible:masks.setdefault(targets[key][1],set()).add(key)
@@ -676,11 +716,13 @@ def collect_cardinal_garment_views(root, table):
             kind=family(source)
             for state,dirs,arts in _cardinal_art_groups(path):
                 label=tag(kind,state,source) if kind else None
-                for tile in arts:
+                for cardinal,tile in enumerate(arts):
                     shortlist=masks.get(tile.getchannel('A').tobytes())
                     if not shortlist:continue
                     key=pixel_key(tile.tobytes())
                     if key not in shortlist:continue
+                    if key in eligible_tint and (dirs!=4 or cardinal!=1):
+                        bad_tint.add(key)
                     if dirs not in (1,4) or label!=keys[key][0] or _normal_cardinal_rgba(tile)!=targets[key][0]:
                         bad.add(key)
                     else:seen.add(key)
@@ -694,7 +736,25 @@ def collect_cardinal_garment_views(root, table):
         known=keys[key][2]
         if views[side]!=key or any(old!=UNKNOWN_VIEW and old!=new for old,new in zip(known,views)):continue
         result.append((key,side,*views))
+    if tinted_heads is not None:
+        for key in sorted((eligible_tint & seen)-bad-bad_tint):
+            views,_,changed=tint_pool[key]
+            if any(old not in (UNKNOWN_VIEW,new) for old,new in zip(keys[key][2],views)):
+                continue
+            tinted_heads.append((key,*views,*changed))
     return tuple(result)
+
+
+def write_tinted_headwear(output, records):
+    if not records:
+        return
+    with output.open('a',encoding='utf-8',newline='\n') as out:
+        out.write('\n#define PRIMERA_TINT_HEADWEAR_PROOF 1\n')
+        out.write('inline constexpr uint64_t tintHeadwearProofs[][9] = {\n')
+        for key,*data in records:
+            out.write('{'+','.join([f'0x{h:016x}ull' for h in (key,*data[:4])]+
+                                   [str(m) for m in data[4:]])+'},\n')
+        out.write('};\n')
 
 
 def write_cardinal_garment_views(output, records=()):
@@ -831,7 +891,12 @@ def compile_character_layers(root, output):
     large = collect_large_overlays(root)
     neutral_vest = collect_vest_consensus(root, table)
     neutral_glove = collect_glove_consensus(root, table)
-    cardinal_garments = collect_cardinal_garment_views(root, table)
+    # This inventory fingerprint covers every DMI, including unrelated sheets.
+    # On partial or changed inputs do not emit the additional tinted proof.
+    exact_dmi_corpus = verified_backpack_corpus(root)
+    tinted_heads = []
+    cardinal_garments = collect_cardinal_garment_views(
+        root, table, tinted_heads=tinted_heads if exact_dmi_corpus else None)
     hair_cover, held_clear = collect_face_cover_proofs(root, table)
     # Write into a sibling then replace. A partial catalogue cannot be read
     # by the C++ compiler if another local tool starts a build concurrently.
@@ -842,7 +907,8 @@ def compile_character_layers(root, output):
     write_glove_consensus(pending, neutral_glove)
     write_cardinal_garment_views(pending, cardinal_garments)
     write_rear_headwear(pending,collect_rear_headwear(root,table))
-    write_backpack_corpus_proof(pending,verified_backpack_corpus(root))
+    write_tinted_headwear(pending,tinted_heads)
+    write_backpack_corpus_proof(pending,exact_dmi_corpus)
     write_rear_outer(pending,collect_rear_outer(root,table))
     # Independent, fail-closed face cover metadata; ordinary role/view table
     # remains byte-identical for the same source corpus.
@@ -851,7 +917,8 @@ def compile_character_layers(root, output):
     print(f'{len(table):,} character layer fingerprints, {len(large):,} large held overlays, '
           f'{len(native_only):,} native-only control aliases, '
           f'{len(neutral_vest):,} neutral vest aliases, {len(neutral_glove):,} neutral glove aliases, '
-          f'{len(cardinal_garments):,} exact cardinal garment groups -> {output}')
+          f'{len(cardinal_garments):,} exact cardinal garment groups, '
+          f'{len(tinted_heads):,} tint-conditioned headwear rears -> {output}')
 
 
 if __name__ == '__main__':

@@ -25,7 +25,7 @@ def evidence(path, expected):
 def gags_audit(config,expected,views,proof,old_views=None,old_proof=None):
     standard=audit(config,expected,views)
     failures=list(standard['defects']);counts=Counter(standard['counts']);cycles=defaultdict(list);shapes=defaultdict(set)
-    accepted=Counter();fallbacks=Counter()
+    accepted=Counter();fallbacks=Counter();cycle_sides={}
     def check(ok,case,issue):
         if not ok:failures.append({'case':case,'angle':-1,'issue':issue})
     for name,desc in expected.items():
@@ -50,7 +50,13 @@ def gags_audit(config,expected,views,proof,old_views=None,old_proof=None):
             family=(target['config'],target['state']);accepted[family]+=model
             if desc['gags_mode']=='normal':
                 shapes[family].add((row['geometry_hash'],row['faces'],row['cut']))
-                cycles[(family,target['palette'])].append((side,model,row['cut']))
+                key=(family,target['palette'])
+                # The reference still proves all four output textures on every
+                # admission. Some recipes (e.g. jeans with a hidden rear buckle)
+                # can be identified with full certainty from only one native view.
+                need=tuple(target.get('required_native_sides',range(4)))
+                check(need==cycle_sides.setdefault(key,need),name,'inconsistent source-side acceptance contract')
+                cycles[key].append((side,model,row['cut']))
             if old_proof is not None:check(not old_proof[name]['model'],name,'new dynamic preset was not a baseline fallback')
         else:
             check(row['preset_roles']==0 and row['cut']==0,name,'unproved recipe assigned a new preset')
@@ -71,9 +77,12 @@ def gags_audit(config,expected,views,proof,old_views=None,old_proof=None):
                     if not desc.get('mutation') and target.get('proof_status') not in ('exact-other',):
                         check(row['match_status']!=3,name,'negative native recipe unexpectedly passed full cycle')
     for key,found in cycles.items():
-        check({x[0] for x in found}==set(range(4)) and len(found)==4 and all(x[1] for x in found) and len({x[2] for x in found})==1,str(key),'new model not stable in all four native directions')
+        wanted=cycle_sides[key]
+        check({x[0] for x in found}==set(wanted) and len(found)==len(wanted) and
+              all(x[1] for x in found) and len({x[2] for x in found})==1,str(key),'model not stable over all required native directions')
     for key,hashes in shapes.items():
         check(len(hashes)==1,str(key),'same source cut geometry changed across palette or native direction')
+    counts['partial_native_direction_variants']=sum(len(s)<4 for s in cycle_sides.values())
     counts['stable_palette_variants']=len(cycles);counts['stable_source_states']=len(shapes)
     return {'counts':dict(counts),'defects':failures,'fallback_reasons':dict(fallbacks),
             'accepted_source_states':[{'config':a,'state':b,'native_cases':n} for (a,b),n in accepted.items()]}

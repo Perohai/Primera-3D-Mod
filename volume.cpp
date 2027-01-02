@@ -241,7 +241,7 @@ struct CharacterAppearance {
     bool maskCompatibleRear=false;
     bool headsetLeft=false, headsetReceipt=false;
     uint8_t backpackVariantApproxSides=0;
-    bool backpackReceipt=false, backpackApproxCaps=false;
+    bool backpackReceipt=false, backpackApproxCaps=false, backpackPaintedWalls=false;
     CharacterModel::EyeSource eyeNegative = CharacterModel::EyeSource::None,
                               eyePositive = CharacterModel::EyeSource::None;
     CharacterLayers::NativeIris neutralEye = CharacterLayers::NativeIris::None;
@@ -755,6 +755,7 @@ static uint64_t mixHash(uint64_t hash, uint64_t value) {
 }
 static constexpr unsigned characterAtlasWidth = CharacterLayers::width, characterAtlasHeight = CharacterLayers::height;
 static std::unordered_map<uint64_t, CharacterAppearance> characterAppearances;
+static CharacterClothing::PresetMeshCache characterGarmentMeshes;
 // Raw-source-only cache for eligible unknown on-body images. The small
 // solver is never called in the per-frame draw path or for ordinary objects.
 // Copy the exact source alongside its fingerprint; even a hash collision
@@ -1095,7 +1096,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.maskCompatibleRear=false;
     cache.headsetLeft=cache.headsetReceipt=false;
     cache.backpackVariantApproxSides=0;
-    cache.backpackReceipt=cache.backpackApproxCaps=false;
+    cache.backpackReceipt=cache.backpackApproxCaps=cache.backpackPaintedWalls=false;
     cache.approximateColorRoles = cache.borrowedGarmentRoles = cache.approximateOpacityRoles = {};
     cache.neutralEye=NativeIris::None;
     cache.detailedEyeSides={};
@@ -1662,13 +1663,15 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                     return views.decode(views.offset(*hint,d),32*32,bytes)&&fingerprint32(bytes.data())==h;
                 return false;
             };
-            const auto approx=CharacterHeadwearNeutral::alternate(proof,t.rgba.data(),side,decodeExact,decoded);
+            const auto approx=CharacterHeadwearNeutral::alternate(proof,t.rgba.data(),side,decodeExact,decoded,layers[n].tint);
             if(approx.valid) {
                 if(approx.colorApproximate)layers[n].approximateColorSides|=uint8_t(1u<<side);
                 if(approx.alphaApproximate)layers[n].approximateOpacitySides|=uint8_t(1u<<side);
-                if(role==Role::Headwear||potentialIrisCover(layers[n],t))
-                    layers[n].unprovenEyeSides|=uint8_t(1u<<side);
-                layers[n].unresolvedAlternateSides|=uint8_t(1u<<side);
+                if(!approx.exactThroughTint) {
+                    if(role==Role::Headwear||potentialIrisCover(layers[n],t))
+                        layers[n].unprovenEyeSides|=uint8_t(1u<<side);
+                    layers[n].unresolvedAlternateSides|=uint8_t(1u<<side);
+                }
                 out=decoded.data();
                 return true;
             }
@@ -1799,9 +1802,21 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     // A rejected accessory trial must not leave those flags in stock retry.
     std::vector<Input> beforeHeadsetTrial;
     if(headsetLayer!=layers.size())beforeHeadsetTrial=layers;
+    // New overprints require the same native actor/anchor AND complete exact
+    // source art. Existing ambiguous Messenger and extra-layer recipes keep
+    // their previous strict decision; never infer a hidden mask or bag.
+    FlatSurfacePaint bagPaint;
+    bagPaint.layer=backpackLayer;
+    bool traceBagPaint=backpackLayer<layers.size()&&!backpackMaterial.match.approximateSides&&
+        !cache.hasExtras&&!faceExtrasUncertain;
+    for(size_t n=backpackLayer;traceBagPaint&&n<layers.size();++n) {
+        const auto &r=sprites[entries[nativeOrder[n]]];
+        traceBagPaint=r.anchor.icon==base.anchor.icon&&r.x==base.anchor.x&&r.y==base.anchor.y&&
+            field<uint64_t>(r.data,0xc)==field<uint64_t>(base.data,0xc);
+    }
     auto makeAtlas=[&] {
         strictShellFailure=presetFailure=garmentFailure=false;
-        return buildAtlas(layers,resolveHair,atlas)&&
+        return buildAtlas(layers,resolveHair,atlas,traceBagPaint?&bagPaint:nullptr)&&
             atlas.rgba.size()==size_t(characterAtlasWidth)*characterAtlasHeight*4;
     };
     bool validAtlas=makeAtlas();
@@ -1945,7 +1960,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         if (!(atlas.roles & bit(garmentRoles[n]))) continue;
         const auto k = garmentKinds[n];
         const auto role = garmentRoles[n];
-        auto profile = CharacterClothing::profile(k,atlas,atlas.presetCuts[static_cast<unsigned>(role)]);
+        auto profile = CharacterClothing::profile(k,atlas,atlas.presetCuts[static_cast<unsigned>(role)],&characterGarmentMeshes);
         if (!profile.supported)
             return refuse(k == K::Headwear || k == K::Control ? Result::ExactShell :
                           (cache.presetRoles & bit(role) ? Result::PresetProof : Result::Atlas),
@@ -1965,12 +1980,13 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         cache.maskCompatibleRear=maskMaterial.compatibleRear;
     }
     if(backpackLayer!=layers.size()) {
+        cache.backpackPaintedWalls=CharacterBackpack::separateFlatPaint(atlas,backpackMaterial.frames,bagPaint);
         cache.backpackFaces=CharacterBackpack::fittedGeometry(atlas,backpackMaterial.frames,
             backpackMaterial.match.shape,cache.garmentProfiles);
         if(cache.backpackFaces.empty())
             return refuse(Result::ExactShell,{Gate::ShellProfile});
         cache.backpackApproxCaps=std::any_of(cache.backpackFaces.begin(),cache.backpackFaces.end(),
-            [](const CharacterModel::Face&f){return f.p[0].z==f.p[1].z&&f.p[1].z==f.p[2].z&&f.p[2].z==f.p[3].z;});
+            CharacterBackpack::capFace);
     }
     std::vector<unsigned char> drapeBacking;
     if(!CharacterClothing::backBalloonDrape(atlas,cache.garmentProfiles[unsigned(K::Uniform)],
@@ -3248,9 +3264,11 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
         for(const auto&face:actor.headsetFaces)emit(face);
     }
     if(actor.roles&CharacterLayers::bit(Role::Backpack)) {
-        row=CharacterLayers::backpackRow;
         for(const auto&face:actor.backpackFaces)
-            if(parts&CharacterModel::bit(face.part))emit(face);
+            if(parts&CharacterModel::bit(face.part)) {
+                row=CharacterBackpack::surfaceRow(face,actor.backpackPaintedWalls);
+                emit(face);
+            }
     }
     if (actor.roles & CharacterLayers::bit(Role::Hair)) {
         row = CharacterLayers::row(Role::Hair);

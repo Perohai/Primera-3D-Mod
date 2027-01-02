@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 #include "character_backpack.h"
+#include "check_backpack_overprint.h"
 
 // Synthetic material/layout/geometry regression; exact pinned positive
 // source receipt and runtime projection tests are exercised by the separate
 // pinned-accessory QA. No raw game assets in this portable test.
 static void checkCharacterBackpack() {
+    checkBackpackOverprint();
     using namespace CharacterLayers;
     static_assert(unsigned(Role::Control)==13 && unsigned(Role::Backpack)==14 && unsigned(Role::Headset)==15 && unsigned(Role::Mask)==16,
                   "append accessory roles without renumbering existing source catalog");

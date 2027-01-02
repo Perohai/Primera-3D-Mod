@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace CharacterClothing {
@@ -191,6 +192,26 @@ void emit(Kind kind, CharacterModel::Mask parts, Emit &&callback) {
 struct Span {
     uint8_t left = 32, right = 0, count = 0;
     constexpr bool visible() const { return left < right && count; }
+    constexpr bool operator==(const Span &s) const { return left==s.left && right==s.right && count==s.count; }
+};
+
+// A built mesh may be shared, but a later coat/balloon interaction must not
+// append faces to any other actor's mesh or to the cached prototype.
+class GarmentFaces {
+    using Storage=std::vector<CharacterModel::Face>;
+    std::shared_ptr<Storage> data_;
+    const Storage &read() const { static const Storage empty; return data_?*data_:empty; }
+public:
+    auto begin() const { return read().cbegin(); }
+    auto end() const { return read().cend(); }
+    auto size() const { return read().size(); }
+    bool empty() const { return read().empty(); }
+    const CharacterModel::Face &operator[](std::size_t i) const { return read()[i]; }
+    void push_back(const CharacterModel::Face &f) {
+        if(!data_) data_=std::make_shared<Storage>();
+        else if(!data_.unique()) data_=std::make_shared<Storage>(*data_);
+        data_->push_back(f);
+    }
 };
 struct Profile {
     bool valid = false, supported = false;
@@ -205,10 +226,38 @@ struct Profile {
     std::array<std::array<uint32_t,4>,CharacterLayers::regionCount> covered{};
     // Geometry is built once on atlas cache miss; each camera frame merely
     // walks immutable faces and filters the positively known body part mask.
-    std::vector<CharacterModel::Face> faces;
+    GarmentFaces faces;
     unsigned drapedFaces=0; // source-opaque outer patches over enlarged uniform
 };
 inline void prepare(Profile &p, Kind kind);
+
+// Owned by the renderer that owns its appearance cache. Bounded, no process-
+// wide TLS and no lock on the draw path. Compare the actual masks (not a
+// fingerprint). Only positive, supported cut geometry can enter. A source
+// frame, palette, reconstructed RGBA, actor ID or picking ID never enters.
+class PresetMeshCache {
+    struct Entry { Kind kind=Kind::Unknown; Profile shape; };
+    std::array<Entry,16> entries_{};
+    unsigned next_=0;
+public:
+    bool reuse(Kind k,Profile &p) const {
+        if(!p.supported || p.cut==CharacterPresets::Cut::None) return false;
+        for(const auto &e:entries_) {
+            const auto &s=e.shape;
+            if(k!=e.kind || !s.supported || s.cut!=p.cut || s.sides!=p.sides ||
+               s.top!=p.top || s.bottom!=p.bottom || s.opaque!=p.opaque ||
+               s.visible!=p.visible || s.covered!=p.covered || s.spans!=p.spans) continue;
+            p.faces=s.faces;
+            return true;
+        }
+        return false;
+    }
+    void remember(Kind k,const Profile &p) {
+        if(!p.supported || p.cut==CharacterPresets::Cut::None || p.drapedFaces || p.faces.empty())return;
+        entries_[next_]={k,p};
+        next_=(next_+1u)%unsigned(entries_.size());
+    }
+};
 
 inline CharacterLayers::Role role(Kind k) {
     using R = CharacterLayers::Role;
@@ -290,7 +339,8 @@ inline bool supportedBalloonUniform(const Profile&p) {
 }
 
 inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
-                       CharacterPresets::Cut cut = CharacterPresets::Cut::None) {
+                       CharacterPresets::Cut cut = CharacterPresets::Cut::None,
+                       PresetMeshCache *meshCache=nullptr) {
     using namespace CharacterLayers;
     Profile p;
     const auto r = CharacterClothing::role(kind);
@@ -370,7 +420,10 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
     if(p.cut==C::Skirt && !supportedShortSkirt(p))p.supported=false;
     if(p.cut==C::OversizedShoes&&!supportedOversizedShoes(p))p.supported=false;
     if(p.cut==C::BalloonUniform&&!supportedBalloonUniform(p))p.supported=false;
-    if(p.supported)prepare(p,kind);
+    if(p.supported && !(meshCache && meshCache->reuse(kind,p))) {
+        prepare(p,kind);
+        if(meshCache)meshCache->remember(kind,p);
+    }
     return p;
 }
 

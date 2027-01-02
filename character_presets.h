@@ -30,6 +30,12 @@ struct Match {
     // The received raw bytes are exact, hidden opacity is NOT exact.
     uint16_t boundedFit=0;
     uint8_t approximateOpacitySides=0;
+    // Only the symbolic-material route sets colorRecipe. Even a recognized
+    // cut may have unobservable ink on an unseen side. These bits say which
+    // complete cardinal *outputs* are proven, not that we know every RGB
+    // palette input. An incomplete match is not drawable as a 4-view atlas.
+    bool colorRecipe=false;
+    uint8_t materialSides=0;
     explicit operator bool() const { return status==Status::Valid && cut!=Cut::None && group && mask; }
 };
 namespace Catalog {
@@ -64,6 +70,10 @@ inline constexpr FixedPalette fixedPalettes[]={{}};
 #ifndef PRIMERA_BOUNDED_FIT_PALETTES
 inline constexpr FitMask fitMasks[]={{}};
 inline constexpr BoundedPalette boundedPalettes[]={{}};
+#endif
+#ifndef PRIMERA_COLOR_RECIPES
+inline constexpr Entry colorEntries[]={{0,0,0}},colorGuards[]={{0,0,0}};
+inline constexpr uint64_t colorAlphaVeto[]={0},colorRawVeto[]={0};
 #endif
 }
 namespace detail {
@@ -199,7 +209,8 @@ inline Match matchCore(const unsigned char *rgba,unsigned w,unsigned h,unsigned 
 // tint sampled from the visible outfit. The renderer keeps the received side
 // directly (including its transparency) and applies live tint/matrix normally.
 inline bool alternate(const Match &m,unsigned side,unsigned char *rgba) {
-    if(!m || !rgba || side>=4 || m.group>=std::size(Catalog::groups)) return false;
+    if(!m || !rgba || side>=4 || m.group>=std::size(Catalog::groups) ||
+       (m.colorRecipe && (m.materialSides!=15u || m.boundedFit || m.approximateOpacitySides))) return false;
     const auto &g=Catalog::groups[m.group];
     if(g.cut!=m.cut || g.role!=m.role || g.count>maxExpressions) return false;
     const auto frame=g.frame[side];
@@ -342,6 +353,28 @@ inline Match boundedAuthored(const unsigned char *rgba,unsigned w,unsigned h,uns
 }
 
 
+} // namespace CharacterPresets
+#include "character_gags_material.h"
+namespace CharacterPresets {
+
+// For a consumer that can prove it needs only this exact local cardinal (e.g.
+// a material inspection tool). Does not make an incomplete match drawable as
+// an orbitable body. In particular the live alpha/occlusion/picking path must
+// still use alternate(), which requires an entire proven turnaround.
+inline bool knownMaterialSide(const Match &m,unsigned side,unsigned char *rgba) {
+    if(!m.colorRecipe || !m.candidate || !rgba || side>=4 || !(m.materialSides&(1u<<side)) ||
+       !m.group || m.group>=std::size(Catalog::groups) || m.boundedFit || m.approximateOpacitySides ||
+       (m.status!=Status::Incomplete && m.status!=Status::Valid))return false;
+    const auto &g=Catalog::groups[m.group];const auto f=g.frame[side];
+    if(m.cut==Cut::None || g.cut!=m.cut || g.role!=m.role || g.count>maxExpressions ||
+       f.count>1024 || size_t(f.offset)+f.count>std::size(Catalog::pixels))return false;
+    for(unsigned n=0;n<f.count;++n) {
+        const auto p=Catalog::pixels[f.offset+n];if(p.pos>=1024 || p.expr>=g.count)return false;
+    }
+    detail::MaterialFrame frame;detail::renderMaterial(g,side,m.colors,frame);
+    std::memcpy(rgba,frame.data(),frame.size());return true;
+}
+
 // Call only after positively identifying an upright native human, on the
 // received raw texture before live tint/matrix. A successful single view
 // MUST NOT switch to a flat native sprite just because the actor turns on
@@ -352,6 +385,7 @@ inline Match boundedAuthored(const unsigned char *rgba,unsigned w,unsigned h,uns
 inline Match match(const unsigned char *rgba,unsigned w,unsigned h,unsigned nativeSide=4) {
     if(auto exact=fixedAuthored(rgba,w,h,nativeSide))return exact;
     if(auto bounded=boundedAuthored(rgba,w,h,nativeSide);bounded.candidate)return bounded;
+    if(auto certified=detail::colorMatch(rgba,w,h,nativeSide);certified.candidate)return certified;
     Match result=detail::matchCore(rgba,w,h,nativeSide);
     if(!result) return result;
     std::array<unsigned char,4096> rendered{};

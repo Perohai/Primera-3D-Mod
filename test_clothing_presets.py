@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import compile_clothing_presets as presets
+import gags_source_recipes as recipes
 
 ASSETS = None
 
@@ -21,6 +22,70 @@ def image(*entries):
 
 
 class PresetSourceTests(unittest.TestCase):
+    def test_source_stack_keeps_channel_id_order_and_fixed_detail(self):
+        nodes=[{'type':'icon_state','icon_state':'back','blend_mode':'overlay','color_ids':[4]},
+               {'type':'icon_state','icon_state':'trim','blend_mode':'overlay'},
+               {'type':'icon_state','icon_state':'front','blend_mode':'overlay','color_ids':[1]}]
+        self.assertEqual(recipes.simple_layers(nodes),(('back',4),('trim',0),('front',1)))
+        for bad in ({'blend_mode':'or'},{'type':'reference'},{'color_ids':[1,2]},
+                    {'color_ids':[True]},{'rotate':90}):
+            self.assertIsNone(recipes.simple_layers([{**nodes[0],**bad}]))
+        self.assertIsNone(recipes.simple_layers([[nodes[0]]])) # no fake flattening
+
+    def test_unknown_blend_and_alpha_cannot_become_positive(self):
+        a=image((8,255,231,79,127),(9,255,231,79,255))
+        base={'x':(1,1,[a])}
+        node={'type':'icon_state','icon_state':'x','blend_mode':'overlay','color_ids':[1]}
+        self.assertIsNone(recipes._regular_stack(base,[node]))
+        self.assertIsNone(recipes._regular_stack(base,[{**node,'blend_mode':'subtract'}]))
+        # Identical source inputs must generate identical outputs even for
+        # an unknown mixture. A target splitting the pair is impossible.
+        raw=image((8,64,32,12,255),(9,64,32,12,255))
+        split=bytearray(1024); split[8]=255
+        both=bytearray(split); both[9]=255
+        targets={recipes.mask_bits(bytes(a)):bytes(a) for a in (split,both)}
+        guards=dict(recipes._equality_guard([raw],None,targets))
+        self.assertNotIn(recipes.mask_bits(bytes(split)),guards)
+        self.assertEqual(guards[recipes.mask_bits(bytes(both))],
+                         ((8,(1,255,255,255)),(9,(1,255,255,255))))
+
+    def test_transparent_or_partly_backed_slot_is_a_guard_not_a_colour(self):
+        bottom=image((1,179,45,46,255),(2,65,52,100,255))
+        patch=image((2,243,198,160,255))
+        layers=(((bottom,)*4,1),((patch,)*4,2))
+        observed=recipes.mask_bits(bottom[3::4])
+        guards=set(recipes.projected_guards(layers,0,None,observed,True))
+        # Slot 1 has an exclusive opaque pixel; slot 2 may be transparent,
+        # partially blended or opaque. Uncertain RGB at p2 is never asserted.
+        self.assertIn(((1,(1,179,45,46)),),guards)
+        self.assertIn(((1,(1,179,45,46)),(2,(1,65,52,100))),guards)
+        self.assertNotIn(((1,(1,179,45,46)),(2,(2,243,198,160))),guards)
+        # No unknown alpha when each visible slot has exclusive support.
+        separate=image((4,7,8,9,255))
+        stack=(((bottom,)*4,1),((separate,)*4,2))
+        self.assertFalse(list(recipes.projected_guards(stack,0,None,observed|recipes.mask_bits(separate[3::4]),True)))
+
+    def test_material_palette_uses_floor_and_does_not_change_fixed_pixels(self):
+        # Asymmetric source RGB (not a recolored grayscale luminance) and a
+        # one-byte palette delta chosen so one channel changes exactly at floor.
+        base=image((1,211,143,255,255),(5,79,101,151,255))
+        detail=image((5,17,63,139,255))
+        stack=(((base,)*4,1),((detail,)*4,0))
+        group=recipes.group_from_rows(3,'Uniform',tuple(recipes.pixel_rows(stack,d,None) for d in range(4)),'test')
+        def calc(rgb):
+            c=int.from_bytes(bytes(rgb),'little')
+            return presets.source_rgba(group,[c])
+        grey,near,blue=map(calc,((179,179,179),(179,179,180),(101,184,229)))
+        self.assertEqual(grey[0][4:8],bytes((148,100,179,255)))
+        self.assertEqual(near[0][4:8],bytes((148,100,180,255)))
+        self.assertEqual(blue[0][4:8],bytes((83,103,229,255)))
+        for all_dirs in [grey,near,blue]:
+            self.assertTrue(all(r[20:24]==bytes((17,63,139,255)) and r[3::4]==base[3::4] for r in all_dirs))
+        self.assertEqual(calc((179,179,179)),grey)
+
+    def test_missing_inventory_has_no_positive_override(self):
+        self.assertEqual(recipes.collect_color(Path('absent'),[],inventory_ok=False)[:5],([],[],[],set(),set()))
+
     def test_order_and_direction_are_symbolic_not_guessed(self):
         base=image((1,230,220,210,255),(9,100,90,80,255))
         east=image((2,230,220,210,255))
@@ -175,6 +240,18 @@ class PresetSourceTests(unittest.TestCase):
         self.check_corpus()
 
     def check_corpus(self):
+        registry,payload,digest=recipes.load_sources(ASSETS)
+        self.assertEqual(digest,recipes.REGISTRY_PIN)
+        self.assertGreater(len(registry),450)
+        self.assertEqual(registry['sneakers/worn'][1],registry['sneakers'][1]) # inherited JSON, new DMI
+        self.assertNotEqual(registry['sneakers/worn'][0],registry['sneakers'][0])
+        for (key,state),expected in [(('jumpsuit/worn','jumpsuit'),(1,0)),
+                                    (('sneakers/worn','sneakers'),(1,2)),
+                                    (('jeans/worn','jeans'),(1,2,3)),
+                                    (('labcoat/worn','labcoat_job'),(1,2,3,4))]:
+            self.assertEqual(tuple(slot for _,slot in recipes.simple_layers(payload[registry[key][1]][state])),expected)
+        self.assertEqual(recipes.item_fit(ASSETS,recipes.PILOT['jumpsuit/worn','jumpsuit'][2]),'female_full')
+        self.assertEqual(recipes.item_fit(ASSETS,recipes.PILOT['jeans/worn','jeans'][2]),'native')
         self.check_geometry_reference()
         groups,raw,alpha,stats=presets.collect(ASSETS)
         self.assertTrue(stats['source_guard'])

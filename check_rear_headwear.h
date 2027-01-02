@@ -9,8 +9,49 @@ static bool rearHeadwearBytes(const DirectionalViews::Index&views,uint64_t key,s
  for(unsigned d=0;d<q->dirs;++d)if(q->mask&(1u<<d))return views.decode(views.offset(*q,d),1024,out);
  return false;
 }
+// Distinguish a first-registry raw role conflict from a known shell with an
+// ambiguous hidden visor, and from a valid material with no supported mesh.
+// No relaxed classifier or guessed visor is an acceptable fix.
+static void checkTintedHeadwearProof(){
+ using namespace CharacterHeadwearNeutral;
+ constexpr uint64_t ninja=0x7f1a98fa99461b58ull,riot=0xfec57d5ba36b177eull,bio=0xa49d8bb8ea5c2711ull;
+ assert(!find(ninja,32,32,1)&&!find(riot,32,32,1));
+#ifdef PRIMERA_TINT_HEADWEAR_PROOF
+ assert(CharacterLayers::classify(ninja,32,32).role==CharacterLayers::Role::Unknown);
+ const auto riotHint=CharacterLayers::classify(riot,32,32);
+ assert(riotHint.role==CharacterLayers::Role::Headwear&&riotHint.mask==2);
+ assert(CharacterLayers::expectedViewHash(riotHint,0)==CharacterLayers::ambiguousView);
+ const auto p=find(bio,32,32,1);assert(p&&p.exactTintOnly);
+ const auto &index=DirectionalViews::index();
+ auto decode=[&](uint64_t h,std::vector<unsigned char>&v){return rearHeadwearBytes(index,h,v);};
+ std::vector<unsigned char> native;assert(decode(bio,native));
+ // Five actual static DMI sources, sorted by source declaration; these are
+ // checks, not runtime identities or a fixed list needed to support a tint.
+ constexpr uint64_t other[][3]={
+  {0xbd2562878e496fe0ull,0x2de4a0ab94ed1f81ull,0x4db9059e413f569dull},
+  {0xe1d0fc079e695c68ull,0x5d2bb99172fd970full,0x0f6cd0358d3d6b5bull},
+  {0xea45fd45a188514cull,0x0893c5cb3e75e857ull,0x3ce0f7d6edf52467ull},
+  {0x863fdd429819eecaull,0x0286f02ff42f7575ull,0x164f55c1a5de5e41ull},
+  {0x0a8dfa86a0050edeull,0x1f9fb29258d3ca04ull,0x3eb963c316dc56f0ull}};
+ constexpr unsigned dirs[]{0,2,3};
+ for(unsigned j=0;j<3;++j){
+  const auto side=dirs[j];std::vector<unsigned char> out{81};
+  assert(!alternate(p,native.data(),side,decode,out,0xffffffffu).valid&&out==std::vector<unsigned char>{81});
+  assert(!alternate(p,native.data(),side,decode,out,0x00000000u).valid);
+  const auto r=alternate(p,native.data(),side,decode,out,0xff000000u);
+  assert(r.valid&&r.exactThroughTint&&!r.colorApproximate&&!r.alphaApproximate);
+  for(const auto&candidate:other){
+   std::vector<unsigned char> actual;assert(decode(candidate[j],actual));
+   for(unsigned i=0;i<4096;i+=4)assert(out[i+3]==actual[i+3]);
+  }
+ }
+#else
+ assert(!find(bio,32,32,1));
+#endif
+}
 static void checkRearHeadwearProof(){
  using namespace CharacterHeadwearNeutral;
+ checkTintedHeadwearProof();
  // Asset-free or changed source corpus must remain fail-closed, not a
  // positive proof. Full pinned build should contain exactly three keys.
  unsigned count=0;

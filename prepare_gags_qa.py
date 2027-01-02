@@ -250,6 +250,12 @@ def prepare(root:Path,repo:Path,output:Path,plan:Path):
                       'known_exact':bool(meta.get('known_exact')),'gags_mode':mode,
                       'tinted_hashes':meta.get('tinted_hashes',meta.get('alternate_hashes')),
                       'mutation':mutation_name,'layers':[x[4] for x in layers],'omitted_blank':[]})
+    # Pin the source of the old adversarial/tint/facing controls. Extending
+    # coverage earlier in the list must not replace their actual pixel inputs.
+    chosen=[(r['key'],item['name'],item['fixture_controls_side']) for r in catalog
+            for item in r['palettes'] if 'fixture_controls_side' in item]
+    if len(chosen)>1 or any(type(x[2]) is not int or not 0<=x[2]<4 for x in chosen):
+        raise ValueError('Expected at most one valid native control source')
     first=None
     for recipe in catalog:
         icon,config,state,role,cut=(recipe[x] for x in ('icon','config','state','role','cut'))
@@ -265,6 +271,12 @@ def prepare(root:Path,repo:Path,output:Path,plan:Path):
                         known_exact=item.get('known_exact',False),
                         alternate_hashes=[f'{distinct_hash(x):016x}' for x in rendered])
             expected_spec=item.get('expect',False)
+            if 'required_native_sides' in item:
+                sides=item['required_native_sides']
+                if (not isinstance(expected_spec,list) or len(expected_spec)!=4 or
+                    not isinstance(sides,list) or not sides or sides!=[d for d in range(4) if expected_spec[d]]):
+                    raise ValueError(f'Partial native-side specification differs from the plan: {key}:{name}')
+                meta['required_native_sides']=sides
             row={'key':key,'variant':name,**meta,'expected_model':expected_spec,
                  'independent_reference_equivalence':[bool(template and all_alternates(template,rendered,d)) for d in range(4)]}
             audit.append(row)
@@ -278,10 +290,12 @@ def prepare(root:Path,repo:Path,output:Path,plan:Path):
                 if not any(rendered[side][3::4]):continue
                 bench='-bench' if item.get('bench_side')==side else ''
                 add(f'gags-{role.lower()}-{key}-{name}{bench}',side,rendered[side],side_meta,expected)
-                if expected and first is None and not known and cuts[side]!='None' and side_meta['proof_status']!='authored-fixed':
+                selected=not chosen or chosen[0]==(recipe['key'],item['name'],side)
+                if selected and expected and first is None and not known and cuts[side]!='None' and side_meta['proof_status']!='authored-fixed':
                     first=(role,key,rendered,dict(side_meta),side)
     # Reproducible non-source mutations are explicitly robustness-only,
     # while ordinary palette variants above are actual pinned source recipes.
+    if chosen and first is None:raise ValueError('Pinned adversarial control is not a positive native source')
     if first:
         role,key,rendered,meta,side=first
         for bad in ('hole','split','fractional'):

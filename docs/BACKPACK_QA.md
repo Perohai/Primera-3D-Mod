@@ -5,6 +5,8 @@ This is a material/mesh for known worn artwork, not an outfit, job or inventory
 lookup. The code never selects a hidden actual equipment identity. No server
 changes, client installation, native GPU or live-session PASS is asserted here.
 
+Exact overprints from a later flat layer and their independent renderer checks are documented in [BACKPACK_SURFACE_PAINT.md](BACKPACK_SURFACE_PAINT.md).
+
 ## Source receipts and fail-closed gate
 
 Source: `icons/mob/clothing/back/backpack.dmi`. The separate material is limited
