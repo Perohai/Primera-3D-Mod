@@ -806,10 +806,10 @@
         "colors": "#EEEEEE#EE8E2E#222227#D8D39C",
         "dm_source": "code/modules/clothing/under/costume.dm",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -818,16 +818,21 @@
           false
         ],
         "expected_cuts": [
+          "Uniform",
           "None",
-          "None",
-          "None",
-          "None"
+          "Uniform",
+          "Uniform"
         ],
         "proof_status": [
+          "proved-source-material",
           "veto",
-          "veto",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       },
       {
@@ -835,10 +840,10 @@
         "colors": "#EEEEEE#CBDBFC#17171B#222227",
         "dm_source": "code/modules/clothing/under/costume.dm",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -847,16 +852,21 @@
           false
         ],
         "expected_cuts": [
+          "Uniform",
           "None",
-          "None",
-          "None",
-          "None"
+          "Uniform",
+          "Uniform"
         ],
         "proof_status": [
+          "proved-source-material",
           "veto",
-          "veto",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       },
       {
@@ -864,10 +874,10 @@
         "colors": "#EEEEEE#CBDBFC#17171B#2B65A8",
         "dm_source": "code/modules/clothing/under/jobs/civilian/civilian.dm",
         "expect": [
+          true,
           false,
-          false,
-          false,
-          false
+          true,
+          true
         ],
         "known_exact": [
           false,
@@ -876,16 +886,21 @@
           false
         ],
         "expected_cuts": [
+          "Uniform",
           "None",
-          "None",
-          "None",
-          "None"
+          "Uniform",
+          "Uniform"
         ],
         "proof_status": [
+          "proved-source-material",
           "veto",
-          "veto",
-          "veto",
-          "veto"
+          "proved-source-material",
+          "proved-source-material"
+        ],
+        "required_native_sides": [
+          0,
+          2,
+          3
         ]
       }
     ]

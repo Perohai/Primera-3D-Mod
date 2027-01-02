@@ -160,7 +160,7 @@ def parse_rows(rows,key,expected):
 
 def finish(suite,m,cases,issues,output,**extra):
     breakdown={}
-    for key in FAMILIES:
+    for key in sorted({source['family'] for source in m['cases'].values()}):
         family={n:r for n,r in cases.items() if m['cases'][n]['family']==key}
         breakdown[key]={'accepted':sum(r['accepted'] for r in family.values()),'total':len(family)}
     obj={'suite':suite,'source_sha256':m['source_sha256'],'mannequin_sha256':m['mannequin_sha256'],
@@ -221,7 +221,7 @@ def cpu(catalog,fixtures,output,cxx,require_pilot=False):
            build_sources={p:SHA((catalog/p).read_bytes()) for p in ('character_presets.h','character_gags_material.h',
                          'character_preset_types.h','clothing_presets.generated.h') if (catalog/p).is_file()},
            status_counts=dict(Counter(str(r['status']) for r in cases.values())),
-           recognized_by_family={key:sum(bool(rec['recipe']) for n,rec in cases.items() if m['cases'][n]['family']==key) for key in FAMILIES},
+           recognized_by_family={key:sum(bool(rec['recipe']) for n,rec in cases.items() if m['cases'][n]['family']==key) for key in sorted({source['family'] for source in m['cases'].values()})},
            bounded_extra_sides=sum(int(row['bounded_extra']).bit_count() for row in cases.values()),
            hint_accepted=sum(int(all_rows[n,'hint']['accepted']) for n in m['cases']))
 
@@ -264,11 +264,11 @@ def gpu(fixtures,render,output,matcher=None,require_pilot=False):
         if material:
             if not model or not r['faces'] or not r['geometry_hash'] or r['native_mismatch']:
                 issues.append([n,'preset mesh/native material not preserved'])
-            shapes[source['family'],source['fit'],d].add((r['cut'],r['geometry_hash'],r['faces']))
+            shapes[source['family'],source.get('stage','uniform'),source['fit'],d].add((r['cut'],r['geometry_hash'],r['faces']))
         rec={'accepted':model,'material':int(material),'geometry':r['geometry_hash'],'faces':r['faces'],
              'reason':int(visible[0]['reason']),'cut':r['cut'],'native_mismatch':r['native_mismatch'] if material else None,
              'proof_sides':sum(bool(r['proof_'+s])<<i for i,s in enumerate(DIRECTIONS))}
-        cyc=(source['family'],source['fit'],source['palette'],d)
+        cyc=(source['family'],source.get('stage','uniform'),source['fit'],source['palette'],d)
         if cycles.setdefault(cyc,rec)!=rec:issues.append([n,'actor/colour return changed result'])
         if require_pilot and source['family']!='labcoat':
             need=pilot_contract(source,{'accepted':int(bool(model) and material),'recipe':0,'material_sides':0})

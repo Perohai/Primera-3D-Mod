@@ -45,13 +45,27 @@ int main(int argc,char**argv) {
         constexpr const char* maskNames[]={"clown","cards","sexyclown","joker","rainbow"};
         constexpr const char* bagNames[]={"backpack","satchel-norm","satchel-leather","duffel",
             "messenger","messenger_clown","messenger_hydroponics","backpack-clown","duffel-clown"};
-        std::cout<<"bag_group\tnative\tmask\told\tnew\tstrokes\tfaces\tmatched_controls\trow_policy\n";
+        std::cout<<"bag_group\tnative\tmask\told\tstage1\tnew\tstrokes\tfaces\tmatched_controls\trow_policy\n";
         for(unsigned group:{0u,1u,2u,3u,4u,5u,7u,8u})for(unsigned native=0;native<4;++native){
             // Hydro is decoded as a possible Messenger alternative, not a
             // ninth fixture in the original eight-bag clown wardrobe plan.
             const Receipt receipt{32,32,native,126,1,0,0,0xffffffffu,false,true,true,bags[group][native].data()};
             PreparedMaterial material;
             check(prepareMaterial(receipt,decode,material),"source receipt refused");
+            if(material.match.approximateSides){
+                check(material.match.kind==CharacterBackpack::Kind::MessengerConsensus && material.paintOwners(),
+                      "bounded material without candidate-local proof");
+                // Derive every bit independently from raw candidate frames.
+                // The union values themselves are not proof of ownership.
+                for(unsigned d=0;d<4;++d)for(unsigned j=0;j<1024;++j){
+                    const auto*a=bags[4][d].data()+4*j;
+                    const auto*b=bags[5][d].data()+4*j;
+                    const auto*c=bags[6][d].data()+4*j;
+                    const bool common=a[3]==255&&std::equal(a,a+4,b)&&std::equal(a,a+4,c);
+                    check(bool(material.commonOwners[d][j/32]&(uint32_t(1)<<(j%32)))==common,
+                          "common owner bitmap did not match exact raw candidates");
+                }
+            }else check(!material.paintOwners(),"exact source receipt incorrectly marked bounded");
             auto layers=base;
             layers.push_back({{Role::Backpack,Region::None,static_cast<uint8_t>(1u<<native)}});
             const size_t bagLayer=layers.size()-1;
@@ -77,10 +91,13 @@ int main(int argc,char**argv) {
                 check(!confirmed.empty(),"missing original geometry");
                 auto candidate=layers;candidate.push_back({hint});
                 FlatSurfacePaint paint;paint.layer=bagLayer;
-                check(buildAtlas(candidate,resolve,shown,material.match.approximateSides?nullptr:&paint),
-                      "layered atlas");
+                paint.commonOwners=material.paintOwners();
+                check(buildAtlas(candidate,resolve,shown,&paint),"layered atlas");
                 const auto before=fittedGeometry(shown,material.frames,material.match.shape,profiles);
                 const bool split=separateFlatPaint(shown,material.frames,paint);
+                // Stage 1 allowed only fully exact bags to split. Its
+                // raw-fit path for already bounded bags stayed unmodified.
+                const bool stage1=!before.empty()||(!material.match.approximateSides&&split);
                 const auto after=fittedGeometry(shown,material.frames,material.match.shape,profiles);
 
                 if(!after.empty()){
@@ -103,10 +120,11 @@ int main(int argc,char**argv) {
                         }
                     }
                 }
-                check(before.empty()||!after.empty(),"previously compatible geometry lost");
+                check(!stage1||!after.empty(),"previously compatible geometry lost");
                 std::cout<<bagNames[group]<<'\t'<<"snew"[native]<<'\t'<<maskNames[mask]<<'\t'
-                         <<!before.empty()<<'\t'<<!after.empty()<<'\t'<<paint.strokes.size()<<'\t'
-                         <<after.size()<<'\t'<<after.size()<<'\t'<<(split?"exact-overprint":
+                         <<!before.empty()<<'\t'<<stage1<<'\t'<<!after.empty()<<'\t'<<paint.strokes.size()<<'\t'
+                         <<after.size()<<'\t'<<after.size()<<'\t'<<(split?(material.match.approximateSides?
+                            "common-owner-overprint":"exact-overprint"):
                             material.match.approximateSides?"bounded-no-split":"unchanged")<<'\n';
             }
         }

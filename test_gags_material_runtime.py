@@ -72,8 +72,18 @@ def build_test_table():
         reverse[2][d].reverse()  # equivalent art, different expression and pixel indices
     wrong_role = make(750, [[1]]*4)
     make(750, [[1]]*4, 'Jacket', 4)
+    buttondown = make(820, [[1, 2, 3, 4], [1, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4]])
+    # Source-shaped regression: the belt buckle occupies one texel in
+    # S/E/W, always with the same non-white base. Its original input hue can
+    # be quantized/ambiguous, but the exact shaded output is observable.
+    # North omits this slot entirely and must never guess that pigment.
+    for d in (SOUTH, EAST, WEST):
+        frame = buttondown[2][d]
+        slot2 = [p for p, e in frame if e[0] == 2]
+        frame[:] = [(p, e) for p, e in frame if e[0] != 2]
+        frame.append((slot2[0], (2, 238, 238, 238)))
     actual = dict(j=jumpsuit, f=fitted, s=shoes, t=jeans, l=labcoat, g=guarded,
-                  r=raw_guard, h=hard_guard, a=alias, e=equivalent, o=wrong_role)
+                  r=raw_guard, h=hard_guard, a=alias, e=equivalent, o=wrong_role, b=buttondown)
     alpha = lambda g, d: fnv(rendered(g, BASE)[d][3::4])
     # Only ONE necessary texel for a whole same-alpha negative overlay.
     # If it is compatible, all other received pixels give no further evidence.
@@ -175,6 +185,18 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual([a!=b for a,b in zip(old,new)],[False,True,False,False])
         self.run_cases([('l',pal,d,lambda a:None,4,0,2,2 if d==1 else 13)
                         for pal in [BASE,x,BASE] for d in [1,0,2,3]])
+
+    def test_quantized_buckle_observed_or_hidden(self):
+        # 238*(15)/255 == 238*(16)/255 == 14. Recover exact shaded
+        # material without committing to the original, ambiguous input.
+        a=list(BASE);a[1]=(15,15,15)
+        b=list(a);b[1]=(16,16,16)
+        c=list(a);c[1]=(101,184,229)
+        self.assertEqual(rendered(self.groups['b'],a),rendered(self.groups['b'],b))
+        fa,fc=rendered(self.groups['b'],a),rendered(self.groups['b'],c)
+        self.assertEqual([x!=y for x,y in zip(fa,fc)],[True,False,True,True])
+        self.run_cases([('b',pal,d,lambda a:None,4,d!=NORTH,2 if d==NORTH else 3,2 if d==NORTH else 15)
+                        for pal in (a,b,c,a) for d in (SOUTH,NORTH,EAST,WEST)])
 
     def test_competitors_vetoes_facing_tamper_and_exact_comparison(self):
         noop=lambda a:None

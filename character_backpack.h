@@ -62,6 +62,12 @@ inline Match admit(const Receipt&r){
 struct PreparedMaterial{
  Frames frames{};
  Match match{};
+ // Kept per exact receipt, constructed only after all candidate frames
+ // independently match fingerprint, alpha and received native art.
+ CharacterLayers::FlatSurfacePaint::CommonOwners commonOwners{};
+ const CharacterLayers::FlatSurfacePaint::CommonOwners* paintOwners() const {
+  return match.kind==Kind::MessengerConsensus?&commonOwners:nullptr;
+ }
 };
 inline bool sameVisible(const unsigned char*a,const unsigned char*b){
  if(!a||!b)return false;
@@ -117,7 +123,12 @@ template<class Decode> bool prepareMaterial(const Receipt&r,Decode decode,Prepar
    auto&dst=result.frames[s];for(int i=0;i<4096;i+=4){
     const auto&a=all[0][s];const auto&b=all[1][s];const auto&c=all[2][s];
     bool same=std::equal(a.begin()+i,a.begin()+i+4,b.begin()+i)&&std::equal(a.begin()+i,a.begin()+i+4,c.begin()+i);
-    if(same){std::copy_n(a.begin()+i,4,dst.begin()+i);continue;}
+    if(same){
+      std::copy_n(a.begin()+i,4,dst.begin()+i);
+      if(a[i+3]==255)
+        result.commonOwners[s][i/(4*32)]|=uint32_t(1)<<((i/4)%32);
+      continue;
+    }
     // Material colour is approximate, union alpha is conservative only on
     // known compatible Messenger hidden variants. No identity is inferred.
     unsigned alpha=std::max({a[i+3],b[i+3],c[i+3]});

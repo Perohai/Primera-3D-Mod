@@ -27,17 +27,18 @@ PILOT = {
     ('sneakers_orange/worn','sneakers'): (5,'Boots','/obj/item/clothing/shoes/sneakers/orange'),
     ('jeans/worn','jeans'): (3,'Trousers','/obj/item/clothing/under/pants/jeans'),
     ('labcoat/worn','labcoat_job'): (4,'Labcoat','/obj/item/clothing/suit/toggle/labcoat'),
+    ('buttondown_slacks/worn','buttondown_slacks'): (3,'Uniform','/obj/item/clothing/under/costume/buttondown/slacks'),
 }
 # This inventory includes declarations OUTSIDE the conventional config_types
 # roots (resomi, cloaks, mask, stickers, telephones, airlocks) and the actual JSON
 # they reference. A changed shader, declaration, or fit implementation revokes
 # range proofs; partial checkouts still have the ordinary (non-override) path.
-REGISTRY_PIN = 'adb0f3936c5c903ac94940b4979f73214aaf841a8b01acf0781081e88ab21ac6'
+REGISTRY_PIN = 'd39f309a4a6589bc04b9ba3a0d213c43065cb730f5ea9c853241597914137800'
 ENGINE_FILES = ('code/datums/greyscale/_greyscale_config.dm','code/datums/greyscale/layer.dm',
                 'code/datums/greyscale/json_reader.dm','code/__DEFINES/species_clothing_paths.dm',
                 'code/modules/clothing/under/pants.dm','code/modules/clothing/under/color.dm',
                 'code/modules/clothing/under/_under.dm','code/modules/clothing/shoes/sneakers.dm',
-                'code/modules/clothing/suits/labcoat.dm')
+                'code/modules/clothing/suits/labcoat.dm','code/modules/clothing/under/costume.dm')
 ALL = (1 << 1024)-1
 _OCCUPIED = bytes([0]+[255]*255)
 
@@ -133,7 +134,8 @@ def item_fit(root, item):
     actual type's inherited flag, not the fact that a body happens to be female."""
     if not item.startswith('/obj/item/clothing/under/'):return 'native'
     fields={};current=None
-    for rel in ('code/modules/clothing/under/_under.dm','code/modules/clothing/under/pants.dm','code/modules/clothing/under/color.dm'):
+    for rel in ('code/modules/clothing/under/_under.dm','code/modules/clothing/under/pants.dm','code/modules/clothing/under/color.dm',
+                'code/modules/clothing/under/costume.dm'):
         for line in (root/rel).read_text(encoding='utf-8-sig').splitlines():
             line=line.split('//')[0]
             if line.startswith('/'):current=line.strip() if re.fullmatch(r'/[\w/]+',line.strip()) else None

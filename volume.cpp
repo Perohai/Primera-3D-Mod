@@ -1802,12 +1802,14 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     // A rejected accessory trial must not leave those flags in stock retry.
     std::vector<Input> beforeHeadsetTrial;
     if(headsetLayer!=layers.size())beforeHeadsetTrial=layers;
-    // New overprints require the same native actor/anchor AND complete exact
-    // source art. Existing ambiguous Messenger and extra-layer recipes keep
-    // their previous strict decision; never infer a hidden mask or bag.
+    // The same native actor/anchor and either exact source art or exact
+    // common ownership at *each* overprinted texel are required. A bounded
+    // bag union remains approximate; no hidden Messenger identity inferred.
     FlatSurfacePaint bagPaint;
     bagPaint.layer=backpackLayer;
-    bool traceBagPaint=backpackLayer<layers.size()&&!backpackMaterial.match.approximateSides&&
+    bagPaint.commonOwners=backpackMaterial.paintOwners();
+    bool traceBagPaint=backpackLayer<layers.size()&&
+        (!backpackMaterial.match.approximateSides||bagPaint.commonOwners)&&
         !cache.hasExtras&&!faceExtrasUncertain;
     for(size_t n=backpackLayer;traceBagPaint&&n<layers.size();++n) {
         const auto &r=sprites[entries[nativeOrder[n]]];

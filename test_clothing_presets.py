@@ -248,10 +248,30 @@ class PresetSourceTests(unittest.TestCase):
         for (key,state),expected in [(('jumpsuit/worn','jumpsuit'),(1,0)),
                                     (('sneakers/worn','sneakers'),(1,2)),
                                     (('jeans/worn','jeans'),(1,2,3)),
-                                    (('labcoat/worn','labcoat_job'),(1,2,3,4))]:
+                                    (('labcoat/worn','labcoat_job'),(1,2,3,4)),
+                                    (('buttondown_slacks/worn','buttondown_slacks'),(1,2,3,4))]:
             self.assertEqual(tuple(slot for _,slot in recipes.simple_layers(payload[registry[key][1]][state])),expected)
         self.assertEqual(recipes.item_fit(ASSETS,recipes.PILOT['jumpsuit/worn','jumpsuit'][2]),'female_full')
         self.assertEqual(recipes.item_fit(ASSETS,recipes.PILOT['jeans/worn','jeans'][2]),'native')
+        service=recipes.PILOT['buttondown_slacks/worn','buttondown_slacks'][2]
+        self.assertEqual(recipes.item_fit(ASSETS,service),'native')
+        sheet,j=registry['buttondown_slacks/worn']
+        layers=recipes._regular_stack(recipes.read_stack(ASSETS,sheet),payload[j]['buttondown_slacks'])
+        self.assertTrue(layers)
+        self.assertEqual([sum(r[3::4].count(255) for r in raw) for raw,slot in layers if slot==2],[3])
+        self.assertEqual([r[3::4].count(255) for raw,slot in layers if slot==2 for r in raw],[1,0,1,1])
+        # The default service palette comes from the actual item, not the job name.
+        dm=(ASSETS/'code/modules/clothing/under/costume.dm').read_text(encoding='utf-8-sig')
+        self.assertRegex(dm,r'/obj/item/clothing/under/costume/buttondown/slacks/service[^\n]*\n[^\n]*\n\s*greyscale_colors = "#EEEEEE#CBDBFC#17171B#222227"')
+        group=recipes.group_from_rows(3,'Uniform',tuple(recipes.pixel_rows(layers,d,None) for d in range(4)),'service')
+        def pack(color):return int.from_bytes(bytes.fromhex(color),'little')
+        palette=list(map(pack,['EEEEEE','CBDBFC','17171B','222227']))
+        a=presets.source_rgba(group,palette)
+        palette[1]=pack('65B8E5')
+        b=presets.source_rgba(group,palette)
+        self.assertEqual([sum(x[i:i+4]!=y[i:i+4] for i in range(0,4096,4)) for x,y in zip(a,b)],[1,0,1,1])
+        palette[1]=pack('CBDBFC')
+        self.assertEqual(presets.source_rgba(group,palette),a)
         self.check_geometry_reference()
         groups,raw,alpha,stats=presets.collect(ASSETS)
         self.assertTrue(stats['source_guard'])

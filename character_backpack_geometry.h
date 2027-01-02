@@ -237,7 +237,7 @@ inline bool separateFlatPaint(CharacterLayers::Atlas&atlas,const Frames&material
  std::copy_n(stock,stride,isolated.data());
  for(auto i=proof.strokes.rbegin();i!=proof.strokes.rend();++i){
   const unsigned side=i->texel/(cell*cell),pix=i->texel%(cell*cell);
-  if(side>=4||i->before[3]!=255||i->source[3]!=255)return false;
+  if(!proof.exactOwner(i->texel)||i->before[3]!=255||i->source[3]!=255)return false;
   auto*p=isolated.data()+4*(width*(pix/cell)+side*cell+pix%cell);
   if(!std::equal(i->source.begin(),i->source.end(),p))return false;
   std::copy(i->before.begin(),i->before.end(),p);

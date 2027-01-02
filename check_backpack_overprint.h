@@ -126,6 +126,36 @@ static void checkBackpackOverprint() {
         }
     }
     require(hits&&misses,"occlusion control must cover both silhouettes and empty space");
+    // A locally exact opaque overprint may coexist with a pre-existing
+    // bounded silhouette. Disputed material anywhere it touches cannot
+    // be upgraded merely because the currently neutral RGB would match.
+    FlatSurfacePaint::CommonOwners common{};
+    for(unsigned side=0;side<4;++side)for(unsigned y=0;y<32;++y)for(unsigned x=0;x<32;++x)
+        if(art[bagIndex][side][4*(32*y+x)+3]==255)common[side][y]|=uint32_t(1)<<x;
+    in[bagIndex].approximateOpacitySides=in[bagIndex].approximateColorSides=14;
+    require(buildAtlas(in,get,damaged,&proof)&&!proof.safe&&fails(damaged,proof),
+            "bounded material without local exact owner map");
+    proof.commonOwners=&common;
+    common[1][13]&=~(uint32_t(1)<<13); // a disputed pixel away from all late paint
+    require(buildAtlas(in,get,damaged,&proof)&&proof.safe&&proof.requiresCommonOwners,
+            "disjoint bounded silhouette must not prohibit exact late paint");
+    const auto bounded=damaged;
+    auto absent=proof;absent.commonOwners=nullptr;
+    require(fails(bounded,absent),"removing required owner proof must fail");
+    require(separateFlatPaint(damaged,art[bagIndex],proof)&&damaged.approximateOpacityRoles[1]&bit(Role::Backpack)&&
+            damaged.approximateColorRoles[1]&bit(Role::Backpack)&&
+            fittedGeometry(damaged,art[bagIndex],Shape::Rear,profiles).size()==faces.size(),
+            "exact paint must not upgrade bounded material confidence or geometry");
+    common[1][10]&=~(uint32_t(1)<<11);
+    require(buildAtlas(in,get,damaged,&proof)&&!proof.safe&&fails(damaged,proof),
+            "late paint on disputed ownership must fail");
+    put(maskIndex,1,11,10,{43,57,91,255}); // same neutral RGB, still ambiguous
+    put(10,1,11,10,{43,57,91,255});
+    require(buildAtlas(in,get,damaged,&proof)&&!proof.safe&&fails(damaged,proof),
+            "neutral colour coincidence cannot prove ownership");
+    put(maskIndex,1,11,10,{180,30,42,255});put(10,1,11,10,{22,98,16,255});
+    in[bagIndex].approximateOpacitySides=in[bagIndex].approximateColorSides=0;
+    proof.commonOwners=nullptr;
     in[maskIndex].unresolvedAlternateSides=2;
     require(buildAtlas(in,get,damaged,&proof)&&!proof.safe&&fails(damaged,proof),"unresolved mask alternate must stay native");
     in[maskIndex].unresolvedAlternateSides=0;

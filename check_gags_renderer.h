@@ -180,12 +180,97 @@ static void checkGagsMaterialCacheTrace(const std::string& name,unsigned native,
     puts("GAGS MATCACHE PASS: production A/B/A; identical-front hit, rear dye hidden; hash collision and positive restore");
 }
 #endif
+#ifdef PRIMERA_COLOR_RECIPES
+// Stage-2 independent shared-cache trace with the actual four-channel
+// buttondown_slacks. North is identical for A/B but the other three views
+// differ in one buckle texel. Do NOT infer that slot from an actor's history.
+static void checkBartenderCacheTrace(const std::string& name,unsigned native,const Texture& raw) {
+    using F=std::array<unsigned char,4096>;
+    static std::array<std::array<F,4>,2> art{};
+    static unsigned got[2]{};
+    static bool done=false;
+    if(done||native>=4||raw.w!=32||raw.h!=32||raw.rgba.size()!=4096)return;
+    const int who=name.rfind("gags-uniform-mat-bartender-m-uniform-buckle-a-l",0)==0?0:
+                  name.rfind("gags-uniform-mat-bartender-m-uniform-buckle-b-l",0)==0?1:-1;
+    if(who<0)return;
+    std::copy(raw.rgba.begin(),raw.rgba.end(),art[who][native].begin());got[who]|=1u<<native;
+    if(got[0]!=15||got[1]!=15)return;
+    done=true;
+    for(unsigned side=0;side<4;++side) {
+        unsigned difference=0;
+        for(unsigned i=0;i<1024;++i)difference+=memcmp(art[0][side].data()+4*i,art[1][side].data()+4*i,4)!=0;
+        assert(difference==(side==1?0u:1u));
+    }
+    decltype(characterPresetMemo) saved;saved.swap(characterPresetMemo);
+    const auto hash=[](const F& raw){return CharacterLayers::fingerprint32(raw.data());};
+    auto sample=[&](unsigned who,unsigned d,uint64_t key,bool hit) {
+        const auto& f=art[who][d];Texture t;t.w=t.h=32;t.hash=key;t.rgba.assign(f.begin(),f.end());
+        const auto prev=characterPresetMemo.find(key);
+        assert((prev!=characterPresetMemo.end()&&prev->second.rgba==f)==hit);
+        const auto m=characterPreset(t);
+        assert(characterPresetMemo.at(key).rgba==f);
+        const auto ref=CharacterPresets::match(f.data(),32,32);
+        assert(bool(m)==bool(ref)&&m.status==ref.status&&m.role==ref.role&&m.cut==ref.cut&&
+               m.group==ref.group&&m.mask==ref.mask&&m.colors==ref.colors&&
+               m.colorRecipe==ref.colorRecipe&&m.materialSides==ref.materialSides);
+        if(d==1) {
+            assert(!m&&!(m.materialSides&13u));
+            F out{};
+            for(unsigned side:{0u,2u,3u}) {
+                assert(!CharacterPresets::knownMaterialSide(m,side,out.data()));
+                assert(!CharacterPresets::alternate(m,side,out.data()));
+            }
+        } else {
+            assert(m&&m.colorRecipe);
+            for(unsigned side=0;side<4;++side) {
+                F out{};
+                assert(CharacterPresets::alternate(m,side,out.data())&&out==art[who][side]);
+            }
+        }
+    };
+    sample(0,0,hash(art[0][0]),false);
+    sample(0,1,hash(art[0][1]),false);
+    sample(1,0,hash(art[1][0]),false);
+    sample(1,1,hash(art[1][1]),true);
+    sample(0,0,hash(art[0][0]),true);
+    const auto force=hash(art[0][0]);
+    sample(1,1,force,false); // identical key cannot authorize hidden buckle
+    sample(0,1,force,true);
+    sample(1,0,force,false);
+    sample(1,0,force,true);
+    saved.swap(characterPresetMemo);
+    puts("BARTENDER MATCACHE PASS: exact buckle A/B/A; north shared hit; full-byte forced collision");
+}
+#endif
+// The stage-2 core fixture appends literal native shoes/vest after hands.
+// GAGS evidence below measures Uniform; independently read the other two
+// GPU rows on accepted bodies, so merely claiming their role bits is not
+// enough. All three layers are white-tinted at receipt.
+static void checkBartenderCoreGear(const std::string& name,unsigned native,const Sprite& actor) {
+    if(name.rfind("gags-uniform-mat-bartender-",0)!=0||name.find("-core-")==std::string::npos||
+       !actor.character)return;
+    using R=CharacterLayers::Role;
+    assert(mannequinPixels.size()>=3);
+    const R roles[]={R::Shoes,R::Outer};
+    for(unsigned i=0;i<2;++i) {
+        const auto role=roles[i];
+        const auto& raw=mannequinPixels[mannequinPixels.size()-2+i].rgba;
+        assert(raw.size()==4096&&(actor.character->roles&CharacterLayers::bit(role)));
+        assert(!actor.character->garmentProfiles[unsigned(gagsKind(role))].faces.empty());
+        std::array<unsigned char,4096> received{};
+        gagsNativeCell(*actor.character,role,native,received);
+        assert(!gagsNativePixelMismatch(received,raw.data(),0xffffffffu));
+    }
+    printf("BARTENDER CORE ATLAS PASS: %s\n",name.c_str());
+}
 static void writeGagsEvidence(FILE* table,const std::string& name,unsigned native,
                             const Sprite& actor,const Sprite& target,const Texture& raw) {
     if(!table)return;
 #ifdef PRIMERA_COLOR_RECIPES
     checkGagsMaterialCacheTrace(name,native,raw);
+    checkBartenderCacheTrace(name,native,raw);
 #endif
+    checkBartenderCoreGear(name,native,actor);
     using R=CharacterLayers::Role;using K=CharacterClothing::Kind;
     const R role=gagsRole(name);const K kind=gagsKind(role);
     unsigned status=0,candidate=0,mask=0,matchCut=0,matchRole=0,presetRoles=0,cut=0,faces=0,mismatch=~0u;

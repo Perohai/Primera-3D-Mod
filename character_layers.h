@@ -424,14 +424,27 @@ struct Input {
 // entries. Keep the actual previous pixel AND the later source pixel, not
 // just a flag authorizing arbitrary colour differences in the finished row.
 struct FlatSurfacePaint {
+    // For a bounded source union only, these bits identify pixels with
+    // identical opaque RGBA in *every* decoded candidate. They authorize
+    // only local late paint, never the entire approximate silhouette.
+    using CommonOwners = std::array<std::array<uint32_t,cell>,4>;
+    const CommonOwners *commonOwners = nullptr;
     struct Stroke {
         uint16_t texel; // four 32x32 native cardinal frames
         std::array<unsigned char,4> before, source;
     };
     size_t layer = 0;
-    bool safe = false;
+    bool safe = false, requiresCommonOwners = false;
     std::vector<Stroke> strokes;
+    bool exactOwner(size_t texel) const {
+        return texel<4*cell*cell && (!requiresCommonOwners || commonOwners) &&
+            (!commonOwners || ((*commonOwners)[texel/(cell*cell)][(texel/cell)%cell] &
+                               (uint32_t(1)<<(texel%cell))));
+    }
     void record(size_t texel,const unsigned char *before,const unsigned char *source) {
+        // Even an unchanged RGB can hide disputed ownership: the opaque
+        // Detail may have landed on a different material in a real variant.
+        if (!exactOwner(texel)) {safe=false;return;}
         if (std::equal(before,before+4,source)) return;
         if (before[3]!=255 || source[3]!=255 || strokes.size()>=4*cell*cell) {safe=false;return;}
         Stroke s{};s.texel=uint16_t(texel);
@@ -616,8 +629,18 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
     // retries, appearance/actor changes or a failed compositor invocation.
     if (paint) {
         paint->strokes.clear();
+        paint->requiresCommonOwners=false;
         paint->safe=paint->layer<inputs.size() && inputs[paint->layer].hint.role==Role::Backpack &&
             std::count_if(inputs.begin(),inputs.end(),[](const Input&l){return l.hint.role==Role::Backpack;})==1;
+        if (paint->safe) {
+            const Input &bag=inputs[paint->layer];
+            paint->requiresCommonOwners=bag.approximateOpacitySides||bag.approximateColorSides;
+            // A bounded union without exact per-pixel evidence cannot
+            // authorize a new paint operation. The older unchanged
+            // approximate bag path is unaffected.
+            if (bag.approximateSides || bag.unresolvedAlternateSides ||
+                    (paint->requiresCommonOwners && !paint->commonOwners)) paint->safe=false;
+        }
     }
     if (inputs.empty() || inputs.size() > 96)
         return false;

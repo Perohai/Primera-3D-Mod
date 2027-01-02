@@ -53,19 +53,20 @@ def run(assets, output, catalog=None):
                         '-o', str(executable)], check=True)
         report = subprocess.check_output([str(executable), str(fixture)], text=True)
     rows = list(csv.DictReader(io.StringIO(report), delimiter='\t'))
-    gained = [r for r in rows if r['old']=='0' and r['new']=='1']
-    lost = [r for r in rows if r['old']=='1' and r['new']=='0']
+    gained = [r for r in rows if r['stage1']=='0' and r['new']=='1']
+    lost = [r for r in rows if r['stage1']=='1' and r['new']=='0']
     if len(rows)!=160 or len({(r['bag_group'],r['native'],r['mask']) for r in rows})!=160:
         raise ValueError('Incomplete source material matrix')
     held = {(r['bag_group'], r['native'], r['mask']) for r in rows if r['new']=='0'}
     expected_held = {(b, 's', m) for b in ('messenger', 'messenger_clown')
-                     for m in ('cards', 'sexyclown')}
-    if lost or len(gained)!=60 or held!=expected_held or any(
+                     for m in ('cards',)}
+    if lost or len(gained)!=2 or held!=expected_held or any(
             r['new']=='0' and r['row_policy']!='bounded-no-split' for r in rows):
         raise ValueError('Lost old success or changed exact/ambiguous surface contract')
     if output:
         output.write_text(report, encoding='utf-8')
     print(f"CPU material only: {sum(int(r['old']) for r in rows)} -> "
+          f"{sum(int(r['stage1']) for r in rows)} -> "
           f"{sum(int(r['new']) for r in rows)}/{len(rows)}; gained {len(gained)}, lost {len(lost)}")
 
 

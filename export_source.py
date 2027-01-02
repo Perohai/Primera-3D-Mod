@@ -33,7 +33,7 @@ SOURCE_FILES = (
     'gags_source_recipes.py', 'character_gags_material.h', 'check_backpack_overprint.h', 'check_backpack_overprint_sources.py',
     'tests/check_backpack_overprint_sources.cpp', 'check_gags_material_matrix.cpp', 'gags_material_matrix.py', 'test_gags_material_runtime.py',
     'test_gags_mesh_cache.cpp', 'check_headwear_tint.cpp', 'test_headwear_tint.py', 'prepare_headwear_tint_qa.py',
-    'prepare_bartender_smoke.py', 'docs/BACKPACK_SURFACE_PAINT.md', 'docs/HEADWEAR_EXACT_TINT.md', 'docs/DOT_2027-01-02.md', 'docs/GAGS_MATERIAL_MATRIX.md', 'test_gags_material_matrix.py',
+    'prepare_bartender_smoke.py', 'docs/BACKPACK_SURFACE_PAINT.md', 'docs/HEADWEAR_EXACT_TINT.md', 'docs/DOT_2027-01-02.md', 'audit_mask_sprint_delta.py', 'check_gags_mesh_projection.cpp', 'check_messenger_alias_ownership.py', 'prepare_bartender_palette_qa.py', 'docs/DOT_2027-01-02_STAGE2.md', 'test_sprint2_qa.py', 'docs/SPRINT2_QA.md', 'docs/GAGS_MATERIAL_MATRIX.md', 'test_gags_material_matrix.py',
     'compile_clothing_presets.py', 'character_presets.h', 'character_preset_types.h', 'character_preset_reference.h', 'test_clothing_presets.py',
     'prepare_gags_qa.py', 'check_gags_renderer.h', 'gags_qa.py', 'tests/gags_qa_plan.json',
     'prepare_eye_qa.py', 'check_eye_qa.h', 'eye_qa.py', 'check_eye_shape_qa.h', 'eye_shape_qa.py', 'prepare_hair_eye_qa.py', 'hair_eye_qa.py', 'docs/HAIR_EYE_AUDIT.csv', 'docs/HAIR_EYE_AUDIT.json', 'prepare_face_qa.py', 'check_face_qa.h', 'face_qa.py',
