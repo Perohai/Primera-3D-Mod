@@ -107,6 +107,23 @@ template<class T> inline const Catalog::Entry *materialFirst(const T &a,uint64_t
 template<class T> inline bool materialVeto(const T &a,uint64_t key) {
     return std::binary_search(std::begin(a),std::end(a),key);
 }
+
+// Cut/role and exact output alpha determine the neutral rig fit. Neither the
+// source's label nor its palette slot numbering has geometric authority.
+// Intersect only after the caller has compared the actual received frame.
+inline bool intersectMaterial(Match &approved,const Catalog::Group &g,
+                              const ExpressionColors &colors,uint8_t sides) {
+    if(approved.cut!=g.cut||approved.role!=g.role)return false;
+    approved.materialSides &= sides;
+    const auto &first=Catalog::groups[approved.group];
+    MaterialFrame a{},b{};
+    for(unsigned s=0;s<4;++s)if(approved.materialSides&(1u<<s)) {
+        renderMaterial(first,s,approved.colors,a);renderMaterial(g,s,colors,b);
+        if(a!=b)approved.materialSides&=uint8_t(~(1u<<s));
+    }
+    return true;
+}
+
 inline Match colorMatch(const unsigned char *rgba,unsigned w,unsigned h,unsigned nativeSide) {
     if(std::size(Catalog::colorEntries)<=1 || !rgba || w!=32 || h!=32 || nativeSide>4)return {};
     uint64_t alpha=14695981039346656037ull;unsigned opaque=0;
@@ -121,7 +138,7 @@ inline Match colorMatch(const unsigned char *rgba,unsigned w,unsigned h,unsigned
     // negatives. Mere alpha equality with a pilot must not intercept some
     // unrelated, otherwise supported legacy garment.
     Match out;bool negative=false;
-    MaterialFrame reconstructed{},reference{};
+    MaterialFrame reconstructed{};
     for(;it!=end && it->alpha==alpha;++it) {
         if(!it->group || it->group>=std::size(Catalog::groups) || it->side>=4)return rejected(Status::Ambiguous);
         if(nativeSide<4 && nativeSide!=it->side)continue;
@@ -139,17 +156,7 @@ inline Match colorMatch(const unsigned char *rgba,unsigned w,unsigned h,unsigned
         if(!out.candidate) {
             out.candidate=true;out.colorRecipe=true;out.cut=g.cut;out.role=g.role;out.group=it->group;
             out.colors=colors;out.materialSides=sides;
-        } else {
-            if(out.cut!=g.cut || out.role!=g.role)return rejected(Status::Ambiguous);
-            // Candidates can use different source expressions/fit records.
-            // Only identical, fully determined RGBA is common evidence.
-            out.materialSides &= sides;
-            const auto &first=Catalog::groups[out.group];
-            for(unsigned s=0;s<4;++s)if(out.materialSides&(1u<<s)) {
-                renderMaterial(first,s,out.colors,reference);renderMaterial(g,s,colors,reconstructed);
-                if(reference!=reconstructed)out.materialSides&=uint8_t(~(1u<<s));
-            }
-        }
+        } else if(!intersectMaterial(out,g,colors,sides))return rejected(Status::Ambiguous);
         out.mask|=uint8_t(1u<<it->side);
     }
     if(!out.candidate)return {};
@@ -166,6 +173,34 @@ inline Match colorMatch(const unsigned char *rgba,unsigned w,unsigned h,unsigned
         MaterialConstraints mc;
         if(constrainFrame(Catalog::groups[guard->group],guard->side,rgba,opaque,true,mc)!=ConstraintFit::Reject)
             return rejected(Status::Ambiguous);
+    }
+    // A reviewed same-source alternative (e.g. an inherited/chameleon
+    // fitting mask) can be represented by a *complete* opaque recipe. Only
+    // consider these after an independently approved positive and all hard
+    // or partial-source guards. A rival never seeds `out`, never authorizes
+    // a mesh by itself and never replaces the chosen source's palette.
+    auto *rival=materialFirst(Catalog::colorRivals,alpha);
+    for(;rival!=std::end(Catalog::colorRivals)&&rival->alpha==alpha;++rival) {
+        if(!rival->group || rival->group>=std::size(Catalog::groups) || rival->side>=4)
+            return rejected(Status::Ambiguous);
+        if(nativeSide<4&&nativeSide!=rival->side)continue;
+        const auto &g=Catalog::groups[rival->group];MaterialConstraints mc;
+        const auto fit=constrainFrame(g,rival->side,rgba,opaque,false,mc);
+        if(fit==ConstraintFit::BadData)return rejected(Status::Ambiguous);
+        if(fit==ConstraintFit::Reject)continue;
+        ExpressionColors colors{};uint8_t sides=0;
+        if(!mc.varied || !mc.seenSlots || !reconstructableSides(g,mc,colors,sides) || !(sides&(1u<<rival->side)))
+            return rejected(Status::Incomplete);
+        renderMaterial(g,rival->side,colors,reconstructed);
+        if(!equalsReceived(reconstructed,rgba))continue;
+        // Exact source expressions and cardinal alpha are enough to test
+        // common geometry as well as pigment: profile() depends on cut,
+        // role and the actual composed alpha. Never sum mask bounds or
+        // select the more likely female variant; compare actual RGBA.
+        if(!intersectMaterial(out,g,colors,sides))return rejected(Status::Ambiguous);
+        // Do not widen the approved facing mask on a negative hypothesis.
+        // A production caller independently confirms body-facing against
+        // it; any lost hidden material still prevents full 3D admission.
     }
     // A 4-view body can freely orbit in this renderer. A proven cut with
     // missing ink does not license a transparent back, opaque stand-in,

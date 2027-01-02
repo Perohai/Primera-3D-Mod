@@ -75,6 +75,9 @@ inline constexpr BoundedPalette boundedPalettes[]={{}};
 inline constexpr Entry colorEntries[]={{0,0,0}},colorGuards[]={{0,0,0}};
 inline constexpr uint64_t colorAlphaVeto[]={0},colorRawVeto[]={0};
 #endif
+#ifndef PRIMERA_COLOR_RIVALS
+inline constexpr Entry colorRivals[]={{0,0,0}};
+#endif
 }
 namespace detail {
 inline uint64_t addHash(uint64_t h,unsigned char b) { return (h^b)*1099511628211ull; }

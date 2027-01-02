@@ -208,7 +208,12 @@ def cpu(catalog,fixtures,output,cxx,require_pilot=False):
             if not int(row['accepted']) and int(row['alternates']):issues.append([n,mode,'unproved alternate'])
             # Unlabelled hypotheses are not useful for the renderer: explicitly track auto vs native-side hint.
             rec={k:int(row[k]) for k in ('accepted','status','role','cut','group','alternates','recipe','material_sides','bounded_extra','p0','p1','p2','p3')}
-            cycle=(source['family'],source['fit'],source['direction'],source['palette'],mode)
+            # The old finite authored female fit can preserve a separately
+            # marked opacity envelope. New symbolic recipes must never take
+            # that exemption; a source-alias witness is independently exact.
+            if rec['recipe'] and source.get('source_alias_sides',0)&(rec['material_sides']|rec['alternates']):
+                issues.append([n,mode,'new symbolic route guessed an aliased hidden side'])
+            cycle=(source['family'],source.get('stage','uniform'),source['fit'],source['direction'],source['palette'],mode)
             if cycles.setdefault(cycle,rec)!=rec:issues.append([n,mode,'different match after palette/actor cycle'])
             if mode=='auto':
                 cases[n]=rec

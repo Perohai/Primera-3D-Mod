@@ -20,15 +20,20 @@ DECL = re.compile(r'^/datum/greyscale_config/([\w/]+)\s*$')
 ASSIGN = re.compile(r'^\s+(icon_file|json_config|parent_type)\s*=\s*(.+?)\s*$')
 LITERAL = re.compile(r"'([\w/.\-]+)'")
 # Shape policy, not pigment recipes. Includes the independently identical orange
-# sneaker state; 'sneakers_chained' is not this state. No effect on skirts or digitigrade.
+# sneaker state; 'sneakers_chained' is not this state. Digitigrade remains excluded.
 PILOT = {
     ('jumpsuit/worn','jumpsuit'): (3,'Uniform','/obj/item/clothing/under/color'),
+    ('jumpsuit/worn','jumpskirt'): (3,'Skirt','/obj/item/clothing/under/color/jumpskirt'),
     ('sneakers/worn','sneakers'): (5,'Boots','/obj/item/clothing/shoes/sneakers'),
     ('sneakers_orange/worn','sneakers'): (5,'Boots','/obj/item/clothing/shoes/sneakers/orange'),
     ('jeans/worn','jeans'): (3,'Trousers','/obj/item/clothing/under/pants/jeans'),
     ('labcoat/worn','labcoat_job'): (4,'Labcoat','/obj/item/clothing/suit/toggle/labcoat'),
     ('buttondown_slacks/worn','buttondown_slacks'): (3,'Uniform','/obj/item/clothing/under/costume/buttondown/slacks'),
 }
+# Same reviewed Cut::Labcoat in the legacy source policy, opposite toggle
+# of the real item. This review does not authorize a standalone new match:
+# it only permits an actual same-role/cut alternative to restrict consensus.
+RIVAL_STATES = {('labcoat/worn','labcoat_job_t'): ('labcoat/worn','labcoat_job')}
 # This inventory includes declarations OUTSIDE the conventional config_types
 # roots (resomi, cloaks, mask, stickers, telephones, airlocks) and the actual JSON
 # they reference. A changed shader, declaration, or fit implementation revokes
@@ -319,7 +324,7 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
     from compile_character_layers import family, tag
     from compile_views import _sheet_description
     from asset_utils import fingerprint
-    empty=([],[],[],set(),set(),{'color_source_guard':False})
+    empty=([],[],[],set(),set(),{'color_source_guard':False},[])
     if not inventory_ok or not fit_source_guard(root):return empty
     registry,payload,source_digest=load_sources(root)
     if source_digest!=REGISTRY_PIN:return empty
@@ -330,7 +335,7 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
             raise ValueError('Non-neutral fit mask on kept pixels')
         fits[name]=tuple(raw[3::4] for raw in frames)
     fit_names=tuple(n for n in fits if n!='native')
-    added=[]; entry=set(); guards=set();hard=set();raw_veto=set();finder={}; guard_ids={};target={}
+    added=[]; entry=set(); guards=set(); rivals=set();hard=set();raw_veto=set();finder={}; guard_ids={};target={}
     positive_shapes={}
     def issue(group):
         k=(group[0],group[1],tuple(group[2]),group[3])
@@ -376,9 +381,32 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
                 # A second, normally unrelated fit is not a negative when
                 # every native expression in every side is identical to an
                 # already examined fit of *this same verified garment*.
-                if not approved and stack and any(key[:3]==(sheet,j,state) for key in positive_shapes):
-                    rows=tuple(pixel_rows(stack,d,fits[fit][d]) for d in range(4))
-                    approved=any(rows==_same_rows(added[id_-len(groups)-1]) for key,id_ in positive_shapes.items() if key[:3]==(sheet,j,state))
+                if not approved and stack:
+                    family_keys={(sheet,j,state)}
+                    for (rk,rs),(pk,ps) in RIVAL_STATES.items():
+                        if registry[rk]==(sheet,j) and rs==state:
+                            family_keys.add((*registry[pk],ps))
+                    family_ids={id_ for key,id_ in positive_shapes.items() if key[:3] in family_keys}
+                    # Do not promote a neighbouring cut or a merely similar
+                    # silhouette. Only a complete same-source fit can be a
+                    # comparison-only candidate; its four outputs are known
+                    # symbolic expressions and must agree in runtime.
+                    if family_ids:
+                        rows=tuple(pixel_rows(stack,d,fits[fit][d]) for d in range(4))
+                        family_groups=[added[id_-len(groups)-1] for id_ in family_ids]
+                        approved=any(rows==_same_rows(g) for g in family_groups)
+                        roles={(g[0],g[1]) for g in family_groups}
+                        if not approved and len(roles)==1 and all(rows):
+                            role,cut=next(iter(roles))
+                            candidate=group_from_rows(role,cut,rows,k+':'+state+':rival:'+fit)
+                            id_=issue(candidate)
+                            for d,a in enumerate(candidate[4]):
+                                bits=mask_bits(a)
+                                if bits in target:rivals.add((target_hash[bits],id_,d))
+                            # Skip ONLY the fully opaque branch already
+                            # compared as a complete rival. Every partial/
+                            # transparent branch is still a negative guard.
+                            approved=True
                 for d in range(4):
                     keep=fits[fit][d]
                     if stack:
@@ -439,4 +467,5 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
     return added,sorted(entry),sorted(guards),hard,raw_veto,{
         'color_source_guard':True,'color_dm_configs':len(registry),'color_json_files':len(payload),
         'color_meshes':len(set(PILOT[k][:2] for k in PILOT)),'color_opaque_views':len(entry),
-        'color_visible_guards':len(guards),'color_veto_masks':len(hard),'color_raw_keys':len(raw_veto)}
+        'color_visible_guards':len(guards),'color_veto_masks':len(hard),'color_raw_keys':len(raw_veto),
+        'color_rival_views':len(rivals)},sorted(rivals)

@@ -71,7 +71,7 @@ def build_test_table():
     for d in range(4):
         reverse[2][d].reverse()  # equivalent art, different expression and pixel indices
     wrong_role = make(750, [[1]]*4)
-    make(750, [[1]]*4, 'Jacket', 4)
+    wrong_role_rival = make(750, [[1]]*4, 'Jacket', 4)
     buttondown = make(820, [[1, 2, 3, 4], [1, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4]])
     # Source-shaped regression: the belt buckle occupies one texel in
     # S/E/W, always with the same non-white base. Its original input hue can
@@ -82,15 +82,23 @@ def build_test_table():
         slot2 = [p for p, e in frame if e[0] == 2]
         frame[:] = [(p, e) for p, e in frame if e[0] != 2]
         frame.append((slot2[0], (2, 238, 238, 238)))
+    fit_owner = make(890, [[1]]*4)
+    fit_rival = make(890, [[1]]*4)
+    fit_rival[2][WEST].pop()  # equally compatible S/N/E, different opaque W coverage
     actual = dict(j=jumpsuit, f=fitted, s=shoes, t=jeans, l=labcoat, g=guarded,
-                  r=raw_guard, h=hard_guard, a=alias, e=equivalent, o=wrong_role, b=buttondown)
+                  r=raw_guard, h=hard_guard, a=alias, e=equivalent, o=wrong_role, b=buttondown,
+                  v=twin, y=fit_owner, z=fit_rival)
+    # These groups have complete source expressions, but only the positive
+    # source may grant a mesh. A same-alpha negative with a differing hidden
+    # source view can restrict certainty; a rival-only receipt cannot promote.
+    rival_ids = {i for i,g in enumerate(groups,1) if any(g is r for r in (twin,reverse,wrong_role_rival,fit_rival))}
     alpha = lambda g, d: fnv(rendered(g, BASE)[d][3::4])
     # Only ONE necessary texel for a whole same-alpha negative overlay.
     # If it is compatible, all other received pixels give no further evidence.
     partial = ('None', 0, [[(417, (0, 179, 179, 180))], [], [], []])
     groups.append(partial)
 
-    expr, pixels, desc, entries = [(0, 0, 0, 0)], [(0, 0)], ['{}'], []
+    expr, pixels, desc, entries, rivals = [(0, 0, 0, 0)], [(0, 0)], ['{}'], [], []
     for n, (cut, role, directions) in enumerate(groups, 1):
         off, syms, frames = len(expr), [], []
         for d, frame in enumerate(directions):
@@ -98,7 +106,8 @@ def build_test_table():
             for pos, e in frame:
                 if e not in syms: syms.append(e)
                 pixels.append((pos, syms.index(e)))
-            if n < len(groups): entries.append((alpha(groups[n-1], d), n, d))
+            if n < len(groups):
+                (rivals if n in rival_ids else entries).append((alpha(groups[n-1], d), n, d))
         expr.extend(syms)
         desc.append('{Cut::%s,%d,%d,%d,{%s}}' % (cut, role, off, len(syms),
                     ','.join('{%d,%d}' % f for f in frames)))
@@ -109,6 +118,8 @@ def build_test_table():
     header += tab('Group', 'groups', desc)
     header += tab('Entry', 'entries', ['{}'])
     header += tab('Entry', 'colorEntries', ['{}'] + ['{%dull,%d,%d}' % v for v in sorted(entries)])
+    header += '#define PRIMERA_COLOR_RIVALS 1\n'
+    header += tab('Entry', 'colorRivals', ['{}'] + ['{%dull,%d,%d}' % v for v in sorted(rivals)])
     header += tab('Entry', 'colorGuards', ['{}', '{%dull,%d,0}' % (alpha(guarded, 1), len(groups))])
     header += tab('uint64_t', 'rawVeto', ['0', '%dull' % fnv(rendered(raw_guard, BASE)[0])])
     header += tab('uint64_t', 'colorRawVeto', ['0', '%dull' % fnv(rendered(raw_guard, BASE)[1])])
@@ -207,6 +218,10 @@ class RuntimeTests(unittest.TestCase):
                         ('r',BASE,0,noop,4,0,1,0),('r',BASE,1,noop,4,0,1,0),
                         ('h',BASE,0,noop,4,0,1,0),('a',BASE,0,noop,4,0,2,7),
                         ('e',BASE,0,noop,4,1,3,15),('o',BASE,2,noop,4,0,1,0),
+                        ('a',BASE,0,noop,0,0,2,7),('a',BASE,3,noop,4,1,3,15),
+                        ('v',BASE,3,noop,4,0,0,0),
+                        ('y',BASE,0,noop,4,0,2,7),('y',BASE,3,noop,4,1,3,15),
+                        ('z',BASE,0,noop,4,0,2,7),('z',BASE,3,noop,4,0,0,0),
                         ('j',BASE,0,tamper,4,0,0,0),('j',BASE,0,partial,4,0,0,0),
                         ('j',BASE,0,noop,3,0,0,0)])
 

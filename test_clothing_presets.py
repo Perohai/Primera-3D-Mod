@@ -83,6 +83,20 @@ class PresetSourceTests(unittest.TestCase):
             self.assertTrue(all(r[20:24]==bytes((17,63,139,255)) and r[3::4]==base[3::4] for r in all_dirs))
         self.assertEqual(calc((179,179,179)),grey)
 
+    def test_rivals_are_comparison_only_in_generated_table(self):
+        raw=image((1,211,143,255,255))
+        rows=tuple(recipes.pixel_rows((((raw,)*4,1),),d,None) for d in range(4))
+        group=recipes.group_from_rows(3,'Uniform',rows,'comparison-only')
+        with TemporaryDirectory() as directory:
+            out=Path(directory)/'proof.h'
+            h=presets.fnv(group[4][0])
+            presets.write_table([group],set(),set(),out,fixed_only=(1,),
+                                color_tables=([],[],set(),set(),[(h,1,0)]))
+            text=out.read_text()
+            self.assertIn('Entry entries[] = {{0,0,0},\n};',text)
+            self.assertIn('Entry colorEntries[] = {{0,0,0},\n};',text)
+            self.assertIn('Entry colorRivals[] = {{0,0,0},\n'+f'{{0x{h:016x}ull,1,0}},',text)
+
     def test_missing_inventory_has_no_positive_override(self):
         self.assertEqual(recipes.collect_color(Path('absent'),[],inventory_ok=False)[:5],([],[],[],set(),set()))
 
@@ -246,6 +260,7 @@ class PresetSourceTests(unittest.TestCase):
         self.assertEqual(registry['sneakers/worn'][1],registry['sneakers'][1]) # inherited JSON, new DMI
         self.assertNotEqual(registry['sneakers/worn'][0],registry['sneakers'][0])
         for (key,state),expected in [(('jumpsuit/worn','jumpsuit'),(1,0)),
+                                    (('jumpsuit/worn','jumpskirt'),(1,0)),
                                     (('sneakers/worn','sneakers'),(1,2)),
                                     (('jeans/worn','jeans'),(1,2,3)),
                                     (('labcoat/worn','labcoat_job'),(1,2,3,4)),
@@ -253,6 +268,22 @@ class PresetSourceTests(unittest.TestCase):
             self.assertEqual(tuple(slot for _,slot in recipes.simple_layers(payload[registry[key][1]][state])),expected)
         self.assertEqual(recipes.item_fit(ASSETS,recipes.PILOT['jumpsuit/worn','jumpsuit'][2]),'female_full')
         self.assertEqual(recipes.item_fit(ASSETS,recipes.PILOT['jeans/worn','jeans'][2]),'native')
+        skirt=recipes.PILOT['jumpsuit/worn','jumpskirt'][2]
+        self.assertEqual(recipes.item_fit(ASSETS,skirt),'female_top')
+        skirt_sheet,skirt_json=registry['jumpsuit/worn']
+        self.assertEqual(recipes.simple_layers(payload[skirt_json]['jumpskirt']),
+                         (('jumpskirt',1),('jumpskirt_accessories',0)))
+        # The toggle uses the same native north but a distinct hidden front.
+        # This is a real candidate alias; only common pixels may be reused.
+        coat_sheet,coat_json=registry['labcoat/worn']
+        coat_art=recipes.read_stack(ASSETS,coat_sheet)
+        coat_frames=[]
+        for name in ('labcoat_job','labcoat_job_t'):
+            layers=recipes._regular_stack(coat_art,payload[coat_json][name])
+            g=recipes.group_from_rows(4,'Labcoat',tuple(recipes.pixel_rows(layers,d,None) for d in range(4)),name)
+            coat_frames.append(presets.source_rgba(g,[0xe5b865,0xac832c,0x28cfaa,0xd94681]))
+        self.assertEqual(coat_frames[0][1],coat_frames[1][1])
+        self.assertTrue(all(coat_frames[0][d]!=coat_frames[1][d] for d in (0,2,3)))
         service=recipes.PILOT['buttondown_slacks/worn','buttondown_slacks'][2]
         self.assertEqual(recipes.item_fit(ASSETS,service),'native')
         sheet,j=registry['buttondown_slacks/worn']

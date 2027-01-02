@@ -8,7 +8,8 @@
 
 // Portable tests use composed native-sized alpha rows; they test the same
 // cache-time profile and draw-time face paths as the live renderer.
-inline void checkCharacterClothingProfile() {
+using ShortSkirtSourceFrames = std::array<std::array<unsigned char,4096>,4>;
+inline void checkCharacterClothingProfile(const std::vector<ShortSkirtSourceFrames>& additionalShortSkirts={}) {
     using namespace CharacterModel;
     using namespace CharacterLayers;
     using namespace CharacterClothing;
@@ -305,6 +306,16 @@ inline void checkCharacterClothingProfile() {
             }
         }
         require(n==56,"skirt not a full joined seven-row envelope");
+        // Each lower source pixel must actually be sampled on a wall of
+        // its own cardinal; a connected silhouette alone cannot prove
+        // decorative edge strips or opaque hem material survive fitting.
+        for(unsigned side=0;side<4;++side)for(unsigned y=18;y<25;++y)for(unsigned x=0;x<32;++x){
+            if(!(skirt.opaque[side][y]&(uint32_t(1)<<x)))continue;
+            bool found=false;
+            for(const auto*f:rings[y-18])
+                found|=sourceTexel(*f,side,x,y);
+            require(found,"short skirt omitted a source hem/wall texel");
+        }
         auto same=[](Point x,Point y){return x.x==y.x&&x.y==y.y&&x.z==y.z;};
         for(unsigned y=0;y<7;++y)for(unsigned k=0;k<8;++k) {
             const auto &x=*rings[y][k];const auto &next=*rings[y][(k+1)%8];
@@ -347,11 +358,24 @@ inline void checkCharacterClothingProfile() {
         a.approximateRoles[1]=bit(Role::Uniform);
         require(!profile(Kind::Uniform,a,Cut::Skirt).supported,"skirt degraded into approximate trousers");
         a.approximateRoles[1]=0;
-        // No whole dress is invented from a damaged/missing direction.
+        // No whole dress is invented from a damaged/missing direction or
+        // a partially opaque hem. Keep the same source geometry limits.
+        set(a,Role::Uniform,0,20,15,78);
+        require(!profile(Kind::Uniform,a,Cut::Skirt).supported,"partial skirt wall accepted");
         set(a,Role::Uniform,0,20,15,0);
         require(!profile(Kind::Uniform,a,Cut::Skirt).supported,"damaged skirt profile accepted");
 
     };
+    // Independent fixture driver supplies source-composed palettes and the
+    // exact female_top fit directly. Admission/colour inference is tested
+    // separately; here the material must already be fully source-proved.
+    for(const auto &frames:additionalShortSkirts){
+        a=make(Role::Uniform);
+        for(unsigned d=0;d<4;++d)for(unsigned y=0;y<32;++y)
+            std::copy_n(frames[d].data()+128*y,128,a.rgba.data()+
+                (size_t(row(Role::Uniform)*32+y)*width+d*32)*4);
+        verifyShortSkirt(a);
+    }
     unsigned authoredSkirts=0;
     for(const auto &rp:CharacterPresets::Catalog::fixedPalettes) {
         using namespace CharacterPresets;

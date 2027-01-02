@@ -263,6 +263,68 @@ static void checkBartenderCoreGear(const std::string& name,unsigned native,const
     }
     printf("BARTENDER CORE ATLAS PASS: %s\n",name.c_str());
 }
+#ifdef PRIMERA_COLOR_RIVALS
+// Stage-3 fit consensus: two native female source fits have identical S
+// and N pixels but different E/W coverage. A shared front cache entry
+// must not give either actor the other's unknown silhouette. Exercise the
+// real memo, plus a deliberately coincident key from a proved raw skirt.
+static void checkFemaleFitCacheTrace(const std::string& name,unsigned native,const Texture& raw) {
+    using F=std::array<unsigned char,4096>;
+    static std::array<std::array<F,4>,2> art{};
+    static F positive{};
+    static unsigned got[2]{};
+    static bool havePositive=false,done=false;
+    if(done||raw.w!=32||raw.h!=32||raw.rgba.size()!=4096||native>=4)return;
+    if(name.rfind("gags-uniform-fit3-skirt-m-canonical-blue-l",0)==0&&native==0) {
+        std::copy(raw.rgba.begin(),raw.rgba.end(),positive.begin());havePositive=true;
+    }
+    const int who=name.rfind("gags-uniform-fit3-jumpsuit-f-canonical-blue-l",0)==0?0:
+                  name.rfind("gags-uniform-fit3-jumpsuit-f-female_no_breasts-blue-l",0)==0?1:-1;
+    if(who>=0) {
+        std::copy(raw.rgba.begin(),raw.rgba.end(),art[who][native].begin());got[who]|=1u<<native;
+    }
+    if(!havePositive||got[0]!=15||got[1]!=15)return;
+    done=true;
+    assert(art[0][0]==art[1][0]&&art[0][1]==art[1][1]&&art[0][2]!=art[1][2]&&art[0][3]!=art[1][3]);
+    decltype(characterPresetMemo) saved;saved.swap(characterPresetMemo);
+    const auto hash=[](const F& raw){return CharacterLayers::fingerprint32(raw.data());};
+    auto sample=[&](const F& f,uint64_t key,bool hit,bool skirt) {
+        Texture t;t.w=t.h=32;t.hash=key;t.rgba.assign(f.begin(),f.end());
+        const auto prev=characterPresetMemo.find(key);
+        assert((prev!=characterPresetMemo.end()&&prev->second.rgba==f)==hit);
+        const auto m=characterPreset(t),ref=CharacterPresets::match(f.data(),32,32);
+        assert(bool(m)==bool(ref)&&m.status==ref.status&&m.cut==ref.cut&&m.role==ref.role&&
+               m.group==ref.group&&m.mask==ref.mask&&m.colors==ref.colors&&
+               m.colorRecipe==ref.colorRecipe&&m.materialSides==ref.materialSides);
+        assert(characterPresetMemo.at(key).rgba==f);
+        if(skirt) {
+            assert(m&&m.colorRecipe&&m.cut==CharacterPresets::Cut::Skirt);
+            F out{};assert(CharacterPresets::alternate(m,0,out.data())&&out==positive);
+        } else {
+            assert(!m&&m.colorRecipe&&m.materialSides==3);
+            F out{};
+            for(unsigned side=0;side<4;++side) {
+                bool known=CharacterPresets::knownMaterialSide(m,side,out.data());
+                assert(known==(side<2));
+                if(known)assert(out==art[0][side]&&out==art[1][side]);
+                assert(!CharacterPresets::alternate(m,side,out.data()));
+            }
+        }
+    };
+    sample(art[0][0],hash(art[0][0]),false,false);
+    sample(art[1][0],hash(art[1][0]),true,false);
+    sample(art[0][1],hash(art[0][1]),false,false);
+    sample(art[1][1],hash(art[1][1]),true,false);
+    sample(art[0][0],hash(art[0][0]),true,false);
+    const auto force=hash(positive);
+    sample(positive,force,false,true);
+    sample(art[0][0],force,false,false);
+    sample(art[1][0],force,true,false);
+    sample(positive,force,false,true);
+    saved.swap(characterPresetMemo);
+    puts("FIT MATCACHE PASS: shared S/N exact; divergent E/W withheld; full-byte collision/restoration");
+}
+#endif
 static void writeGagsEvidence(FILE* table,const std::string& name,unsigned native,
                             const Sprite& actor,const Sprite& target,const Texture& raw) {
     if(!table)return;
@@ -271,6 +333,9 @@ static void writeGagsEvidence(FILE* table,const std::string& name,unsigned nativ
     checkBartenderCacheTrace(name,native,raw);
 #endif
     checkBartenderCoreGear(name,native,actor);
+#ifdef PRIMERA_COLOR_RIVALS
+    checkFemaleFitCacheTrace(name,native,raw);
+#endif
     using R=CharacterLayers::Role;using K=CharacterClothing::Kind;
     const R role=gagsRole(name);const K kind=gagsKind(role);
     unsigned status=0,candidate=0,mask=0,matchCut=0,matchRole=0,presetRoles=0,cut=0,faces=0,mismatch=~0u;
