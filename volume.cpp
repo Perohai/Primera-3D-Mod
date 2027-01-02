@@ -32,6 +32,7 @@
 #include "character_fallback.h"
 #include "hair_eye_cover.h"
 #include "character_presets.h"
+#include "character_reason_report.h"
 #include "geometry.generated.h"
 #include "metal.generated.h"
 #include "space.generated.h"
@@ -241,6 +242,7 @@ struct CharacterAppearance {
     uint64_t sourceHash = 0;
     bool ready = false, tested = false, hasExtras = false;
     CharacterResult result = CharacterResult::Atlas;
+    CharacterReasonReport::Failure reportFailure{}; // cached rejection subtype only
     unsigned facing = 0;
 };
 struct Sprite {
@@ -793,12 +795,18 @@ struct CharacterReport {
         enabled = type == DRIVE_FIXED || type == DRIVE_REMOVABLE;
     }
     unsigned counts[unsigned(CharacterResult::Count)]{};
+    CharacterReasonReport::Counts reasonDetails;
     unsigned lines = 0, presetModels = 0, approximateColorModels = 0, borrowedGarmentModels = 0,
              neutralEyeModels = 0;
     void record(CharacterResult result,bool preset = false,bool approximateColor = false,bool borrowedGarment = false,
-                bool neutralEye = false) {
+                bool neutralEye = false, const CharacterReasonDetails::TorsoEvidence *torso = nullptr,
+                const CharacterReasonReport::Failure *failure = nullptr) {
         if (enabled) {
             ++counts[unsigned(result)];
+            if (result == CharacterResult::NoChest) reasonDetails.countTorso(torso?*torso:CharacterReasonDetails::TorsoEvidence{});
+            else if (result == CharacterResult::UnknownArt) reasonDetails.countUnknown(failure?*failure:CharacterReasonReport::Failure{});
+            else if (result == CharacterResult::PresetProof) reasonDetails.countPreset(failure?*failure:CharacterReasonReport::Failure{});
+            else if (result == CharacterResult::ExactShell) reasonDetails.countShell(failure?*failure:CharacterReasonReport::Failure{});
             if (result == CharacterResult::Model && preset) ++presetModels;
             if (result == CharacterResult::Model && approximateColor) ++approximateColorModels;
             if (result == CharacterResult::Model && borrowedGarment) ++borrowedGarmentModels;
@@ -808,7 +816,7 @@ struct CharacterReport {
     void flush() {
         if (!enabled)
             return;
-        if (lines >= 120) {
+        if (lines >= CharacterReasonReport::lineLimit) {
             enabled = false;
             return;
         }
@@ -830,12 +838,18 @@ struct CharacterReport {
             "atlas","upload","cache_limit","bounds","exact_shell","preset_proof","garment_view"
         };
         static_assert(std::size(names) == unsigned(CharacterResult::Count));
-        char line[1024]{};
+        char line[4096]{};
         size_t used = size_t(sprintf_s(line, "character_group_samples frame=%u", frames));
         for (unsigned j = 0; j < unsigned(CharacterResult::Count); ++j)
             used += size_t(sprintf_s(line + used, sizeof(line)-used, " %s=%u", names[j], counts[j]));
         used += size_t(sprintf_s(line + used,sizeof(line)-used," preset_models=%u approximate_color_models=%u borrowed_garment_models=%u neutral_eye_models=%u",
                                  presetModels,approximateColorModels,borrowedGarmentModels,neutralEyeModels));
+        if (!reasonDetails.append(line,sizeof(line),used) || used+2>sizeof(line) ||
+                size.QuadPart<0 || !CharacterReasonReport::fits(uint64_t(size.QuadPart),used+2,lines)) {
+            CloseHandle(file);
+            enabled = false;
+            return;
+        }
         DWORD written = 0;
         line[used++] = '\r';
         line[used++] = '\n';
@@ -845,6 +859,7 @@ struct CharacterReport {
         ++lines;
         presetModels = approximateColorModels = borrowedGarmentModels = neutralEyeModels = 0;
         std::fill(std::begin(counts), std::end(counts), 0u);
+        reasonDetails = {};
     }
 };
 static CharacterReport &characterReport() {
@@ -998,9 +1013,11 @@ static bool extraHairClear(const Sprite &s,const Texture &t,const AtomAnchor &an
 // evidence of a human. A real body atlas must contain a recognised torso.
 static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *icons, NativePixels pixels,
         const std::vector<Sprite> &sprites, const std::vector<unsigned> &entries,
-        uint64_t key, uint64_t hash, bool hasChest, unsigned nativeBodyFacing, CharacterResult *out = nullptr) {
+        uint64_t key, uint64_t hash, bool hasChest, unsigned nativeBodyFacing, CharacterResult *out = nullptr,
+        CharacterReasonReport::Failure *reportFailure = nullptr) {
     using namespace CharacterLayers;
     using Result = CharacterResult;
+    using Gate = CharacterReasonReport::Gate;
     auto reject = [&](Result result) -> CharacterAppearance * {
         if (out) *out = result;
         return nullptr;
@@ -1037,12 +1054,15 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.checked = frames;
     if (cache.tested && cache.sourceHash == hash) {
         if (out) *out = cache.result;
+        if (reportFailure) *reportFailure = cache.reportFailure;
         return cache.ready ? &cache : nullptr;
     }
-    auto refuse = [&](Result result) -> CharacterAppearance * {
+    auto refuse = [&](Result result, CharacterReasonReport::Failure failure={}) -> CharacterAppearance * {
         cache.result = result;
+        if (reportFailure) cache.reportFailure = *reportFailure = failure;
         return reject(result);
     };
+    if (reportFailure) cache.reportFailure = {};
     cache.sourceHash = hash;
     cache.tested = true;
     cache.ready = cache.hasExtras = false;
@@ -1139,21 +1159,27 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                     }
                     if (role == Role::Unknown || matched.cut == CharacterPresets::Cut::None ||
                             !presetCompatible(role,matched.cut) || !(matched.mask & nativeBodyFacing))
-                        return refuse(Result::PresetProof);
+                        return refuse(Result::PresetProof,{Gate::PresetIncompatible});
                     hint = {role,Region::None,matched.mask,0};
                     cache.presetRoles |= bit(role);
                     preset.emplace(std::move(matched));
                 } else if (matched.candidate) {
                     // A candidate with incomplete/ambiguous/invalid source
                     // evidence must preserve the exact received native card.
-                    return refuse(Result::PresetProof);
+                    return refuse(Result::PresetProof,{matched.status==CharacterPresets::Status::Ambiguous?Gate::PresetAmbiguous:
+                        matched.status==CharacterPresets::Status::Incomplete?Gate::PresetIncomplete:Gate::PresetNoMatch});
                 }
             }
             if (!preset) {
                 // One-pixel irises are shared by unrelated DMI states.
                 // Preserve a tiny observed mark, never invent an outfit.
-                if (!t->tinyCharacterDetail || dx || dy || matrix)
-                    return refuse(Result::UnknownArt);
+                if (!t->tinyCharacterDetail || dx || dy || matrix) {
+                    CharacterReasonReport::Failure why{};
+                    if (reportFailure) why={t->tinyCharacterDetail?Gate::UnknownTinyTransform:
+                        (dx||dy)?Gate::UnknownShift:!cardinal?Gate::UnknownFacing:t->kind?Gate::UnknownKind:Gate::UnknownNoMatch,
+                        matrix!=nullptr,(s.color&0xffffffu)!=0xffffffu,t->nativeOnlyCharacterOverlay};
+                    return refuse(Result::UnknownArt,why);
+                }
                 hint = {Role::Detail, Region::None, 0xff, 0};
             }
         }
@@ -1295,7 +1321,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         }
         if ((layer.hint.role == Role::Headwear || layer.hint.role == Role::Control) &&
                 !(layer.hint.mask & (1u << nativeSide)))
-            return refuse(Result::ExactShell);
+            return refuse(Result::ExactShell,{Gate::ShellCardinal});
     }
     std::vector<unsigned char> decoded;
     const auto &views = DirectionalViews::index();
@@ -1490,7 +1516,9 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     if (!buildAtlas(layers, resolveHair, atlas) ||
             atlas.rgba.size() != size_t(characterAtlasWidth) * characterAtlasHeight * 4)
         return refuse(strictShellFailure ? Result::ExactShell : garmentFailure ? Result::GarmentView :
-                      (presetFailure || cache.presetRoles ? Result::PresetProof : Result::Atlas));
+                      (presetFailure || cache.presetRoles ? Result::PresetProof : Result::Atlas),
+                      {strictShellFailure?Gate::ShellAlternate:garmentFailure?Gate::None:
+                       presetFailure?Gate::PresetAlternate:cache.presetRoles?Gate::PresetAtlas:Gate::None});
     // The new recolour preset path is deliberately limited to a complete,
     // positively proven regular human. A missing native region might still
     // be covered by visible empty fabric; do not silently drop that sleeve or
@@ -1498,7 +1526,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     constexpr unsigned regularBody = bit(Region::Head) | bit(Region::Chest) |
         bit(Region::LeftArm) | bit(Region::RightArm) | bit(Region::LeftLeg) | bit(Region::RightLeg);
     if (cache.presetRoles && (atlas.regions & regularBody) != regularBody)
-        return refuse(Result::PresetProof);
+        return refuse(Result::PresetProof,{Gate::PresetBody});
     cache.detailedEyeSides=atlas.detailedEyeSides;
     // An explicitly artistic neutral counterpart makes an ordinary uncovered
     // profile receipt read like a paired face from the front. It conveys no
@@ -1585,7 +1613,9 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         auto profile = CharacterClothing::profile(k,atlas,atlas.presetCuts[static_cast<unsigned>(role)]);
         if (!profile.supported)
             return refuse(k == K::Headwear || k == K::Control ? Result::ExactShell :
-                          (cache.presetRoles & bit(role) ? Result::PresetProof : Result::Atlas));
+                          (cache.presetRoles & bit(role) ? Result::PresetProof : Result::Atlas),
+                          {k==K::Headwear||k==K::Control?Gate::ShellProfile:
+                           (cache.presetRoles&bit(role))?Gate::PresetProfile:Gate::None});
         cache.garmentProfiles[static_cast<unsigned>(k)] = std::move(profile);
     }
     auto &t = cache.texture;
@@ -1790,6 +1820,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
             [](uint64_t hash) { return FolderFrames::body(hash) || BeakerFrames::needsStandalone(hash); })
         : std::unordered_set<uint64_t>{};
     const bool characterModels = modelsEnabled && allowCharacterModels;
+    const bool detailedReport = characterReport().enabled;
     // The option is configured before the client launches. Leave the default
     // off path free of these extra per-layer checks/allocations.
     ObjectFacingGroups facingGroups;
@@ -1874,6 +1905,11 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
         float left = base.x, top = base.y, right = base.x, bottom = base.y;
         const bool characterCandidate = characterModels && uint32_t(cid) == 1 && base.plane == -4 &&
                 base.anchor.icon && !base.lying && !base.quarterTurn;
+        // Only an explicit existing aggregate-report path enables this
+        // metadata-only observation in the loop already examining layers.
+        std::optional<CharacterReasonDetails::TorsoEvidence> torsoEvidence;
+        if (characterCandidate && detailedReport) torsoEvidence.emplace();
+        CharacterReasonReport::Failure reportFailure{};
         bool hasChest = false, hasBodyFacing = false, hasHeadFacing = false;
         unsigned nativeBodyFacing = 0xff, valid = 0;
         if (characterCandidate)
@@ -1885,6 +1921,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 billboard = false;
             auto t = texture(device, icons, pixels, field<unsigned>(s.data, 0));
             if (!t) {
+                if (torsoEvidence) torsoEvidence->observe({bool(s.color>>24),false,false,false,false,false,false,false,false,false});
                 if (characterCandidate) {
                     hash = mixHash(hash, ~0ull);
                     hash = mixHash(hash, field<unsigned>(s.data, 0));
@@ -1898,6 +1935,11 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 hash = mixHash(hash, t->w | (uint64_t(t->h) << 32));
                 hasChest |= (s.color >> 24) && t->characterHint.role == CharacterLayers::Role::Body &&
                             t->characterHint.region == CharacterLayers::Region::Chest;
+                if (torsoEvidence && (s.color>>24)) torsoEvidence->observe({true,true,t->hasSourceAlpha,
+                    field<const float *>(s.data,0xa4)!=nullptr,t->characterHint.role==CharacterLayers::Role::Body&&
+                    t->characterHint.region!=CharacterLayers::Region::Chest&&t->characterHint.region!=CharacterLayers::Region::None,
+                    t->characterHint.role==CharacterLayers::Role::Unknown,t->w==32&&t->h==32,
+                    (s.color&0xffffffu)!=0xffffffu,s.x!=base.anchor.x||s.y!=base.anchor.y,t->tinyCharacterDetail});
                 if ((s.color >> 24) == 255 && t->hasSourceAlpha &&
                         t->characterHint.role == CharacterLayers::Role::Body) {
                     const float *m = field<const float *>(s.data,0xa4);
@@ -2066,7 +2108,7 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 result = CharacterResult::Bounds;
             } else {
                 auto model = prepareCharacter(device, icons, pixels, sprites, entries, group.first, hash,
-                                              hasChest, nativeBodyFacing, &result);
+                                              hasChest, nativeBodyFacing, &result, detailedReport?&reportFailure:nullptr);
                 if (model && model->hasExtras) {
                     compose(model->extras, viewHash, true, true);
                     if (!model->extras.gpu) {
@@ -2083,7 +2125,8 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                     base.character->approximateColorRoles.end(),[](unsigned roles){return roles!=0;}),
                 base.character && std::any_of(base.character->borrowedGarmentRoles.begin(),
                     base.character->borrowedGarmentRoles.end(),[](unsigned roles){return roles!=0;}),
-                base.character && base.character->neutralEye!=CharacterLayers::NativeIris::None);
+                base.character && base.character->neutralEye!=CharacterLayers::NativeIris::None,
+                torsoEvidence?&*torsoEvidence:nullptr,detailedReport?&reportFailure:nullptr);
         // A failed model-enabled mob body must retain the already composed
         // native receipt. Camera-selected layer aliases are not coherent
         // evidence for a complete actor that failed admission.
