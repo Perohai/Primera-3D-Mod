@@ -174,8 +174,10 @@ inline Match colorMatch(const unsigned char *rgba,unsigned w,unsigned h,unsigned
         if(constrainFrame(Catalog::groups[guard->group],guard->side,rgba,opaque,true,mc)!=ConstraintFit::Reject)
             return rejected(Status::Ambiguous);
     }
-    // A reviewed same-source alternative (e.g. an inherited/chameleon
-    // fitting mask) can be represented by a *complete* opaque recipe. Only
+    // A reviewed same-source fit or a compiler-proved exact binary residual
+    // (e.g. a wholly transparent top with the complete original trousers
+    // expressions remaining) can be represented by a *complete* opaque
+    // recipe. Partial or unknown-alpha branches remain guards. Only
     // consider these after an independently approved positive and all hard
     // or partial-source guards. A rival never seeds `out`, never authorizes
     // a mesh by itself and never replaces the chosen source's palette.

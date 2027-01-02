@@ -42,11 +42,21 @@ PILOT = {
     ('fancy_coat/worn','fancy_coat'): (4,'Labcoat','/obj/item/clothing/suit/jacket/fancy'),
     ('sneakers_marisa/worn','sneakers'): (5,'Boots','/obj/item/clothing/shoes/sneakers/marisa'),
     ('lizard_shoes/worn','lizardboots'): (5,'Boots','/obj/item/clothing/shoes/cowboy/lizard'),
-    ('sneakers_orange/worn','sneakers_chained'): (5,'Boots','/obj/item/clothing/shoes/sneakers/orange'),
+    ('sneakers_orange/worn','sneakers_chained'): (5,'LinkedFootwear','/obj/item/clothing/shoes/sneakers/orange'),
     ('wellworn_shirt/worn','wellworn_shirt'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt'),
     ('wellworn_shirt/worn','wornout_shirt'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/wornout'),
     ('wellworn_shirt/worn','messyworn_shirt'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/messy'),
     ('hawaiian_shirt/worn','hawaiian_shirt'): (4,'Shirt','/obj/item/clothing/suit/costume/hawaiian'),
+    ('jumpsuit/prison/worn','jumpsuit'): (3,'Uniform','/obj/item/clothing/under/rank/prisoner'),
+    ('jumpsuit/prison/worn','jumpskirt'): (3,'Skirt','/obj/item/clothing/under/rank/prisoner/skirt'),
+    ('wellworn_shirt_skub/worn','wellworn_shirt_pro_skub'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/skub'),
+    ('wellworn_shirt_skub/worn','wellworn_shirt_anti_skub'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/skub/anti'),
+    ('wellworn_shirt_graphic/worn','wellworn_shirt_gamer'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/graphic'),
+    ('wellworn_shirt_graphic/worn','wellworn_shirt_ian'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/graphic/ian'),
+    ('wornout_shirt_graphic/worn','wornout_shirt_gamer'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/wornout/graphic'),
+    ('wornout_shirt_graphic/worn','wornout_shirt_ian'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/wornout/graphic/ian'),
+    ('messyworn_shirt_graphic/worn','messyworn_shirt_gamer'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/messy/graphic'),
+    ('messyworn_shirt_graphic/worn','messyworn_shirt_ian'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/messy/graphic/ian'),
 }
 # Current meshes can build these legacy roles but lose a distinctive or
 # substantial amount of source pigment. Do not broaden palette admission
@@ -56,7 +66,6 @@ DEFERRED_GEOMETRY = {
     ('trenchcoat/worn','trenchcoat'): 'long hem/sleeve extent; 110/619 source samples absent in existing profile',
     ('trenchcoat/worn','trenchcoat_t'): 'closed long hem/sleeve extent; 124/695 source samples absent in existing profile',
     ('fancy_coat/worn','fancy_coat'): 'long/wide coat; 127/566 source samples absent in existing profile',
-    ('sneakers_orange/worn','sneakers_chained'): 'distinctive connecting chain pixels not represented by separate foot mesh',
 }
 DEFERRED_ITEMS = {key:PILOT.pop(key) for key in DEFERRED_GEOMETRY}
 
@@ -64,11 +73,19 @@ DEFERRED_ITEMS = {key:PILOT.pop(key) for key in DEFERRED_GEOMETRY}
 # of the real item. This review does not authorize a standalone new match:
 # it only permits an actual same-role/cut alternative to restrict consensus.
 RIVAL_STATES = {('labcoat/worn','labcoat_job_t'): ('labcoat/worn','labcoat_job')}
+# These two pinned GAGS stacks can leave a literal trousers recipe if the
+# shirt channel is mathematically forced transparent. Their adjusted states
+# are still NOT positive uniforms. Only comparison branches can use this.
+RESIDUAL_SOURCES = {('buttondown_slacks/worn','buttondown_slacks'),
+                    ('buttondown_slacks/worn','buttondown_slacks_d'),
+                    ('buttondown_shorts/worn','buttondown_shorts'),
+                    ('buttondown_shorts/worn','buttondown_shorts_d')}
+
 # This inventory includes declarations OUTSIDE the conventional config_types
 # roots (resomi, cloaks, mask, stickers, telephones, airlocks) and the actual JSON
 # they reference. A changed shader, declaration, or fit implementation revokes
 # range proofs; partial checkouts still have the ordinary (non-override) path.
-REGISTRY_PIN = 'c5bdcd0142d69a80bc69042d052dc46446edcc77c3bb337f201aab7fa4a8d3f2'
+REGISTRY_PIN = 'b1085eb63681cfd4a69cc2697491ea9b8df23d3d5145e617c35d68e7f6b4aa3d'
 ENGINE_FILES = ('code/datums/greyscale/_greyscale_config.dm','code/datums/greyscale/layer.dm',
                 'code/datums/greyscale/json_reader.dm','code/__DEFINES/species_clothing_paths.dm',
                 'code/modules/clothing/under/pants.dm','code/modules/clothing/under/color.dm',
@@ -77,7 +94,8 @@ ENGINE_FILES = ('code/datums/greyscale/_greyscale_config.dm','code/datums/greysc
                 'code/modules/clothing/under/shorts.dm','code/modules/clothing/suits/jacket.dm',
                 'code/modules/clothing/suits/shirt.dm','code/modules/clothing/suits/costume.dm',
                 'code/modules/clothing/shoes/cowboy.dm','code/modules/clothing/suits/toggles.dm',
-                'code/datums/components/toggle_suit.dm')
+                'code/datums/components/toggle_suit.dm','code/modules/clothing/under/jobs/security.dm',
+                'code/controllers/subsystem/processing/greyscale.dm')
 ALL = (1 << 1024)-1
 _OCCUPIED = bytes([0]+[255]*255)
 
@@ -226,7 +244,8 @@ def item_fit(root, item):
     if not item.startswith('/obj/item/clothing/under/'):return 'native'
     fields={};current=None
     for rel in ('code/modules/clothing/under/_under.dm','code/modules/clothing/under/pants.dm','code/modules/clothing/under/color.dm',
-                'code/modules/clothing/under/costume.dm','code/modules/clothing/under/shorts.dm'):
+                'code/modules/clothing/under/costume.dm','code/modules/clothing/under/shorts.dm',
+                'code/modules/clothing/under/jobs/security.dm'):
         for line in (root/rel).read_text(encoding='utf-8-sig').splitlines():
             line=line.split('//')[0]
             if line.startswith('/'):current=line.strip() if re.fullmatch(r'/[\w/]+',line.strip()) else None
@@ -371,14 +390,14 @@ def _shapes(stack,side,keep):
     mask=ALL if keep is None else mask_bits(keep)
     return tuple(mask_bits(raw[side][3::4]) & mask for raw,slot in stack)
 
-def projected_guards(stack,side,keep,target,approved):
+def projected_guards(stack,side,keep,target,approved,residual=None,shapes=None):
     """Consider slot alphas 0, 255 or in (0,255). Exclusive source pixels
     force that slot opaque in a binary received frame. Otherwise a partially
     mixed pixel is unknown, not an assumed grayscale. Only the positive's
     *entirely invisible* slots can be left to the matcher's hidden-slot veto.
     Assumes binary straight native source alpha, no scene-level tint.
     """
-    shapes=_shapes(stack,side,keep)
+    shapes=_shapes(stack,side,keep) if shapes is None else shapes
     fixed=0; masks=defaultdict(int)
     for m,(_,slot) in zip(shapes,stack):
         if slot:masks[slot]|=m
@@ -397,7 +416,32 @@ def projected_guards(stack,side,keep,target,approved):
             multi|=cover&m;cover|=m
             if slot in partial:partial_cover|=m
         if cover!=target or (partial_cover & ~multi):continue
+        # An exact residual branch can replace its own generic guard only
+        # if the current binary alpha actually FORCES every slot to its
+        # claimed endpoint. A unique source LAYER (not just unique slot)
+        # at an opaque texel proves alpha=255; an uncovered source texel
+        # outside the received silhouette proves its slot alpha=0.
+        # Hidden slots, unknown semi-alpha and all other branches remain
+        # guards. In particular the north buckle cannot be inferred.
+        if (residual is not None and off and not partial and off==forced_off and
+                set(visible)=={slot for _,slot in stack if slot} and
+                all(any((m & ~multi) for m,(_,s) in zip(shapes,stack) if s==slot)
+                    for slot in visible if slot not in off) and
+                residual(frozenset(off))):
+            continue
         yield pixel_rows(stack,side,keep,partial,off)
+
+def normalize_layer_ids(layers):
+    """Same ordered pinned source states, identical slot-sharing pattern."""
+    slots={}
+    return tuple((state,slots.setdefault(slot,len(slots)+1) if slot else 0)
+                 for state,slot in layers)
+
+def normalized_pixel_rows(rows):
+    """Canonicalize only palette variable names, never shade/alpha/position."""
+    slots={}
+    return tuple(tuple((p,(slots.setdefault(e[0],len(slots)+1) if e[0] else 0,*e[1:]))
+                       for p,e in row) for row in rows)
 
 def _same_rows(group):
     return tuple(tuple((p,group[2][i]) for p,i in f) for f in group[3])
@@ -431,10 +475,16 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
     # Always use the same mesh (role+cut) for all palettes. Same fitted mask
     # and expression rows also deduplicate across equivalent config aliases.
     fields=item_fields(root,ENGINE_FILES)
+    residual_targets=defaultdict(list)
+    residual_source_keys={(*registry[k],st) for k,st in RESIDUAL_SOURCES}
+    residual_views=set()
     for key,(role,cut,item) in PILOT.items():
         pilot_item_binding(root,fields,key,item)
         k,state=key;sheet,j=registry[k]; stack=_regular_stack(read(sheet),payload[j][state])
         if not stack:raise ValueError('Unsupported pilot source: '+k)
+        if role==3 and cut=='Trousers':
+            signature=normalize_layer_ids(simple_layers(payload[j][state]))
+            residual_targets[sheet,signature].append((role,cut,stack,k+':'+state))
         for fit in dict.fromkeys(('native',item_fit(root,item))):
             rows=tuple(pixel_rows(stack,d,fits[fit][d]) for d in range(4))
             group=group_from_rows(role,cut,rows,k+':'+state+':'+fit)
@@ -495,11 +545,37 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
                             # compared as a complete rival. Every partial/
                             # transparent branch is still a negative guard.
                             approved=True
+                source_residual=(sheet,j,state) in residual_source_keys
+                def compare_residual(off):
+                    # Exact native layer identities AND slot-sharing/order,
+                    # not matching alpha alone. Both stacks use the same
+                    # pinned DMI and the same fitted mask; compare all four
+                    # outputs after renaming only channel variables.
+                    retained=tuple((name,slot) for name,slot in simple_layers(nodes) if slot not in off)
+                    signature=normalize_layer_ids(retained)
+                    targets=residual_targets.get((sheet,signature),())
+                    if not targets:return False
+                    rows=tuple(pixel_rows(stack,s,fits[fit][s],off=off) for s in range(4))
+                    if not all(rows):return False
+                    canonical=normalized_pixel_rows(rows)
+                    found=False
+                    for role,cut,other,label in targets:
+                        expected=tuple(pixel_rows(other,s,fits[fit][s]) for s in range(4))
+                        if normalized_pixel_rows(expected)!=canonical:continue
+                        group=group_from_rows(role,cut,rows,k+':'+state+':residual:'+label+':'+fit)
+                        if mask_bits(group[4][d])!=bits:continue
+                        entry_=(target_hash[bits],issue(group),d)
+                        rivals.add(entry_);residual_views.add(entry_);found=True
+                    return found
                 for d in range(4):
                     keep=fits[fit][d]
                     if stack:
+                        # Compute identical source silhouette bitsets once
+                        # per direction/fit; target candidates only compare.
+                        shapes=_shapes(stack,d,keep)
                         for bits in target:
-                            for row in projected_guards(stack,d,keep,bits,approved):
+                            for row in projected_guards(stack,d,keep,bits,approved,
+                                                        compare_residual if source_residual else None,shapes):
                                 record(bits,row,('direct',k,state,fit,d) if audit else 'direct')
                     else:
                         for bits,row in _equality_guard(_sources_for_side(leaves,d),keep,target):
@@ -556,7 +632,7 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
         'color_source_guard':True,'color_dm_configs':len(registry),'color_json_files':len(payload),
         'color_meshes':len(set(PILOT[k][:2] for k in PILOT)),'color_opaque_views':len(entry),
         'color_visible_guards':len(guards),'color_veto_masks':len(hard),'color_raw_keys':len(raw_veto),
-        'color_rival_views':len(rivals)},sorted(rivals)
+        'color_rival_views':len(rivals),'color_residual_rival_views':len(residual_views)},sorted(rivals)
 
 def coverage_report(root, *, inventory_ok=False):
     """Enumerate every distinct pinned (DMI, JSON, output state), including
@@ -639,6 +715,8 @@ def coverage_report(root, *, inventory_ok=False):
                 rec.update(status='unreviewed-role',reason='Not a reviewed ordinary body garment role in the color recipe lane')
             else:
                 rec.update(status='needs-shape-fit-review',reason='Simple source arithmetic does not prove compatible mesh cut, layer role or fit')
+            if any((k,state) in RESIDUAL_SOURCES for k in types):
+                rec['residual_comparison']='Only forced transparent/opaque alpha endpoints, literal retained DMI layers and full four-side symbolic equality with reviewed trousers. Never an independent positive.'
             counts[rec['status']]+=1
             for key_ in (scope,scope+'/'+rec['status']):
                 scoped[key_]+=1

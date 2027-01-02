@@ -375,7 +375,7 @@ inline constexpr bool presetCompatible(Role role, CharacterPresets::Cut cut) {
     case Cut::Trousers: case Cut::Uniform: case Cut::Skirt: case Cut::BalloonUniform: return role == Role::Uniform;
     case Cut::Jacket: case Cut::Labcoat: return role == Role::Outer;
     case Cut::Gloves: return role == Role::Gloves;
-    case Cut::Boots: case Cut::OversizedShoes: return role == Role::Shoes;
+    case Cut::Boots: case Cut::OversizedShoes: case Cut::LinkedFootwear: return role == Role::Shoes;
     default: return false;
     }
 }
@@ -667,7 +667,7 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
     std::array<uint8_t, width * cell> surface{}, owner{};
     std::array<std::array<EyePalette,2>,4> eyePalettes{};
     std::array<bool,static_cast<unsigned>(Role::Mask)+1> cutSeen{};
-    bool skirtSeen=false, oversizedSeen=false, balloonSeen=false;
+    bool skirtSeen=false, oversizedSeen=false, balloonSeen=false, linkedSeen=false;
     // Keep marks separate until after skin completion. Only a true
     // source-space Body pixel grants a region; details never grant anatomy.
     std::vector<unsigned char> marks(size_t(width) * cell * regionCount * 4, 0);
@@ -947,9 +947,12 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
                 (l.approximateOpacitySides&l.hint.mask))return false;
         if((staticSkirt||staticShoes||staticBalloon)&&(l.approximateSides||l.approximateColorSides||
                 l.approximateOpacitySides||l.unresolvedAlternateSides))return false;
+        if(cut==CharacterPresets::Cut::LinkedFootwear&&(l.x||l.y||(l.tint>>24)!=255||
+                l.approximateSides||l.approximateColorSides||l.approximateOpacitySides||l.unresolvedAlternateSides))return false;
         if (visible) {
             skirtSeen |= cut==CharacterPresets::Cut::Skirt;
             oversizedSeen |= cut==CharacterPresets::Cut::OversizedShoes;
+            linkedSeen |= cut==CharacterPresets::Cut::LinkedFootwear;
             balloonSeen |= cut==CharacterPresets::Cut::BalloonUniform;
             result.roles |= bit(l.hint.role);
             if (l.hint.role == Role::Body)
@@ -973,6 +976,15 @@ template <class Resolve> bool buildAtlas(const std::vector<Input> &inputs, Resol
             bit(Region::RightArm)|bit(Region::LeftLeg)|bit(Region::RightLeg);
         if((result.regions&regular)!=regular||
                 result.presetCuts[unsigned(Role::Shoes)]!=CharacterPresets::Cut::OversizedShoes)return false;
+        for(unsigned side=0;side<4;++side)if((result.approximateRoles[side]|
+                result.approximateColorRoles[side]|result.approximateOpacityRoles[side])&bit(Role::Shoes))
+            return false;
+    }
+    if(linkedSeen) {
+        constexpr unsigned regular=bit(Region::Head)|bit(Region::Chest)|bit(Region::LeftArm)|
+            bit(Region::RightArm)|bit(Region::LeftLeg)|bit(Region::RightLeg);
+        if((result.regions&regular)!=regular||
+                result.presetCuts[unsigned(Role::Shoes)]!=CharacterPresets::Cut::LinkedFootwear)return false;
         for(unsigned side=0;side<4;++side)if((result.approximateRoles[side]|
                 result.approximateColorRoles[side]|result.approximateOpacityRoles[side])&bit(Role::Shoes))
             return false;

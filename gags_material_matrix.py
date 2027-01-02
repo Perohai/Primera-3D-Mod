@@ -184,9 +184,31 @@ def pilot_contract(source,rec):
     return None
 
 
-def cpu(catalog,fixtures,output,cxx,require_pilot=False):
+def reviewed_cut_migrations(path,manifest):
+    """An explicit, source-pinned QA migration, never a production override."""
+    if path is None:return {}
+    from gags_qa import CUTS
+    reviewed=json.loads(path.read_text(encoding='utf-8'))
+    if reviewed.get('schema')!=1 or reviewed.get('source_sha256')!=manifest['source_sha256']:
+        raise ValueError('cut review has a different immutable source receipt')
+    rows=reviewed.get('cases',{})
+    if not rows or not set(rows)<=set(manifest['cases']):raise ValueError('unknown cut review ID')
+    for n,r in rows.items():
+        case=manifest['cases'][n]
+        if (case.get('expected_cut')!=r['from_cut'] or case['expected_role']!=r['role'] or
+                r['from_cut']==r['to_cut'] or r['to_cut'] not in CUTS or not r.get('reason')):
+            raise ValueError(f'unapproved/inconsistent cut review {n}')
+    return rows
+
+
+def reviewed_cuts(source,n,migrations,cuts):
+    old=cuts.index(source['expected_cut'])
+    return {old,cuts.index(migrations[n]['to_cut'])} if n in migrations else {old}
+
+
+def cpu(catalog,fixtures,output,cxx,require_pilot=False,cut_review=None):
     from gags_qa import CUTS,ROLE_BITS
-    m=read_manifest(fixtures);data=fixtures/'matrix.gpm'
+    m=read_manifest(fixtures);migrations=reviewed_cut_migrations(cut_review,m);data=fixtures/'matrix.gpm'
     if SHA(data.read_bytes())!=m['source_sha256']:raise ValueError('CPU corpus identity mismatch')
     if not (catalog/'clothing_presets.generated.h').is_file():raise ValueError('generate the real clothing catalog first')
     cc=shutil.which(cxx)
@@ -210,7 +232,7 @@ def cpu(catalog,fixtures,output,cxx,require_pilot=False):
             # Unlabelled hypotheses are not useful for the renderer: explicitly track auto vs native-side hint.
             rec={k:int(row[k]) for k in ('accepted','status','role','cut','group','alternates','recipe','material_sides','bounded_extra','p0','p1','p2','p3')}
             if source.get('expected_cut') and (rec['accepted'] or rec['recipe']):
-                if rec['cut']!=CUTS.index(source['expected_cut']) or rec['role']!=ROLE_BITS[source['expected_role']]:
+                if rec['cut'] not in reviewed_cuts(source,n,migrations,CUTS) or rec['role']!=ROLE_BITS[source['expected_role']]:
                     issues.append([n,mode,'wrong reviewed recipe role or cut'])
             # The old finite authored female fit can preserve a separately
             # marked opacity envelope. New symbolic recipes must never take
@@ -235,10 +257,10 @@ def cpu(catalog,fixtures,output,cxx,require_pilot=False):
            hint_accepted=sum(int(all_rows[n,'hint']['accepted']) for n in m['cases']))
 
 
-def gpu(fixtures,render,output,matcher=None,require_pilot=False):
+def gpu(fixtures,render,output,matcher=None,require_pilot=False,cut_review=None):
     from gags_qa import evidence,CUTS
     from mannequin_qa import ROLE_BITS
-    m=read_manifest(fixtures)
+    m=read_manifest(fixtures);migrations=reviewed_cut_migrations(cut_review,m)
     ref=None if matcher is None else json.loads(matcher.read_text(encoding='utf-8'))
     if ref is not None and (ref['suite']!='cpu-matcher' or ref['source_sha256']!=m['source_sha256'] or
             set(ref['cases'])!=set(m['cases']) or ref['defects']):
@@ -271,12 +293,12 @@ def gpu(fixtures,render,output,matcher=None,require_pilot=False):
             if p and (source['forbidden_sides']>>i)&1:issues.append([n,'revealed hidden channel '+side])
             if material and p and r['atlas_'+side]!=p:issues.append([n,'GPU atlas differs from exact source '+side])
         if material:
-            if source.get('expected_cut') and (r['match_role']!=role or r['match_cut']!=CUTS.index(source['expected_cut']) or
-                                              r['cut']!=CUTS.index(source['expected_cut'])):
+            if source.get('expected_cut') and (r['match_role']!=role or r['match_cut'] not in reviewed_cuts(source,n,migrations,CUTS) or
+                                              r['cut']!=r['match_cut']):
                 issues.append([n,'wrong reviewed GPU recipe role or cut'])
             if not model or not r['faces'] or not r['geometry_hash'] or r['native_mismatch']:
                 issues.append([n,'preset mesh/native material not preserved'])
-            shapes[source['family'],source.get('stage','uniform'),source['fit'],d].add((r['cut'],r['geometry_hash'],r['faces']))
+            shapes[source['family'],source.get('stage','uniform'),source['fit'],d,r['cut'] if n in migrations else -1].add((r['cut'],r['geometry_hash'],r['faces']))
         rec={'accepted':model,'material':int(material),'geometry':r['geometry_hash'],'faces':r['faces'],
              'reason':int(visible[0]['reason']),'cut':r['cut'],'native_mismatch':r['native_mismatch'] if material else None,
              'proof_sides':sum(bool(r['proof_'+s])<<i for i,s in enumerate(DIRECTIONS))}
@@ -299,10 +321,12 @@ def compare(before,after,out):
         raise ValueError('cannot compare different receipts, sources or measurement layers')
     gained=sorted(k for k in a['cases'] if not a['cases'][k]['accepted'] and b['cases'][k]['accepted'])
     lost=sorted(k for k in a['cases'] if a['cases'][k]['accepted'] and not b['cases'][k]['accepted'])
-    material={}
+    material={'both_admitted_cut_changes':[k for k in sorted(a['cases']) if
+               a['cases'][k]['accepted'] and b['cases'][k]['accepted'] and a['cases'][k].get('cut')!=b['cases'][k].get('cut')]}
     if a['suite']=='d3d9-offscreen-body':
-        material={'new_preset_material':sorted(k for k in a['cases'] if not a['cases'][k]['material'] and b['cases'][k]['material']),
-                  'lost_preset_material':sorted(k for k in a['cases'] if a['cases'][k]['material'] and not b['cases'][k]['material'])}
+        material.update({'new_preset_material':sorted(k for k in a['cases'] if not a['cases'][k]['material'] and b['cases'][k]['material']),
+                  'lost_preset_material':sorted(k for k in a['cases'] if a['cases'][k]['material'] and not b['cases'][k]['material']),
+                  'changed_previous_geometry':[k for k in sorted(a['cases']) if a['cases'][k]['accepted'] and b['cases'][k]['accepted'] and a['cases'][k].get('geometry')!=b['cases'][k].get('geometry')]})
     write_json(out,{'suite':a['suite'],'identical_ids':len(a['cases']),'gained':gained,'lost':lost,**material,
                     'old':a['counts'],'new':b['counts'],'old_defects':a['defects'],'new_defects':b['defects']})
     print(f'{a["suite"]}: {len(gained)} gains, {len(lost)} losses, {len(a["cases"])} exact shared IDs')
@@ -311,11 +335,11 @@ def compare(before,after,out):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);cmd=p.add_subparsers(dest='cmd',required=True)
     prep=cmd.add_parser('prepare');prep.add_argument('assets',type=Path);prep.add_argument('out',type=Path);prep.add_argument('--pinned-repo',type=Path);prep.add_argument('--extra-palettes',type=int,default=0);prep.add_argument('--seed',type=int,default=44363)
-    cp=cmd.add_parser('cpu');cp.add_argument('catalog',type=Path);cp.add_argument('fixtures',type=Path);cp.add_argument('report',type=Path);cp.add_argument('--cxx',default='g++');cp.add_argument('--require-pilot',action='store_true')
-    gp=cmd.add_parser('gpu');gp.add_argument('fixtures',type=Path);gp.add_argument('render',type=Path);gp.add_argument('report',type=Path);gp.add_argument('--matcher',type=Path);gp.add_argument('--require-pilot',action='store_true')
+    cp=cmd.add_parser('cpu');cp.add_argument('catalog',type=Path);cp.add_argument('fixtures',type=Path);cp.add_argument('report',type=Path);cp.add_argument('--cxx',default='g++');cp.add_argument('--require-pilot',action='store_true');cp.add_argument('--cut-review',type=Path)
+    gp=cmd.add_parser('gpu');gp.add_argument('fixtures',type=Path);gp.add_argument('render',type=Path);gp.add_argument('report',type=Path);gp.add_argument('--matcher',type=Path);gp.add_argument('--require-pilot',action='store_true');gp.add_argument('--cut-review',type=Path)
     co=cmd.add_parser('compare');co.add_argument('before',type=Path);co.add_argument('after',type=Path);co.add_argument('out',type=Path)
     a=p.parse_args()
     if a.cmd=='prepare':prepare(a.assets,a.out,a.pinned_repo,a.extra_palettes,a.seed)
-    elif a.cmd=='cpu':cpu(a.catalog,a.fixtures,a.report,a.cxx,a.require_pilot)
-    elif a.cmd=='gpu':gpu(a.fixtures,a.render,a.report,a.matcher,a.require_pilot)
+    elif a.cmd=='cpu':cpu(a.catalog,a.fixtures,a.report,a.cxx,a.require_pilot,a.cut_review)
+    elif a.cmd=='gpu':gpu(a.fixtures,a.render,a.report,a.matcher,a.require_pilot,a.cut_review)
     else:compare(a.before,a.after,a.out)

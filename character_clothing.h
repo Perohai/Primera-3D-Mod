@@ -5,6 +5,7 @@
 #include "character_layers.h"
 #include "character_preset_types.h"
 #include "character_preset_reference.h"
+#include "character_wide_headwear.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -56,7 +57,7 @@ inline constexpr bool compatiblePreset(Kind kind, CharacterPresets::Cut cut) {
     case C::Trousers:case C::Uniform:case C::Skirt:case C::BalloonUniform:return kind==Kind::Uniform;
     case C::Jacket:case C::Labcoat:return kind==Kind::Outer;
     case C::Gloves:return kind==Kind::Gloves;
-    case C::Boots:case C::OversizedShoes:return kind==Kind::Shoes;
+    case C::Boots:case C::OversizedShoes:case C::LinkedFootwear:return kind==Kind::Shoes;
     }
     return false;
 }
@@ -228,6 +229,7 @@ struct Profile {
     // walks immutable faces and filters the positively known body part mask.
     GarmentFaces faces;
     unsigned drapedFaces=0; // source-opaque outer patches over enlarged uniform
+    bool wideHeadwear=false; // exact separately source-pinned profile, never a generic width relaxation
 };
 inline void prepare(Profile &p, Kind kind);
 
@@ -313,6 +315,26 @@ inline bool supportedOversizedShoes(const Profile &p) {
     return true;
 }
 
+// A separately proved linked footwear cut must keep exactly two S/N
+// foot components above the single sole bridge and the authored side
+// heel extension. Do not enlarge a generic boot to cover joined art.
+inline constexpr unsigned linkedBridgeX[]={15,15,12,19};
+inline constexpr uint32_t linkedRows[4][4]={
+    {0x00000,0x1f7c00,0x3f7e00,0x3ffe00},
+    {0x00000,0x1f7c00,0x3f7e00,0x3ffe00},
+    {0x20000,0x07e000,0x0fe000,0x0ff000},
+    {0x04000,0x07e000,0x07f000,0x0ff000},
+};
+inline bool supportedLinkedFootwear(const Profile&p) {
+    if(p.sides!=15u||p.top!=28||p.bottom!=32)return false;
+    for(unsigned d=0;d<4;++d)for(unsigned y=0;y<32;++y) {
+        const auto expected=y<28?0u:linkedRows[d][y-28];
+        if(p.visible[d][y]!=expected||p.opaque[d][y]!=expected)return false;
+    }
+    return true;
+}
+inline constexpr unsigned linkedBridgeFaceCount=6;
+
 inline Span balloonLegComponent(const Profile &p,unsigned side,unsigned row,bool left) {
     Span out;unsigned first=0,last=32;
     if(side<2) {
@@ -348,9 +370,9 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
     for(unsigned side=0;side<4;++side)
         exact &= !(atlas.approximateRoles[side]&bit(r));
     if((cut==CharacterPresets::Cut::Skirt||cut==CharacterPresets::Cut::OversizedShoes||
-            cut==CharacterPresets::Cut::BalloonUniform)&&
+            cut==CharacterPresets::Cut::BalloonUniform||cut==CharacterPresets::Cut::LinkedFootwear)&&
             (!exact||!compatiblePreset(kind,cut)))return p;
-    if(cut==CharacterPresets::Cut::OversizedShoes)
+    if(cut==CharacterPresets::Cut::OversizedShoes||cut==CharacterPresets::Cut::LinkedFootwear)
         for(unsigned side=0;side<4;++side)
             if((atlas.approximateOpacityRoles[side]|atlas.approximateColorRoles[side])&bit(r))return p;
     if(exact && compatiblePreset(kind,cut))p.cut=cut;
@@ -365,6 +387,10 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
             auto &s = p.spans[side][y];
             for (unsigned x=0; x<32; ++x) {
                 const size_t pos = (size_t(unsigned(rowIndex)*32+y)*width+side*32+x)*4;
+                // Do not treat an almost transparent unexpected linked
+                // pixel as a proved gap. The new topology is fully binary.
+                if(p.cut==CharacterPresets::Cut::LinkedFootwear&&atlas.rgba[pos+3]&&atlas.rgba[pos+3]!=255)
+                    return Profile{};
                 if (atlas.rgba[pos+3] <= 8) continue;
                 s.left = std::min(s.left,uint8_t(x));
                 s.right = std::max(s.right,uint8_t(x+1));
@@ -383,9 +409,14 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
     p.valid = p.sides && p.top < p.bottom;
     // A head model is inappropriate for a detached long/costume sheet. Its
     // native actor/layer remains the caller's fallback; don't silently stretch.
-    if (kind == Kind::Headwear)
+    if (kind == Kind::Headwear) {
         p.supported = p.valid && p.top < 12 && p.bottom <= 17 && widest <= 22;
-    else if (kind == Kind::Control) {
+        if(!p.supported && p.top==0 && p.bottom==12 && p.sides==15 && widest==23 &&
+                CharacterWideHeadwear::proof(atlas)) {
+            p.supported=true;
+            p.wideHeadwear=true;
+        }
+    } else if (kind == Kind::Control) {
         // Only exact registered rear-mounted controls use this profile. It
         // requires actually observed back and both profile views, not merely
         // the ambiguous four shoulder-clasp pixels in the front view.
@@ -419,6 +450,16 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
     }
     if(p.cut==C::Skirt && !supportedShortSkirt(p))p.supported=false;
     if(p.cut==C::OversizedShoes&&!supportedOversizedShoes(p))p.supported=false;
+    if(p.cut==C::LinkedFootwear) {
+        if(!supportedLinkedFootwear(p))p.supported=false;
+        // All observed sides show the same fixed bridge swatch. Only that
+        // common real RGBA may be sampled by the neutral closure caps.
+        const auto bridge=[&](unsigned side){
+            return atlas.rgba.data()+4*((size_t(rowIndex)*32+31)*width+side*32+linkedBridgeX[side]);
+        };
+        for(unsigned side=1;side<4;++side)
+            if(!std::equal(bridge(0),bridge(0)+4,bridge(side)))p.supported=false;
+    }
     if(p.cut==C::BalloonUniform&&!supportedBalloonUniform(p))p.supported=false;
     if(p.supported && !(meshCache && meshCache->reuse(kind,p))) {
         prepare(p,kind);
@@ -684,6 +725,8 @@ template<class Emit>void oversizedShoes(const Profile &p,Emit&&out) {
     }
 }
 
+#include "character_linked_footwear.h"
+
 inline constexpr float balloonHeight(unsigned row) {
     constexpr float z[]={16.2f,15.5f,14.7f,13.85f,13.f,12.2f,10.4f,8.6f,6.9f,5.2f,3.5f,2.2f};
     return z[row-18];
@@ -858,7 +901,28 @@ template<class Emit>void crownFin(const Profile&p,unsigned row,Emit&&out){
         add(Side::Top,x,4,5,6,7,1.f);
     }
 }
+inline Radius wideHeadwearRadius(const Profile&p,unsigned boundary) {
+    const unsigned a=std::max(unsigned(p.top),boundary?boundary-1:0);
+    const unsigned b=std::min(unsigned(p.bottom)-1,boundary);
+    const auto ra=nativeHeadRadius(p,a),rb=nativeHeadRadius(p,b);
+    Radius r{std::max(ra.width,rb.width),std::max(ra.rear,rb.rear),std::max(ra.front,rb.front)};
+    const float z0=hatHeight(float(std::min(boundary+1,unsigned(p.bottom))));
+    const float z1=hatHeight(float(std::max(boundary?boundary-1:0,unsigned(p.top))));
+    // Every actual skull cross-section between adjacent patch boundaries,
+    // including rings inside the source interval, clears the fitted shell.
+    auto include=[&](float z){const auto skin=skinEnvelope(z);
+        r.width=std::max(r.width,skin.width);r.rear=std::max(r.rear,skin.rear);r.front=std::max(r.front,skin.front);
+    };
+    include(z0);include(z1);
+    const auto&shape=CharacterModel::detail::shapes[unsigned(Part::Head)];
+    for(unsigned i=0;i<shape.n;++i)if(shape.rings[i].z>=z0&&shape.rings[i].z<=z1)include(shape.rings[i].z);
+    return r;
+}
 template<class Emit> void hat(const Profile &p, Emit &&out) {
+    if(p.wideHeadwear) {
+        CharacterWideHeadwear::emit(p,wideHeadwearRadius,hatHeight,out);
+        return;
+    }
     // Use one strip per visible native scanline. Art is not repeated on
     // separate body parts/crown surfaces. All walls share ring boundaries.
     constexpr Side walls[] = {Side::Back,Side::Back,Side::Left,Side::Front,
@@ -1131,6 +1195,11 @@ inline void prepare(Profile &p, Kind kind) {
     };
     if(kind==Kind::Headwear) detail::hat(p,push);
     else if(kind==Kind::Shoes&&p.cut==CharacterPresets::Cut::OversizedShoes)detail::oversizedShoes(p,push);
+    else if(kind==Kind::Shoes&&p.cut==CharacterPresets::Cut::LinkedFootwear) {
+        if(!detail::linkedFootwear(p,push)||p.faces.size()<=linkedBridgeFaceCount) {
+            p.supported=false;p.faces=GarmentFaces{};
+        }
+    }
     else if(kind==Kind::Control) detail::control(p,push);
     else emit(kind,presetCoverage(kind,p.cut,p.bottom),[&](const CharacterModel::Face&f){
         // The profile selected either the fixed preset reference coverage
@@ -1247,8 +1316,13 @@ void emit(Kind kind, const Profile &p, CharacterModel::Mask parts, Emit &&callba
         if(kind==Kind::Headwear)emit(kind,parts,callback); // legacy API; live caller falls back
         return;
     }
-    for(const auto &f:p.faces)
-        if(parts&CharacterModel::bit(f.part))callback(f);
+    for(size_t i=0;i<p.faces.size();++i) {
+        const auto &f=p.faces[i];
+        if(p.cut==CharacterPresets::Cut::LinkedFootwear&&i+linkedBridgeFaceCount>=p.faces.size()) {
+            constexpr auto both=CharacterModel::bit(CharacterModel::Part::FootL)|CharacterModel::bit(CharacterModel::Part::FootR);
+            if((parts&both)==both)callback(f);
+        } else if(parts&CharacterModel::bit(f.part))callback(f);
+    }
 }
 
 } // namespace CharacterClothing

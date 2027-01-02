@@ -76,7 +76,7 @@ RECIPES = (
     ('suits/labcoat.dmi', 'labcoat', 'labcoat_job_t', 'Labcoat', 4, (('labcoat_job_t', 1), ('sash_t', 2), ('shoulder', 3), ('back_t', 4))),
     ('feet.dmi', 'sneakers', 'sneakers', 'Boots', 5, (('sneakers_back', 1), ('sneakers_front', 2))),
     ('feet.dmi', 'sneakers_orange', 'sneakers', 'Boots', 5, (('sneakers_back', 1), ('sneakers_front', 2))),
-    ('feet.dmi', 'sneakers_orange', 'sneakers_chained', 'Boots', 5, (('sneakers_back', 1), ('sneakers_front', 2), ('sneakers_chained', 0))),
+    ('feet.dmi', 'sneakers_orange', 'sneakers_chained', 'LinkedFootwear', 5, (('sneakers_back', 1), ('sneakers_front', 2), ('sneakers_chained', 0))),
     ('feet.dmi', 'sneakers_marisa', 'sneakers', 'Boots', 5, (('sneakers_back', 1), ('sneakers_front', 2), ('sneakers_marisa', 0))),
     ('feet.dmi', 'glow_shoes', 'glow_shoes', 'None', 5, (('glow_shoes_back', 1), ('glow_shoes_front', 2))),
     ('feet.dmi', 'lizard_shoes', 'lizardboots', 'Boots', 5, (('lizardboots', 1), ('lizardboots_overlay', 0))),

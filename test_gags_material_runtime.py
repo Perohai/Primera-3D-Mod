@@ -61,6 +61,7 @@ def build_test_table():
     jeans = make(260, [[1, 2, 3]]*4, 'Trousers')
     labcoat = make(330, [[1, 2, 3], [1, 3, 4], [1, 2, 3], [1, 2, 3]], 'Labcoat', 4)
     guarded = make(400, [[1]]*4)
+    guarded_rival = make(400, [[1]]*4)
     raw_guard = make(470, [[1]]*4)
     hard_guard = make(540, [[1]]*4)
     alias = make(610, [[1]]*4)
@@ -87,13 +88,24 @@ def build_test_table():
     fit_rival = make(890, [[1]]*4)
     fit_rival[2][WEST].pop()  # equally compatible S/N/E, different opaque W coverage
     eight_channels = make(945, [list(range(1, 9))]*4)
+    # A full residual of a differently numbered source (e.g. shirt slot1
+    # proved zero; buckle/belt/slacks are 2,3,4 instead of 1,2,3). Compiler
+    # owns the proof that this branch is exact and cannot promote by itself.
+    pants = make(10, [[1, 2, 3]]*4, 'Trousers')
+    residual = make(10, [[1, 2, 3]]*4, 'Trousers')
+    def remap_positive_slots(g):
+        for frame in g[2]:
+            frame[:] = [(p, (e[0]+1, *e[1:]) if e[0] else e) for p,e in frame]
+    for g in (residual,guarded_rival,fit_rival):
+        remap_positive_slots(g)
+
     actual = dict(j=jumpsuit, f=fitted, s=shoes, t=jeans, l=labcoat, g=guarded,
                   r=raw_guard, h=hard_guard, a=alias, e=equivalent, o=wrong_role, b=buttondown,
-                  v=twin, y=fit_owner, z=fit_rival, c=eight_channels)
+                  v=twin, y=fit_owner, z=fit_rival, c=eight_channels, p=pants)
     # These groups have complete source expressions, but only the positive
     # source may grant a mesh. A same-alpha negative with a differing hidden
     # source view can restrict certainty; a rival-only receipt cannot promote.
-    rival_ids = {i for i,g in enumerate(groups,1) if any(g is r for r in (twin,reverse,wrong_role_rival,fit_rival))}
+    rival_ids = {i for i,g in enumerate(groups,1) if any(g is r for r in (twin,reverse,wrong_role_rival,fit_rival,residual,guarded_rival))}
     alpha = lambda g, d: fnv(rendered(g, BASE)[d][3::4])
     # Only ONE necessary texel for a whole same-alpha negative overlay.
     # If it is compatible, all other received pixels give no further evidence.
@@ -222,6 +234,11 @@ class RuntimeTests(unittest.TestCase):
         palettes.append(BASE)
         self.run_cases([('c',pal,d,lambda a:None,4,1,3,15)
                         for pal in palettes for d in range(4)])
+
+    def test_complete_residual_compares_rendered_ink_not_slot_ids(self):
+        a=list(BASE);b=list(BASE);b[0]=(101,184,229);b[2]=(179,179,180)
+        self.run_cases([('p',pal,d,lambda a:None,4,1,3,15)
+                        for pal in (a,b,a) for d in range(4)])
 
     def test_competitors_vetoes_facing_tamper_and_exact_comparison(self):
         noop=lambda a:None

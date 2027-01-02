@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "directional_views.h"
 #include "character_headwear_neutral.h"
+#include "character_clothing.h"
 #pragma once
 #include <cassert>
 #include <cstdio>
@@ -49,9 +50,34 @@ static void checkTintedHeadwearProof(){
  assert(!find(bio,32,32,1));
 #endif
 }
+static void checkWideHeadwearProof(){
+#ifdef PRIMERA_WIDE_HEADWEAR_PROOF
+ using namespace CharacterLayers;
+ using namespace CharacterClothing;
+ Atlas a;
+ a.rgba.assign(size_t(width)*height*4,0);
+ a.regions=bit(Region::Head)|bit(Region::Chest)|bit(Region::LeftArm)|bit(Region::RightArm)|bit(Region::LeftLeg)|bit(Region::RightLeg);
+ a.roles=bit(Role::Headwear);
+ const auto &index=DirectionalViews::index();
+ for(unsigned d=0;d<4;++d){
+  std::vector<unsigned char> raw;
+  assert(rearHeadwearBytes(index,Catalog::wideHeadwearFrames[d],raw)&&raw.size()==4096);
+  for(unsigned y=0;y<32;++y)
+   std::copy_n(raw.data()+y*128,128,a.rgba.data()+4*((size_t(row(Role::Headwear))*32+y)*width+32*d));
+ }
+ assert(CharacterWideHeadwear::proof(a));
+ const auto received=a.rgba;const auto p=profile(Kind::Headwear,a);
+ assert(p.supported&&p.wideHeadwear&&p.faces.size()==491&&a.rgba==received);
+ // A different pigment on the same wide silhouette cannot invoke the proof.
+ a.rgba[4*((size_t(row(Role::Headwear))*32)*width+14)]^=1;
+ assert(!CharacterWideHeadwear::proof(a)&&!profile(Kind::Headwear,a).supported);
+ std::puts("Wide headwear pinned directional art: 490 exact source walls, one bounded crown cap");
+#endif
+}
 static void checkRearHeadwearProof(){
  using namespace CharacterHeadwearNeutral;
  checkTintedHeadwearProof();
+ checkWideHeadwearProof();
  // Asset-free or changed source corpus must remain fail-closed, not a
  // positive proof. Full pinned build should contain exactly three keys.
  unsigned count=0;

@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "source_sha256": "8925d6ac9c0dfe599f5c6d28af3eb01a0b59ce33d7e76eebd52327ecdeefbcf0",
+  "cases": {
+    "gags-shoes-recipe4-sneakers-chained-m-native-l10-s": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-native-l08-n": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-native-l08-e": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-native-l08-w": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-native-l10-s": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-native-l08-n": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-native-l08-e": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-native-l08-w": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-near-l10-s": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-near-l08-n": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-near-l08-e": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-near-l08-w": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-near-l10-s": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-near-l08-n": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-near-l08-e": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-near-l08-w": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-blue-l10-s": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-blue-l08-n": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-blue-l08-e": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-blue-l08-w": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-blue-l10-s": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-blue-l08-n": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-blue-l08-e": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-blue-l08-w": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-native-return-l10-s": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-native-return-l08-n": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-native-return-l08-e": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-m-native-return-l08-w": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-native-return-l10-s": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-native-return-l08-n": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-native-return-l08-e": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    },
+    "gags-shoes-recipe4-sneakers-chained-f-native-return-l08-w": {
+      "from_cut": "Boots",
+      "to_cut": "LinkedFootwear",
+      "role": "Shoes",
+      "reason": "reviewed bridge source and geometry; old Boots allowed only as explicitly reported legacy route"
+    }
+  }
+}

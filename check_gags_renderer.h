@@ -331,7 +331,8 @@ static void checkFemaleFitCacheTrace(const std::string& name,unsigned native,con
 // the REAL production memo and restored afterwards. Works with arbitrary
 // fixture chunks; no cache hits are invented across separate executables.
 static void checkRecipeMatrixMemo(const std::string& name,const Texture& raw) {
-    if(name.find("-recipe4-")==std::string::npos||raw.w!=32||raw.h!=32||raw.rgba.size()!=4096)return;
+    if(name.find("-recipe4-")==std::string::npos&&name.find("-recipe5-")==std::string::npos&&name.find("-resid5-")==std::string::npos)return;
+    if(raw.w!=32||raw.h!=32||raw.rgba.size()!=4096)return;
     using F=std::array<unsigned char,4096>;
     static decltype(characterPresetMemo) trace;
     static F first{};

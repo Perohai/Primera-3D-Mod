@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "source_registry_digest": "c5bdcd0142d69a80bc69042d052dc46446edcc77c3bb337f201aab7fa4a8d3f2",
+  "source_registry_digest": "b1085eb63681cfd4a69cc2697491ea9b8df23d3d5145e617c35d68e7f6b4aa3d",
   "source_binding_records": 466,
   "unique_sheet_json_pairs": 461,
   "unique_json_files": 248,
@@ -8,11 +8,10 @@
   "unique_state_recipes": 754,
   "status_counts": {
     "comparison-only": 1,
-    "deferred-geometry": 5,
-    "legacy-only": 9,
-    "needs-shape-fit-review": 59,
+    "deferred-geometry": 4,
+    "needs-shape-fit-review": 58,
     "not-in-worn-scope": 584,
-    "source-proved-candidate": 20,
+    "source-proved-candidate": 31,
     "unreviewed-role": 68,
     "unsupported-source-operation": 8
   },
@@ -21,17 +20,15 @@
     "native-human-body-garment-role/animated-or-nonbinary-alpha": 3,
     "native-human-body-garment-role/binary-opaque-overlay": 91,
     "native-human-body-garment-role/comparison-only": 1,
-    "native-human-body-garment-role/deferred-geometry": 5,
-    "native-human-body-garment-role/legacy-only": 9,
-    "native-human-body-garment-role/needs-shape-fit-review": 56,
-    "native-human-body-garment-role/source-proved-candidate": 20,
+    "native-human-body-garment-role/deferred-geometry": 4,
+    "native-human-body-garment-role/needs-shape-fit-review": 55,
+    "native-human-body-garment-role/source-proved-candidate": 31,
     "native-human-body-garment-role/unsupported-source-operation": 3,
     "native-human-clothing-sheet": 148,
     "native-human-clothing-sheet/comparison-only": 1,
-    "native-human-clothing-sheet/deferred-geometry": 5,
-    "native-human-clothing-sheet/legacy-only": 9,
-    "native-human-clothing-sheet/needs-shape-fit-review": 56,
-    "native-human-clothing-sheet/source-proved-candidate": 20,
+    "native-human-clothing-sheet/deferred-geometry": 4,
+    "native-human-clothing-sheet/needs-shape-fit-review": 55,
+    "native-human-clothing-sheet/source-proved-candidate": 31,
     "native-human-clothing-sheet/unreviewed-role": 52,
     "native-human-clothing-sheet/unsupported-source-operation": 5,
     "nonwear-or-unresolved-binding": 584,
@@ -8158,7 +8155,7 @@
       ],
       "legacy_shape": {
         "role": 5,
-        "cut": "Boots"
+        "cut": "LinkedFootwear"
       },
       "native_opaque_counts": [
         35,
@@ -8184,9 +8181,9 @@
           2
         ]
       ],
-      "status": "deferred-geometry",
-      "reason": "distinctive connecting chain pixels not represented by separate foot mesh",
-      "policy_cut": "Boots",
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "LinkedFootwear",
       "policy_role": 5,
       "policy_item": "/obj/item/clothing/shoes/sneakers/orange",
       "policy_fit": "native",
@@ -10227,8 +10224,13 @@
           2
         ]
       ],
-      "status": "legacy-only",
-      "reason": "Existing legacy cut policy; new color/fit/geometry proof not yet admitted"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Tee",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/messy/graphic",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10278,8 +10280,13 @@
           2
         ]
       ],
-      "status": "legacy-only",
-      "reason": "Existing legacy cut policy; new color/fit/geometry proof not yet admitted"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Tee",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/messy/graphic/ian",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10491,8 +10498,13 @@
           2
         ]
       ],
-      "status": "legacy-only",
-      "reason": "Existing legacy cut policy; new color/fit/geometry proof not yet admitted"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Tee",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/graphic",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10542,8 +10554,13 @@
           2
         ]
       ],
-      "status": "legacy-only",
-      "reason": "Existing legacy cut policy; new color/fit/geometry proof not yet admitted"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Tee",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/graphic/ian",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10589,8 +10606,13 @@
           1
         ]
       ],
-      "status": "legacy-only",
-      "reason": "Existing legacy cut policy; new color/fit/geometry proof not yet admitted"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Tee",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/skub/anti",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10636,8 +10658,13 @@
           1
         ]
       ],
-      "status": "legacy-only",
-      "reason": "Existing legacy cut policy; new color/fit/geometry proof not yet admitted"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Tee",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/skub",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10687,8 +10714,13 @@
           2
         ]
       ],
-      "status": "legacy-only",
-      "reason": "Existing legacy cut policy; new color/fit/geometry proof not yet admitted"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Tee",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/wornout/graphic",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/costume.dmi",
@@ -10738,8 +10770,13 @@
           2
         ]
       ],
-      "status": "legacy-only",
-      "reason": "Existing legacy cut policy; new color/fit/geometry proof not yet admitted"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Tee",
+      "policy_role": 4,
+      "policy_item": "/obj/item/clothing/suit/costume/wellworn_shirt/wornout/graphic/ian",
+      "policy_fit": "native",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/suits/ctf.dmi",
@@ -12290,8 +12327,13 @@
           1
         ]
       ],
-      "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Skirt",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/rank/prisoner/skirt",
+      "policy_fit": "female_top",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/under/color.dmi",
@@ -12392,8 +12434,13 @@
           1
         ]
       ],
-      "status": "legacy-only",
-      "reason": "Existing legacy cut policy; new color/fit/geometry proof not yet admitted"
+      "status": "source-proved-candidate",
+      "reason": "Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required",
+      "policy_cut": "Uniform",
+      "policy_role": 3,
+      "policy_item": "/obj/item/clothing/under/rank/prisoner",
+      "policy_fit": "female_full",
+      "state_evidence": "literal_worn_item"
     },
     {
       "sheet": "icons/mob/clothing/under/color.dmi",
@@ -13521,7 +13568,8 @@
       "policy_role": 3,
       "policy_item": "/obj/item/clothing/under/costume/buttondown/shorts",
       "policy_fit": "native",
-      "state_evidence": "literal_worn_item"
+      "state_evidence": "literal_worn_item",
+      "residual_comparison": "Only forced transparent/opaque alpha endpoints, literal retained DMI layers and full four-side symbolic equality with reviewed trousers. Never an independent positive."
     },
     {
       "sheet": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
@@ -13582,7 +13630,8 @@
         ]
       ],
       "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit",
+      "residual_comparison": "Only forced transparent/opaque alpha endpoints, literal retained DMI layers and full four-side symbolic equality with reviewed trousers. Never an independent positive."
     },
     {
       "sheet": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
@@ -13794,7 +13843,8 @@
       "policy_role": 3,
       "policy_item": "/obj/item/clothing/under/costume/buttondown/slacks",
       "policy_fit": "native",
-      "state_evidence": "literal_worn_item"
+      "state_evidence": "literal_worn_item",
+      "residual_comparison": "Only forced transparent/opaque alpha endpoints, literal retained DMI layers and full four-side symbolic equality with reviewed trousers. Never an independent positive."
     },
     {
       "sheet": "icons/mob/clothing/under/shorts_pants_shirts.dmi",
@@ -13863,7 +13913,8 @@
         ]
       ],
       "status": "needs-shape-fit-review",
-      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit"
+      "reason": "Simple source arithmetic does not prove compatible mesh cut, layer role or fit",
+      "residual_comparison": "Only forced transparent/opaque alpha endpoints, literal retained DMI layers and full four-side symbolic equality with reviewed trousers. Never an independent positive."
     },
     {
       "sheet": "icons/mob/clothing/under/shorts_pants_shirts.dmi",

@@ -83,6 +83,35 @@ class PresetSourceTests(unittest.TestCase):
             self.assertTrue(all(r[20:24]==bytes((17,63,139,255)) and r[3::4]==base[3::4] for r in all_dirs))
         self.assertEqual(calc((179,179,179)),grey)
 
+    def test_residual_alpha_endpoints_must_be_observed_not_guessed(self):
+        # Drop shirt slot 1 only when a source pixel outside the received
+        # silhouette forces alpha=0. The trousers slot2 must be independently
+        # opaque at a single contributing source-layer texel.
+        shirt=image((1,10,20,30,255))
+        trousers=image((2,100,110,120,255))
+        invisible=image((4,30,40,50,255))
+        stack=(((shirt,)*4,1),((trousers,)*4,2))
+        target=recipes.mask_bits(trousers[3::4]);called=[]
+        def witness(off):called.append(off);return True
+        self.assertEqual(list(recipes.projected_guards(stack,0,None,target,False,witness)),[])
+        self.assertEqual(called,[frozenset({1})])
+        # Slot3 is invisible in current view but could show on another side;
+        # callback must not be invoked merely because observed RGB fits.
+        hidden=stack+(((bytes(4096),invisible,invisible,invisible),3),)
+        called.clear()
+        self.assertTrue(list(recipes.projected_guards(hidden,0,None,target,False,witness)))
+        self.assertFalse(called)
+        # A fully backed or overlapping retained slot is not forced opaque.
+        # Even when both layers use the same slot, require exclusive LAYER.
+        overlap=stack+(((trousers,)*4,2),)
+        called.clear()
+        self.assertTrue(list(recipes.projected_guards(overlap,0,None,target,False,witness)))
+        self.assertFalse(called)
+        self.assertEqual(recipes.normalize_layer_ids((('buckle',2),('belt',3),('slacks',4))),
+                         recipes.normalize_layer_ids((('buckle',1),('belt',2),('slacks',3))))
+        self.assertNotEqual(recipes.normalize_layer_ids((('buckle',1),('belt',1))),
+                            recipes.normalize_layer_ids((('buckle',1),('belt',2))))
+
     def test_actual_item_binding_inherits_worn_config_without_guessing_state(self):
         with TemporaryDirectory() as directory:
             root=Path(directory);file=root/'item.dm'
@@ -318,6 +347,42 @@ class PresetSourceTests(unittest.TestCase):
         self.assertEqual([sum(x[i:i+4]!=y[i:i+4] for i in range(0,4096,4)) for x,y in zip(a,b)],[1,0,1,1])
         palette[1]=pack('CBDBFC')
         self.assertEqual(presets.source_rgba(group,palette),a)
+        for state in ('jumpsuit','jumpskirt'):
+            silhouettes=[]
+            for k in ('jumpsuit/worn','jumpsuit/prison/worn'):
+                sheet,j=registry[k]
+                stack=recipes._regular_stack(recipes.read_stack(ASSETS,sheet),payload[j][state])
+                rows=tuple(recipes.pixel_rows(stack,d,None) for d in range(4))
+                silhouettes.append(tuple(tuple(p for p,_ in row) for row in rows))
+            self.assertEqual(*silhouettes)
+        for base,pants in [('buttondown_slacks','slacks'),('buttondown_shorts','shorts')]:
+            sheet,j=registry[base+'/worn'];lower,lower_j=registry[pants+'/worn']
+            self.assertEqual(sheet,lower)
+            for state in (base,base+'_d'):
+                source=recipes.simple_layers(payload[j][state])
+                target=recipes.simple_layers(payload[lower_j][pants])
+                self.assertEqual(recipes.normalize_layer_ids(tuple((a,b) for a,b in source if b!=1)),
+                                 recipes.normalize_layer_ids(target))
+        # Real chained shoe source has exactly one fixed bridge texel per
+        # cardinal; its new profile is not the ordinary separate-foot cut.
+        chain=('sneakers_orange/worn','sneakers_chained')
+        self.assertEqual(recipes.PILOT[chain][1],'LinkedFootwear')
+        sheet,j=registry[chain[0]]
+        art=recipes.read_stack(ASSETS,sheet)
+        normal=recipes._regular_stack(art,payload[j]['sneakers'])
+        chained=recipes._regular_stack(art,payload[j][chain[1]])
+        self.assertEqual(chained[:-1],normal)
+        for d,x in enumerate((15,15,12,19)):
+            a=dict(recipes.pixel_rows(normal,d,None))
+            b=dict(recipes.pixel_rows(chained,d,None))
+            self.assertEqual(set(b)-set(a),{31*32+x})
+            self.assertEqual(b[31*32+x],(0,24,25,30))
+            # The authored chain layer also decorates existing shoe pixels.
+            # Preserve its exact fixed pigment and ordered overwrite, not
+            # merely the four new bridge texels.
+            overlay=dict(recipes.pixel_rows((chained[-1],),d,None))
+            self.assertTrue(all(e[0]==0 for e in overlay.values()))
+            self.assertEqual(b,{**a,**overlay})
         fields=recipes.item_fields(ASSETS,recipes.ENGINE_FILES)
         for key,(_,cut,item) in {**recipes.PILOT,**recipes.DEFERRED_ITEMS}.items():
             self.assertIn(recipes.pilot_item_binding(ASSETS,fields,key,item),

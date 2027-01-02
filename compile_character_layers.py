@@ -795,6 +795,60 @@ def write_backpack_corpus_proof(output,verified):
         stream.write(f'#define PRIMERA_HEADSET_CORPUS_VERIFIED {1 if verified else 0}\n')
         stream.write(f'#define PRIMERA_MASK_CORPUS_VERIFIED {1 if verified else 0}\n')
 
+# A single source-audited wide-brim profile. All four exact raw keys
+# occurred once each in the independent full pinned DMI scan. Extra or
+# changed art revokes this proof; item strings have no runtime authority.
+WIDE_HEADWEAR_SOURCE=('icons/mob/clothing/head/costume.dmi','fancy_hat',(
+    0xe6e52bf87363c9e0,0x928289b272f33a96,0x957a67599fd6b2c6,0x05828a89f78f8e73))
+def collect_wide_headwear(root,table,verified):
+    if not verified:return None
+    path,state,expected=WIDE_HEADWEAR_SOURCE
+    try:
+        source=[(dirs,arts) for name,dirs,arts in _cardinal_art_groups(root/path) if name==state]
+    except (OSError,ValueError):return None
+    if len(source)!=1 or source[0][0]!=4:return None
+    raw=tuple(_normal_cardinal_rgba(im) for im in source[0][1])
+    keys=tuple(pixel_key(r) for r in raw)
+    if keys!=expected or any(table.get(k)!=(('Headwear','None'),1<<d,keys) for d,k in enumerate(keys)):
+        return None
+    if any(set(r[3::4])-{0,255} for r in raw):return None
+    masks=tuple(tuple(sum(1<<x for x in range(32) if r[4*(32*y+x)+3])
+                      for y in range(32)) for r in raw)
+    rows=[(y,m.bit_length()-(m&-m).bit_length()+1) for side in masks for y,m in enumerate(side) if m]
+    if (min(y for y,w in rows),max(y for y,w in rows)+1,max(w for y,w in rows))!=(0,12,23):
+        return None
+    # Closure is only the common tiny opaque crown rectangle at y=0.
+    # No other cap, bottom, broad brim or inferred top artwork is emitted.
+    top=[{x for x in range(32) if side[0]&(1<<x)} for side in masks]
+    if any(len(q)!=3 or max(q)-min(q)!=2 for q in top):return None
+    if top[0]!={30-x for x in top[1]} or top[2]!={31-x for x in top[3]}:return None
+    common=set.intersection(*[{r[4*x:4*x+4] for x in q} for r,q in zip(raw,top)])
+    sample=next((x for x in sorted(top[0]) if raw[0][4*x:4*x+4] in common),None)
+    if sample is None:return None
+    # Generated exact visible RGB words remove even a theoretical raw-hash
+    # collision. Store only the opaque texels in source scan order.
+    pigments=tuple(tuple(int.from_bytes(r[i:i+4],'little') for i in range(0,4096,4) if r[i+3])
+                   for r in raw)
+    return keys,masks,sample,pigments
+
+def write_wide_headwear(output,proof):
+    if proof is None:return
+    keys,masks,sample,pigments=proof
+    with output.open('a',encoding='ascii',newline='\n') as out:
+        out.write('\n#define PRIMERA_WIDE_HEADWEAR_PROOF 1\n')
+        out.write('inline constexpr uint64_t wideHeadwearFrames[4] = {'+
+                  ','.join(f'0x{x:016x}ull' for x in keys)+'};\n')
+        out.write('inline constexpr uint32_t wideHeadwearAlpha[4][32] = {\n')
+        for side in masks:out.write('{'+','.join(f'0x{m:08x}u' for m in side)+'},\n')
+        out.write('};\ninline constexpr unsigned wideHeadwearCapX = '+str(sample)+';\n')
+        offsets=[0]
+        for side in pigments:offsets.append(offsets[-1]+len(side))
+        out.write('inline constexpr unsigned wideHeadwearPigmentOffsets[5] = {'+
+                  ','.join(str(x) for x in offsets)+'};\n')
+        out.write('inline constexpr uint32_t wideHeadwearPigments[] = {\n')
+        for side in pigments:out.write(','.join(f'0x{x:08x}u' for x in side)+',\n')
+        out.write('};\n')
+
 # Exact pinned two-variant N rear source proofs, all heads. Generated only when
 # the entire DMI inventory matches the independently full-corpus alias audit.
 # Extra/missing/modified source art disables these optional approximate shells.
@@ -908,6 +962,7 @@ def compile_character_layers(root, output):
     write_cardinal_garment_views(pending, cardinal_garments)
     write_rear_headwear(pending,collect_rear_headwear(root,table))
     write_tinted_headwear(pending,tinted_heads)
+    write_wide_headwear(pending,collect_wide_headwear(root,table,exact_dmi_corpus))
     write_backpack_corpus_proof(pending,exact_dmi_corpus)
     write_rear_outer(pending,collect_rear_outer(root,table))
     # Independent, fail-closed face cover metadata; ordinary role/view table

@@ -23,7 +23,7 @@ from prepare_gags_qa import Sources,norm,git_bytes,palette
 from prepare_fit_palette_qa import fit
 from prepare_mannequin_qa import base,layer_order,WHITE,DIRECTIONS
 
-ASSIGN=re.compile(r'^\s*(icon_file|json_config|parent_type|greyscale_config_worn|greyscale_colors|post_init_icon_state|icon_state|female_sprite_flags)\s*=\s*(.+?)\s*$')
+ASSIGN=re.compile(r'^\s*(?:var/)?(icon_file|json_config|parent_type|greyscale_config_worn|greyscale_colors|post_init_icon_state|icon_state|female_sprite_flags)\s*=\s*(.+?)\s*$')
 TYPE=re.compile(r'^(/[\w/]+)\s*$')
 CONFIG_FILE='code/datums/greyscale/config_types/greyscale_configs/greyscale_clothes.dm'
 COLORS='code/__DEFINES/colors.dm'
@@ -119,11 +119,19 @@ def variant_rows(spec):
     # not only the fabric base. The 3 user-specified colors get exposed.
     def mutate(values):
         return ''.join(values[i%len(values)] for i in range(spec['channels']))
-    return [('native',original),('near',mutate(['#b3b3b4','#65b8e5','#b3b3b3','#e93b7d'])),
-            ('blue',mutate(['#65b8e5','#b3b3b3','#e93b7d','#b3b3b4'])),('native-return',original)]
+    rows=[('native',original),('near',mutate(['#b3b3b4','#65b8e5','#b3b3b3','#e93b7d'])),
+          ('blue',mutate(['#65b8e5','#b3b3b3','#e93b7d','#b3b3b4'])),('native-return',original)]
+    for slot in spec.get('slot_cycles',[]):
+        if type(slot) is not int or not 1<=slot<=spec['channels']:raise ValueError('invalid palette cycle slot')
+        a=change_slot(original,slot-1,'#e93b7d');b=change_slot(original,slot-1,'#223b91')
+        rows.extend([(f'slot{slot}-a',a),(f'slot{slot}-b',b),(f'slot{slot}-a-return',a)])
+    if len({k for k,v in rows})!=len(rows):raise ValueError('duplicate palette cycle')
+    return rows
 
 def prepare(assets,plan_path,out,repo=None):
     src=Sources(assets,repo or assets);plan=load_plan(plan_path);specs=[]
+    prefix=plan.get('receipt_prefix','recipe4')
+    if not re.fullmatch(r'recipe[0-9]+',prefix):raise ValueError('invalid receipt prefix')
     for e in plan['recipes']:specs.append(gather(src,e,plan['common_dm_files']))
     all_frames={};rows=[];body={}
     for sex in 'mf':
@@ -135,12 +143,16 @@ def prepare(assets,plan_path,out,repo=None):
             body[sex,d]=parts
     for spec in specs:
         id=spec['id'];present=variant_rows(spec)
+        witness_masks=set(spec['fits'].values())|set(spec.get('witness_fits',[]))
         for label,pal in present:
             frames,_=src.compose(spec['icon'],spec['json_name'],spec['state'],pal)
             for sex,mask in spec['fits'].items():
                 r=fit(src,frames,mask);key=(id,pal,mask)
                 all_frames[key]=r
                 rows.append((spec,sex,label,pal,mask,key))
+            for mask in witness_masks:
+                key=(id,pal,mask)
+                if key not in all_frames:all_frames[key]=fit(src,frames,mask)
         # Explicit per-channel witness on every distinct current palette.
         # Witness is not additional GPU work, but it provides a concrete
         # alternative that differs somewhere if the observed slot is hidden.
@@ -148,7 +160,7 @@ def prepare(assets,plan_path,out,repo=None):
             for slot in range(spec['channels']):
                 for col in ('#000000','#ffffff'):
                     other=change_slot(pal,slot,col)
-                    for mask in set(spec['fits'].values()):
+                    for mask in witness_masks:
                         key=(id,other,mask)
                         if key in all_frames:continue
                         frames,_=src.compose(spec['icon'],spec['json_name'],spec['state'],other)
@@ -171,7 +183,7 @@ def prepare(assets,plan_path,out,repo=None):
             parts=sorted(body[sex,d]+[(ROLES[role],frames[d],WHITE,True)],key=lambda x:x[0])
             if not any(frames[d][3::4]):raise ValueError('blank candidate needs separate omitted-source fixture')
             idx=next(i for i,x in enumerate(parts) if x[3])
-            name=f'gags-{role.lower()}-recipe4-{id}-{sex}-{label}-l{idx:02d}-{direction}'
+            name=f'gags-{role.lower()}-{prefix}-{id}-{sex}-{label}-l{idx:02d}-{direction}'
             tag=name.encode('ascii')
             hidden=0;witnesses=[]
             for other,v in by_frame[d,frames[d]]:
