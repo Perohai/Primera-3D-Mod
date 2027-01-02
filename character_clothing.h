@@ -52,10 +52,10 @@ inline constexpr bool compatiblePreset(Kind kind, CharacterPresets::Cut cut) {
     switch(cut) {
     case C::None:return true;
     case C::Tee:case C::Shirt:return kind==Kind::Uniform||kind==Kind::Outer;
-    case C::Trousers:case C::Uniform:case C::Skirt:return kind==Kind::Uniform;
+    case C::Trousers:case C::Uniform:case C::Skirt:case C::BalloonUniform:return kind==Kind::Uniform;
     case C::Jacket:case C::Labcoat:return kind==Kind::Outer;
     case C::Gloves:return kind==Kind::Gloves;
-    case C::Boots:return kind==Kind::Shoes;
+    case C::Boots:case C::OversizedShoes:return kind==Kind::Shoes;
     }
     return false;
 }
@@ -78,7 +78,7 @@ inline constexpr CharacterModel::Mask presetCoverage(Kind kind,CharacterPresets:
         // shirt ends at row 22. The shin starts at native row 26.5.
         return coverage(kind)&(upper|(bottom>23?(bit(P::ThighL)|bit(P::ThighR)):Mask(0)));
     case C::Trousers:return coverage(kind)&trousers;
-    case C::Skirt:return coverage(kind)&(upper&~bit(P::Pelvis));
+    case C::Skirt:case C::BalloonUniform:return coverage(kind)&(upper&~bit(P::Pelvis));
     // Jackets/labcoats can extend below the waist, and glove/boot hem heights
     // vary. Keep their shared topology; actual observed alpha decides which
     // sleeve, hem, cuff and toe faces are visible. No guessed fixed length.
@@ -206,6 +206,7 @@ struct Profile {
     // Geometry is built once on atlas cache miss; each camera frame merely
     // walks immutable faces and filters the positively known body part mask.
     std::vector<CharacterModel::Face> faces;
+    unsigned drapedFaces=0; // source-opaque outer patches over enlarged uniform
 };
 inline void prepare(Profile &p, Kind kind);
 
@@ -237,6 +238,57 @@ inline bool supportedShortSkirt(const Profile &p) {
     return true;
 }
 
+inline Span shoeComponent(const Profile &p,unsigned side,unsigned row,bool left) {
+    Span out;
+    unsigned first=0,last=32;
+    if(side<2) {
+        const bool rightHalf=(side==0)==left;
+        if(rightHalf)first=16;
+        else last=15;
+    }
+    for(unsigned x=first;x<last;++x)if(p.opaque[side][row]&(uint32_t(1)<<x)) {
+        out.left=std::min(out.left,uint8_t(x));out.right=std::max(out.right,uint8_t(x+1));++out.count;
+    }
+    return out;
+}
+inline bool supportedOversizedShoes(const Profile &p) {
+    if(p.sides!=15u||p.top!=28||p.bottom!=32)return false;
+    for(unsigned side=0;side<4;++side)for(unsigned y=28;y<32;++y) {
+        if(p.visible[side][y]!=p.opaque[side][y])return false;
+        if(side<2 && (p.opaque[side][y]&(1u<<15)))return false;
+        for(bool left:{false,true}) {
+            const auto span=shoeComponent(p,side,y,left);
+            if(!span.visible()||span.count<2)return false;
+        }
+    }
+    return true;
+}
+
+inline Span balloonLegComponent(const Profile &p,unsigned side,unsigned row,bool left) {
+    Span out;unsigned first=0,last=32;
+    if(side<2) {
+        const bool rightHalf=(side==0)==left;
+        if(rightHalf)first=16;else last=16;
+    }
+    for(unsigned x=first;x<last;++x)if(p.opaque[side][row]&(uint32_t(1)<<x)) {
+        out.left=std::min(out.left,uint8_t(x));out.right=std::max(out.right,uint8_t(x+1));++out.count;
+    }
+    return out;
+}
+inline bool supportedBalloonUniform(const Profile&p) {
+    if(p.sides!=15u||p.top>=12||p.bottom!=29)return false;
+    for(unsigned side=0;side<4;++side) {
+        for(unsigned y=18;y<28;++y) {
+            const auto &r=p.spans[side][y];
+            if(!r.visible()||r.count!=r.right-r.left||r.count<5||r.count>20)return false;
+            if(p.opaque[side][y]!=(((uint32_t(1)<<r.count)-1u)<<r.left))return false;
+        }
+        if(side<2&&(p.opaque[side][28]&(1u<<15)))return false;
+        for(bool left:{false,true})if(!balloonLegComponent(p,side,28,left).visible())return false;
+    }
+    return true;
+}
+
 inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
                        CharacterPresets::Cut cut = CharacterPresets::Cut::None) {
     using namespace CharacterLayers;
@@ -245,7 +297,12 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
     bool exact=true;
     for(unsigned side=0;side<4;++side)
         exact &= !(atlas.approximateRoles[side]&bit(r));
-    if(cut==CharacterPresets::Cut::Skirt && (!exact || !compatiblePreset(kind,cut)))return p;
+    if((cut==CharacterPresets::Cut::Skirt||cut==CharacterPresets::Cut::OversizedShoes||
+            cut==CharacterPresets::Cut::BalloonUniform)&&
+            (!exact||!compatiblePreset(kind,cut)))return p;
+    if(cut==CharacterPresets::Cut::OversizedShoes)
+        for(unsigned side=0;side<4;++side)
+            if((atlas.approximateOpacityRoles[side]|atlas.approximateColorRoles[side])&bit(r))return p;
     if(exact && compatiblePreset(kind,cut))p.cut=cut;
     const int rowIndex = row(r);
     if (rowIndex < 0 || !(atlas.roles & bit(r)) ||
@@ -311,6 +368,8 @@ inline Profile profile(Kind kind, const CharacterLayers::Atlas &atlas,
         }
     }
     if(p.cut==C::Skirt && !supportedShortSkirt(p))p.supported=false;
+    if(p.cut==C::OversizedShoes&&!supportedOversizedShoes(p))p.supported=false;
+    if(p.cut==C::BalloonUniform&&!supportedBalloonUniform(p))p.supported=false;
     if(p.supported)prepare(p,kind);
     return p;
 }
@@ -476,6 +535,193 @@ template<class Emit>void skirt(const Profile &p,Emit&&out) {
             const auto &span=p.spans[CharacterModel::atlasColumn(side)][y];
             Face f{Part::Pelvis,side,{lo.point(k),lo.point(j),hi.point(j),hi.point(k)}, {},shade[k]};
             for(unsigned i=0;i<4;++i)f.uv[i]=skirtUV(i<2?lo:hi,f.p[i],side,span,y);
+            out(f);
+        }
+    }
+}
+
+struct ShoeRing {
+    float z,x0,x1,y0,y1;
+    Point point(unsigned k) const {
+        constexpr float xs[]={.09f,.91f,1.f,1.f,.91f,.09f,0.f,0.f};
+        constexpr float ys[]={0.f,0.f,.09f,.91f,1.f,1.f,.91f,.09f};
+        return {lerp(x0,x1,xs[k]),lerp(y0,y1,ys[k]),z};
+    }
+};
+// Five boundaries cover the actual four opaque native footwear rows;
+// the sole rests on the existing floor, never below it.
+inline constexpr float shoeHeight(unsigned row) {
+    constexpr float z[]={2.65f,1.80f,.95f,.32f,0.f};
+    return z[row-28];
+}
+inline ShoeRing oversizedShoeRing(const Profile &p,unsigned row,bool left) {
+    const auto foot=left?Part::FootL:Part::FootR,shin=left?Part::ShinL:Part::ShinR;
+    const float cx=left?2.2f:-2.2f,z=shoeHeight(row);
+    ShoeRing r{z,100.f,-100.f,100.f,-100.f};
+    const unsigned lo=std::max(28u,row-1),hi=std::min(31u,row);
+    // Each actual S/N half supplies its own component width; both profile
+    // frames prove the enlarged toe depth. Anchor at its actual ankle
+    // instead of stretching a standard five-pixel foot UV to a thin box.
+    for(unsigned y=lo;y<=hi;++y)for(unsigned d=0;d<4;++d) {
+        const auto span=shoeComponent(p,d,y,left),base=shoeComponent(p,d,28,left);
+        const float center=.5f*(base.left+base.right);
+        if(d<2) {
+            const float f=d==0?1.f:-1.f;
+            const float a=cx+f*.60f*(float(span.left)-center),b=cx+f*.60f*(float(span.right)-center);
+            r.x0=std::min(r.x0,std::min(a,b));r.x1=std::max(r.x1,std::max(a,b));
+        } else {
+            const float f=d==2?1.f:-1.f;
+            const float a=.2f+f*.68f*(float(span.left)-center),b=.2f+f*.68f*(float(span.right)-center);
+            r.y0=std::min(r.y0,std::min(a,b));r.y1=std::max(r.y1,std::max(a,b));
+        }
+    }
+    // Cover the real neutral foot/shin at this interval, not a
+    // second guessed ankle. No connected sole across both actual limbs.
+    auto skin=[&](Part part,float q) {
+        const auto &s=CharacterModel::detail::shapes[unsigned(part)];
+        if(q<s.rings[0].z||q>s.rings[s.n-1].z)return;
+        unsigned k=0;while(k+2<s.n&&q>s.rings[k+1].z)++k;
+        const auto &a=s.rings[k],&b=s.rings[k+1];
+        const float t=bound((q-a.z)/(b.z-a.z),0.f,1.f),x=lerp(a.x,b.x,t),y=lerp(a.y,b.y,t);
+        const float w=lerp(a.w,b.w,t)*1.12f+.27f,d=lerp(a.d,b.d,t)*1.12f+.27f;
+        r.x0=std::min(r.x0,x-w);r.x1=std::max(r.x1,x+w);
+        r.y0=std::min(r.y0,y-d);r.y1=std::max(r.y1,y+d);
+    };
+    const float bottom=shoeHeight(std::min(32u,row+1)),top=shoeHeight(std::max(28u,row-1));
+    for(Part part:{foot,shin}) {
+        skin(part,bottom);skin(part,z);skin(part,top);
+        const auto &s=CharacterModel::detail::shapes[unsigned(part)];
+        for(unsigned k=0;k<s.n;++k)if(s.rings[k].z>bottom&&s.rings[k].z<top)skin(part,s.rings[k].z);
+    }
+    if(left)r.x0=std::max(r.x0,.06f);else r.x1=std::min(r.x1,-.06f);
+    return r;
+}
+inline UV oversizedShoeUV(const ShoeRing &r,Point q,Side side,const Span&span,unsigned row) {
+    const float x=bound(((q.x-r.x0)/(r.x1-r.x0)-.09f)/.82f,0.f,1.f);
+    const float y=bound(((q.y-r.y0)/(r.y1-r.y0)-.09f)/.82f,0.f,1.f);
+    const float u=side==Side::Back?1.f-x:side==Side::Right?y:side==Side::Left?1.f-y:x;
+    return {lerp(float(span.left)+.5f,float(span.right)-.5f,u)/32.f,(float(row)+.5f)/32.f};
+}
+template<class Emit>void oversizedShoes(const Profile &p,Emit&&out) {
+    constexpr Side walls[]={Side::Back,Side::Back,Side::Left,Side::Front,
+                           Side::Front,Side::Front,Side::Right,Side::Back};
+    constexpr float shade[]={.80f,.80f,.91f,.98f,.98f,.98f,.86f,.80f};
+    for(bool left:{false,true}) {
+        const Part part=left?Part::FootL:Part::FootR;
+        for(unsigned y=28;y<32;++y) {
+            const auto hi=oversizedShoeRing(p,y,left),lo=oversizedShoeRing(p,y+1,left);
+            for(unsigned k=0;k<8;++k) {
+                const unsigned j=(k+1)%8;const auto side=walls[k];
+                const auto span=shoeComponent(p,CharacterModel::atlasColumn(side),y,left);
+                Face f{part,side,{lo.point(k),lo.point(j),hi.point(j),hi.point(k)}, {},shade[k]};
+                for(unsigned i=0;i<4;++i)f.uv[i]=oversizedShoeUV(i<2?lo:hi,f.p[i],side,span,y);
+                out(f);
+            }
+        }
+        // Actual opaque sole stripe, not a new hidden underside pattern.
+        // Top remains an ankle opening; the sloping walls carry toe art.
+        const auto sole=oversizedShoeRing(p,32,left);
+        const auto span=shoeComponent(p,0,31,left);
+        auto end=[&](unsigned a,unsigned b,unsigned c,unsigned d) {
+            Face f{part,Side::Bottom,{sole.point(d),sole.point(c),sole.point(b),sole.point(a)}, {},.70f};
+            for(unsigned j=0;j<4;++j)f.uv[j]=oversizedShoeUV(sole,f.p[j],Side::Front,span,31);
+            out(f);
+        };
+        end(0,1,2,3);end(0,3,4,7);end(4,5,6,7);
+    }
+}
+
+inline constexpr float balloonHeight(unsigned row) {
+    constexpr float z[]={16.2f,15.5f,14.7f,13.85f,13.f,12.2f,10.4f,8.6f,6.9f,5.2f,3.5f,2.2f};
+    return z[row-18];
+}
+inline SkirtRing balloonEnvelope(const Profile&p,unsigned row) {
+    if(row==18)return skirtRing(p,18); // attach to the same lower torso
+    const float z=balloonHeight(row);
+    auto native=[&](unsigned y) {
+        const auto &s=p.spans[0][y],&n=p.spans[1][y],&e=p.spans[2][y],&w=p.spans[3][y];
+        return Radius{.76f*std::max({spanRadius(s,15.5f,true),spanRadius(s,15.5f,false),
+                                   spanRadius(n,15.5f,true),spanRadius(n,15.5f,false)}),
+             .68f*std::max(spanRadius(e,15.5f,false),spanRadius(w,16.5f,true)),
+             .68f*std::max(spanRadius(e,15.5f,true),spanRadius(w,16.5f,false))};
+    };
+    const auto a=native(row-1),b=native(std::min(28u,row));
+    Radius skin{};
+    constexpr Part parts[]={Part::Torso,Part::Pelvis,Part::ThighL,Part::ThighR,Part::ShinL,Part::ShinR};
+    const float lo=balloonHeight(std::min(29u,row+1)),hi=balloonHeight(std::max(18u,row-1));
+    for(Part part:parts) {
+        const auto&s=CharacterModel::detail::shapes[unsigned(part)];
+        auto at=[&](float q) {
+            if(q<s.rings[0].z||q>s.rings[s.n-1].z)return;
+            unsigned k=0;while(k+2<s.n&&q>s.rings[k+1].z)++k;
+            const auto&x=s.rings[k],&y=s.rings[k+1];
+            const float f=bound((q-x.z)/(y.z-x.z),0.f,1.f),cx=lerp(x.x,y.x,f),cy=lerp(x.y,y.y,f);
+            const float w=lerp(x.w,y.w,f),d=lerp(x.d,y.d,f);
+            skin.width=std::max(skin.width,std::abs(cx)+w);
+            skin.rear=std::max(skin.rear,d-cy);skin.front=std::max(skin.front,d+cy);
+        };
+        at(z);at(lo);at(hi);
+        for(unsigned k=0;k<s.n;++k)if(s.rings[k].z>lo&&s.rings[k].z<hi)at(s.rings[k].z);
+    }
+    return {{z,std::max(skin.width*1.12f+.27f,(a.width+b.width)*.5f),
+            std::max(skin.rear*1.12f+.27f,(a.rear+b.rear)*.5f),
+            std::max(skin.front*1.12f+.27f,(a.front+b.front)*.5f)},.20f};
+}
+struct BalloonLegRing {
+    SkirtRing envelope;float inner;bool left;
+    Point point(unsigned k) const {
+        const auto &r=envelope;
+        const Point x=left?Point{inner,-r.rear,r.z}:r.point(0);
+        if(left) {
+            const Point pts[]={x,r.point(1),r.point(2),r.point(3),r.point(4),{inner,r.front,r.z}};
+            return pts[k];
+        }
+        const Point pts[]={x,{-inner,-r.rear,r.z},{-inner,r.front,r.z},r.point(5),r.point(6),r.point(7)};
+        return pts[k];
+    }
+};
+inline BalloonLegRing balloonLegRing(const Profile&p,unsigned row,bool left) {
+    // Above the actual ankle/cuff split the two leg panels meet at the
+    // centre of the inflated waist, sharing the same outer ring. Only
+    // below the actual source gap do they separate into two openings.
+    const float inner=row<=27?0.f:row==28?.18f:.42f;
+    return {balloonEnvelope(p,row),inner,left};
+}
+inline UV balloonLegUV(const BalloonLegRing &r,Point q,Side side,const Span&span,unsigned row) {
+    const auto&e=r.envelope;const float top=e.width*(1.f-e.chamfer);
+    const float x=r.left?(q.x-r.inner)/(top-r.inner):(q.x+top)/(top-r.inner);
+    const float y=bound(((q.y+e.rear)/(e.rear+e.front)-.5f*e.chamfer)/(1.f-e.chamfer),0.f,1.f);
+    const float f=side==Side::Back?1.f-bound(x,0.f,1.f):
+                  side==Side::Right?y:side==Side::Left?1.f-y:bound(x,0.f,1.f);
+    return {lerp(float(span.left)+.5f,float(span.right)-.5f,f)/32.f,(float(row)+.5f)/32.f};
+}
+template<class Emit>void balloonUniform(const Profile&p,Emit&&out) {
+    constexpr Side walls[]={Side::Back,Side::Back,Side::Left,Side::Front,
+                           Side::Front,Side::Front,Side::Right,Side::Back};
+    for(unsigned y=18;y<23;++y) {
+        const auto hi=balloonEnvelope(p,y),lo=balloonEnvelope(p,y+1);
+        for(unsigned k=0;k<8;++k){
+            const unsigned j=(k+1)%8;const auto side=walls[k];
+            const auto&span=p.spans[CharacterModel::atlasColumn(side)][y];
+            Face f{Part::Pelvis,side,{lo.point(k),lo.point(j),hi.point(j),hi.point(k)}, {},CharacterModel::detail::shade(side)};
+            for(unsigned i=0;i<4;++i)f.uv[i]=skirtUV(i<2?lo:hi,f.p[i],side,span,y);
+            out(f);
+        }
+    }
+    constexpr Side leftWalls[]={Side::Back,Side::Back,Side::Left,Side::Front,Side::Front,Side::Right};
+    constexpr Side rightWalls[]={Side::Back,Side::Left,Side::Front,Side::Front,Side::Right,Side::Back};
+    for(bool left:{false,true})for(unsigned y=23;y<29;++y) {
+        const auto hi=balloonLegRing(p,y,left),lo=balloonLegRing(p,y+1,left);
+        const Part part=y<27?(left?Part::ThighL:Part::ThighR):(left?Part::ShinL:Part::ShinR);
+        for(unsigned k=0;k<6;++k){
+            // Shared internal seam has no visible exterior fabric before the
+            // actual source cuff gap. Do not draw coincident facing panels.
+            if(y<27&&(left?k==5:k==1))continue;
+            const unsigned j=(k+1)%6;const auto side=(left?leftWalls:rightWalls)[k];
+            const auto span=balloonLegComponent(p,CharacterModel::atlasColumn(side),y,left);
+            if(!span.visible())continue;
+            Face f{part,side,{lo.point(k),lo.point(j),hi.point(j),hi.point(k)}, {},CharacterModel::detail::shade(side)};
+            for(unsigned i=0;i<4;++i)f.uv[i]=balloonLegUV(i<2?lo:hi,f.p[i],side,span,y);
             out(f);
         }
     }
@@ -758,6 +1004,48 @@ template<class Emit>void fitFace(const Profile&p,const Face&f,Emit&&out){
 }
 
 
+// The inflated costume torso has native edge trim outside the generic
+// body UV after ordinary regional fitting. Resample only its actual trunk
+// rows over its own chamfered cross-section; arms keep their independent
+// source intervals. Do not stretch the whole shirt around each limb.
+inline UV balloonTorsoUV(Point q,Side side,const Span&span,unsigned row) {
+    const auto&s=CharacterModel::detail::shapes[unsigned(Part::Torso)];
+    constexpr float grow=clearance(Kind::Uniform,Part::Torso);
+    const float z[]={s.rings[0].z-grow*.30f,s.rings[1].z,s.rings[2].z+grow*.30f};
+    const unsigned k=q.z>z[1]?1u:0u;
+    const float t=bound((q.z-z[k])/(z[k+1]-z[k]),0.f,1.f);
+    const auto &a=s.rings[k],&b=s.rings[k+1];
+    const float w=lerp(a.w,b.w,t)+grow,d=lerp(a.d,b.d,t)+grow,c=lerp(a.y,b.y,t);
+    const float x=bound((.5f*(q.x/w+1.f)-.5f*s.chamfer)/(1.f-s.chamfer),0.f,1.f);
+    const float y=bound((.5f*((q.y-c)/d+1.f)-.5f*s.chamfer)/(1.f-s.chamfer),0.f,1.f);
+    const float u=side==Side::Back?1.f-x:side==Side::Right?y:side==Side::Left?1.f-y:x;
+    return {lerp(float(span.left)+.5f,float(span.right)-.5f,u)/32.f,(float(row)+.5f)/32.f};
+}
+template<class Emit>void balloonTorso(const Profile&p,const Face&f,Emit&&out) {
+    if(f.side==Side::Top||f.side==Side::Bottom){fitFace(p,f,out);return;}
+    const float bottom=f.uv[0].v*32.f,top=f.uv[3].v*32.f;
+    if(bottom-top<1e-4f){fitFace(p,f,out);return;}
+    const unsigned first=unsigned(bound(top,0.f,31.f)),last=unsigned(bound(bottom,0.f,31.f));
+    const auto native=nativeRange(Part::Torso,f.side);
+    const unsigned x0=unsigned(bound(native.lo,0.f,31.f)),x1=unsigned(bound(native.hi,0.f,31.f));
+    for(unsigned row=first;row<=last;++row) {
+        const float high=std::max(top,float(row)),low=std::min(bottom,float(row+1));
+        if(low-high<1e-4f)continue;
+        Span span;
+        const auto bits=p.visible[CharacterModel::atlasColumn(f.side)][row];
+        for(unsigned x=x0;x<=x1;++x)if(bits&(uint32_t(1)<<x)){
+            span.left=std::min(span.left,uint8_t(x));span.right=std::max(span.right,uint8_t(x+1));++span.count;
+        }
+        if(!span.visible())continue;
+        const float u=(bottom-low)/(bottom-top),v=(bottom-high)/(bottom-top);
+        Face q=f;
+        q.p[0]=mix(f.p[0],f.p[3],u);q.p[1]=mix(f.p[1],f.p[2],u);
+        q.p[2]=mix(f.p[1],f.p[2],v);q.p[3]=mix(f.p[0],f.p[3],v);
+        for(unsigned j=0;j<4;++j)q.uv[j]=balloonTorsoUV(q.p[j],q.side,span,row);
+        out(q);
+    }
+}
+
 // The mesh is neutral. Completely transparent native texture rectangles
 // cannot produce a visible face regardless of the actual recolour palette.
 // Use a conservative one-texel guard around the UV bounding rectangle so
@@ -789,20 +1077,114 @@ inline void prepare(Profile &p, Kind kind) {
         if(!preset || detail::visiblePresetFace(p,f))p.faces.push_back(f);
     };
     if(kind==Kind::Headwear) detail::hat(p,push);
+    else if(kind==Kind::Shoes&&p.cut==CharacterPresets::Cut::OversizedShoes)detail::oversizedShoes(p,push);
     else if(kind==Kind::Control) detail::control(p,push);
     else emit(kind,presetCoverage(kind,p.cut,p.bottom),[&](const CharacterModel::Face&f){
         // The profile selected either the fixed preset reference coverage
         // or the existing actual native support. UV fitting itself is
         // identical and still samples only the exact garment atlas.
-        detail::fitFace(p,f,push);
+        if(p.cut==CharacterPresets::Cut::BalloonUniform&&f.part==CharacterModel::Part::Torso)
+            detail::balloonTorso(p,f,push);
+        else detail::fitFace(p,f,push);
     });
     if(p.cut==CharacterPresets::Cut::Skirt)detail::skirt(p,push);
+    if(p.cut==CharacterPresets::Cut::BalloonUniform)detail::balloonUniform(p,push);
     if(preset && p.faces.empty()) {
         // A registered recipe can still be completely outside this rig after
         // native shifts or translucent composition. Refuse rather than make
         // its garment disappear.
         p.supported=false;
     }
+}
+
+// A generic narrow overcoat cannot hide the enlarged volume by depth
+// alone. Drape its later actual opaque source texels over corresponding
+// native uniform UVs on the existing balloon surface. Other clothing
+// profiles and all source alpha remain unchanged. Clip to the recorded
+// source-over mask, not to a guessed coat silhouette or body identity.
+inline bool drapeOuterOverBalloon(Profile&outer,const Profile&uniform,const CharacterLayers::Atlas&atlas) {
+    using R=CharacterLayers::Role;
+    using CharacterModel::Part;using CharacterModel::Face;using CharacterModel::Point;
+    if(uniform.cut!=CharacterPresets::Cut::BalloonUniform||!outer.supported)return true;
+    auto outward=[](Point q,Part part) {
+        float cx=0.f;
+        if(part==Part::ThighL||part==Part::ShinL)cx=2.2f*detail::bound((12.2f-q.z)/1.8f,0.f,1.f);
+        if(part==Part::ThighR||part==Part::ShinR)cx=-2.2f*detail::bound((12.2f-q.z)/1.8f,0.f,1.f);
+        const float x=q.x-cx,y=q.y,n=std::sqrt(x*x+y*y);
+        if(n>1e-5f){q.x+=.10f*x/n;q.y+=.10f*y/n;}
+        return q;
+    };
+    // Borrowed whole alternate source art cannot prove this interaction.
+    for(unsigned side=0;side<4;++side)
+        if(atlas.approximateRoles[side]&CharacterLayers::bit(R::Outer)) {
+            for(unsigned y=18;y<29;++y)if(uniform.opaque[side][y]&outer.opaque[side][y])return false;
+        }
+    for(const auto&f:uniform.faces) {
+        if(f.part!=Part::Pelvis&&f.part!=Part::ThighL&&f.part!=Part::ThighR&&
+                f.part!=Part::ShinL&&f.part!=Part::ShinR)continue;
+        const unsigned side=CharacterModel::atlasColumn(f.side),y=unsigned(f.uv[0].v*32.f);
+        if(y<18||y>=29)continue;
+        const uint32_t mask=atlas.outerOverUniformOpaque[side][y];
+        if(!mask)continue;
+        // The source-shaped row walls use constant v and parallel u
+        // edges. A future different shape must establish its own clipping
+        // policy rather than paint material outside certified overlap.
+        if(std::abs(f.uv[0].u-f.uv[3].u)>1e-5f||std::abs(f.uv[1].u-f.uv[2].u)>1e-5f||
+                std::abs(f.uv[0].v-f.uv[1].v)>1e-5f||std::abs(f.uv[0].v-f.uv[2].v)>1e-5f||
+                std::abs(f.uv[0].v-f.uv[3].v)>1e-5f)return false;
+        const float ua=f.uv[0].u,ub=f.uv[1].u,l=std::min(ua,ub),r=std::max(ua,ub);
+        auto emit=[&](float a,float b,float u0,float u1) {
+            Face q=f;
+            q.p[0]=outward(detail::mix(f.p[0],f.p[1],a),f.part);
+            q.p[1]=outward(detail::mix(f.p[0],f.p[1],b),f.part);
+            q.p[2]=outward(detail::mix(f.p[3],f.p[2],b),f.part);
+            q.p[3]=outward(detail::mix(f.p[3],f.p[2],a),f.part);
+            q.uv[0].u=q.uv[3].u=u0;q.uv[1].u=q.uv[2].u=u1;
+            outer.faces.push_back(q);++outer.drapedFaces;
+        };
+        if(std::abs(ua-ub)<1e-6f) {
+            const unsigned x=unsigned(detail::bound(ua*32.f,0.f,31.f));
+            if(mask&(uint32_t(1)<<x))emit(0.f,1.f,ua,ub);
+            continue;
+        }
+        for(unsigned x=0;x<32;) {
+            if(!(mask&(uint32_t(1)<<x))){++x;continue;}
+            const unsigned first=x;while(x<32&&(mask&(uint32_t(1)<<x)))++x;
+            const float start=std::max(l,float(first)/32.f),end=std::min(r,float(x)/32.f);
+            if(end-start<1e-6f)continue;
+            const float a=(start-ua)/(ub-ua),b=(end-ua)/(ub-ua);
+            const float us=std::max(start,(float(first)+.0001f)/32.f);
+            const float ue=std::min(end,(float(x)-.0001f)/32.f);
+            if(b>a)emit(a,b,us,ue);else emit(b,a,ue,us);
+        }
+    }
+    return true;
+}
+
+
+// Conservative native source-over backing for a subpixel seam of the
+// opaque drape. The profile and source mask have already been built from
+// the untouched individual garment rows. Copy only the exact final later
+// opaque Outer material over an exactly covered Uniform pixel, after
+// accessory/geometry fitting and before GPU upload. This is NOT a new
+// alpha, palette or hidden garment, and a different outfit rebuilds raw
+// garment rows. Partial/borrowed cover never earns this backup.
+inline bool backBalloonDrape(const CharacterLayers::Atlas &atlas,const Profile&uniform,
+                             const Profile&outer,std::vector<unsigned char>&render) {
+    using namespace CharacterLayers;
+    render.clear();
+    if(uniform.cut!=CharacterPresets::Cut::BalloonUniform||!outer.supported)return true;
+    for(unsigned side=0;side<4;++side)for(unsigned y=18;y<29;++y) {
+        const uint32_t mask=atlas.outerOverUniformOpaque[side][y];
+        for(unsigned x=0;x<32;++x)if(mask&(uint32_t(1)<<x)) {
+            const size_t u=((size_t(row(Role::Uniform))*cell+y)*width+side*cell+x)*4;
+            const size_t o=((size_t(row(Role::Outer))*cell+y)*width+side*cell+x)*4;
+            if(atlas.rgba[u+3]!=255||atlas.rgba[o+3]!=255)return false;
+            if(render.empty())render=atlas.rgba; // preserve raw component atlas for evidence/fitting
+            std::copy_n(atlas.rgba.data()+o,4,render.data()+u);
+        }
+    }
+    return true;
 }
 
 template<class Emit>

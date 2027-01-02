@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from mannequin_qa import load_results, audit, sheet, ROLE_BITS, REASONS
 
-CUTS=('None','Tee','Shirt','Jacket','Labcoat','Trousers','Gloves','Boots','Uniform','Skirt')
+CUTS=('None','Tee','Shirt','Jacket','Labcoat','Trousers','Gloves','Boots','Uniform','Skirt','OversizedShoes','BalloonUniform')
 DIRECTIONS='snew'
 
 def evidence(path, expected):

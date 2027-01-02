@@ -46,3 +46,57 @@ static void checkRearHeadwearProof(){
  assert(!find(0,32,32,1)&&!find(0x2e242746f7ea62e5ULL,32,32,1));
  std::printf("Rear headwear source proof: variants=%u union_uncertain=%u neutral_uncertain=%u wrong_native=%u negatives=%u\n",valid,changedCoverage,changedColor,wrong,neg+2);
 }
+
+// Same proof machinery for two exact known rear coat toggles. Hidden
+// one-opaque source pigment is retained; only genuinely conflicting
+// opaque pigments use an observed rear neutral. No unknown-role route.
+static void checkRearOuterProof(){
+ using namespace CharacterHeadwearNeutral;
+ const uint64_t rears[]={0x66eea86584caa67cULL,0x662c62665f8468c6ULL};
+ const uint64_t expected[][4]={{0x17eed954496848e5ULL,0,0x897b209365e507e0ULL,0x87a181bbcb075a34ULL},
+                              {0xba576cd57248104cULL,0,0x21a9281b5d3f6aa4ULL,0x8c908e1a19de57a8ULL}};
+ unsigned count=0,valid=0,alpha=0,color=0;
+#ifdef PRIMERA_REAR_OUTER_PROOF
+ for(const auto&r:CharacterLayers::Catalog::rearOuterProofs)count+=r[0]!=0;
+#endif
+ if(!count){for(auto rear:rears)assert(!findOuter(rear,32,32,1));return;}
+ assert(count==2);
+ const auto&views=DirectionalViews::index();assert(views.count);
+ auto decode=[&](uint64_t key,std::vector<unsigned char>&out){return rearHeadwearBytes(views,key,out);};
+ for(unsigned q=0;q<2;++q) {
+  const auto p=findOuter(rears[q],32,32,1);
+  assert(p&&p.role==CharacterLayers::Role::Outer&&!find(rears[q],32,32,1));
+  std::vector<unsigned char> raw;assert(decode(rears[q],raw)&&raw.size()==4096);
+  const auto source=raw;
+  std::map<uint32_t,unsigned> colors;
+  for(unsigned i=0;i<4096;i+=4)if(raw[i+3]==255)++colors[rgb(raw.data()+i)];
+  uint32_t neutral=0;unsigned best=0;
+  for(const auto&c:colors)if(c.second>best){neutral=c.first;best=c.second;}
+  for(unsigned side:{0u,2u,3u}) {
+   std::vector<unsigned char> one,two,out;
+   assert(decode(p.views[0][side],one)&&decode(p.views[1][side],two));
+   const auto r=alternate(p,raw.data(),side,decode,out);
+   assert(r.valid&&out.size()==4096&&raw==source&&CharacterLayers::fingerprint32(out.data())==expected[q][side]);
+   unsigned aDiff=0,cDiff=0;
+   for(unsigned i=0;i<4096;i+=4) {
+    const auto *a=one.data()+i,*b=two.data()+i,*c=out.data()+i;
+    assert(c[3]==std::max(a[3],b[3]));
+    if(!c[3])continue;
+    if(a[3]!=b[3]){++aDiff;assert(!std::memcmp(c,a[3]?a:b,4));}
+    else if(!std::memcmp(a,b,4))assert(!std::memcmp(c,a,4));
+    else {++cDiff;assert(rgb(c)==neutral);}
+   }
+   assert(r.alphaApproximate==bool(aDiff)&&r.colorApproximate==bool(cDiff));
+   alpha+=aDiff;color+=cDiff;++valid;
+   assert(!findOuter(rears[q],32,32,side));
+   auto bad=raw;for(unsigned i=0;i<4096;i+=4)if(bad[i+3]){bad[i]^=1;break;}
+   std::vector<unsigned char> fail{7};
+   assert(!alternate(p,bad.data(),side,decode,fail).valid&&fail==std::vector<unsigned char>{7});
+   auto missing=[&](uint64_t k,std::vector<unsigned char>&v){return k!=p.views[1][side]&&decode(k,v);};
+   assert(!alternate(p,raw.data(),side,missing,fail).valid);
+  }
+  assert(!findOuter(rears[q],31,32,1)&&!findOuter(rears[q],32,31,1));
+ }
+ assert(valid==6&&alpha==162&&color==72);
+ std::puts("Rear outer source proof: six bounded material alternates, exact native rear preserved");
+}

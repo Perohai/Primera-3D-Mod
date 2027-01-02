@@ -215,6 +215,24 @@ class PresetSourceTests(unittest.TestCase):
             self.assertEqual(presets.bounded_fit_catalog(ASSETS,gg,ff,only,raw|{bad}),(gg,only,[],[]))
         else:
             self.assertEqual((after,bounded_only,keep,receipts),(gg,only,[],[]))
+        clown,clown_only,clown_masks,clown_receipts=presets.bounded_clown_catalog(
+            ASSETS,after,ff,bounded_only,keep,receipts,raw)
+        if len(receipts)==136 and presets.exact_tree(ASSETS,[ASSETS/presets.CLOWN_FIT_SOURCE],1,presets.CLOWN_FIT_SOURCE_DIGEST):
+            self.assertEqual(len(clown_receipts),164)
+            self.assertEqual(len(clown_masks),6)
+            self.assertEqual(len(clown),len(after)+7)
+            self.assertEqual(clown_receipts[:136],receipts)
+            self.assertEqual(clown_masks[:4],keep)
+            self.assertEqual(len(clown_only),len(bounded_only)+7)
+            observed={keys[d] for _,_,d,_,keys,_ in clown_receipts[136:]}
+            self.assertEqual(len(observed),28)
+            self.assertEqual(observed,{keys[d] for _,sides in presets.CLOWN_FIT_RECEIPTS for d,(keys,_) in enumerate(sides)})
+            self.assertFalse(observed&raw)
+            # A new ambiguous observed key disables only this source family.
+            self.assertEqual(presets.bounded_clown_catalog(ASSETS,after,ff,bounded_only,keep,receipts,raw|{next(iter(observed))}),
+                             (after,bounded_only,keep,receipts))
+        else:
+            self.assertEqual((clown,clown_only,clown_masks,clown_receipts),(after,bounded_only,keep,receipts))
 
 
 

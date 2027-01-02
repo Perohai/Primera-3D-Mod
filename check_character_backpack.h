@@ -7,11 +7,11 @@
 // pinned-accessory QA. No raw game assets in this portable test.
 static void checkCharacterBackpack() {
     using namespace CharacterLayers;
-    static_assert(unsigned(Role::Control)==13 && unsigned(Role::Backpack)==14 && unsigned(Role::Headset)==15,
+    static_assert(unsigned(Role::Control)==13 && unsigned(Role::Backpack)==14 && unsigned(Role::Headset)==15 && unsigned(Role::Mask)==16,
                   "append accessory roles without renumbering existing source catalog");
-    static_assert(eyeRow==8&&firstBodyRow==9&&backpackRow==15&&headsetRow==16&&height==544,
+    static_assert(eyeRow==8&&firstBodyRow==9&&backpackRow==15&&headsetRow==16&&maskRow==17&&height==576,
                   "existing atlas rows must remain stable");
-    static_assert(row(Role::Control)==7&&row(Role::Backpack)==int(backpackRow)&&row(Role::Headset)==int(headsetRow));
+    static_assert(row(Role::Control)==7&&row(Role::Backpack)==int(backpackRow)&&row(Role::Headset)==int(headsetRow)&&row(Role::Mask)==int(maskRow));
     using namespace CharacterBackpack;
     static_assert(int(CharacterBackpack::Kind::MessengerConsensus)==7&&int(CharacterBackpack::Kind::ClownBackpack)==8&&int(CharacterBackpack::Kind::ClownDuffel)==9,
                   "old cache-facing accessory kinds must remain fixed");

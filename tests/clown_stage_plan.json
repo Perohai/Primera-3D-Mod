@@ -1,0 +1,546 @@
+{
+  "asset_pin": "756b2da5568a2cc42aa68a8c1c3b505f83e68a93",
+  "scope": "Seven finite ordinary balloon-suit source identities + eight ordinary compatible bag choices + shoes + two body/fit branches + normal source mask default/off. Alternative masks, jester/dye/custom/sexy/MOD, dynamic overlays, altered body and species not admitted by this plan; native readback not provided.",
+  "expected_full_receipts": 896,
+  "expected_full_views": 7168,
+  "expected_smoke_receipts": 224,
+  "expected_smoke_views": 1792,
+  "held_four_mask_variants_receipts": 1792,
+  "uniforms": [
+    {
+      "name": "clown",
+      "icon": "icons/mob/clothing/under/civilian.dmi",
+      "state": "clown",
+      "raw_keys": [
+        "1b875e982b156bb6",
+        "4ee0949e1c2e0a67",
+        "c2d795970854bc3a",
+        "256396eb0aed6586"
+      ],
+      "raw_sha256": [
+        "07b0c8f91e50b9cd11f24ca01a00a81f258d7c88231d572d2d69a6bd316f4442",
+        "1978f52d939b7c55eb7bdcfd88604f2a5ca08f602e1955719da0e94df7fddf08",
+        "928cbb7fa791af83b9389ef9c15bcfea54431b38cdb83851b703d87cb1196e79",
+        "88d9b45c66f98ac4b0e035591dcf5ce5ac2740471c67a9f164ea2d40883185dc"
+      ],
+      "fitted_keys": [
+        "60a13842886b1b32",
+        "0c404b07c36422ab",
+        "b5d11342a9fe05e5",
+        "30848e8423e89b51"
+      ],
+      "fitted_sha256": [
+        "1670b091c5586cb9c1d4f44d577a545fe8f0cd42dd26957b65e82d10e2e97be3",
+        "0caf4e79ac4f2510b5f6a400c0b9455f4de0a19865705230bff6bbe639f79a66",
+        "09ef34c5322c0d79b72e73b520a1517ce9620b50e096e214e9981e0b89a69b15",
+        "584cb0e2fde097bcc5564da2a1a91cd56be10a8d967afa46feb729708fd98b07"
+      ]
+    },
+    {
+      "name": "blueclown",
+      "icon": "icons/mob/clothing/under/civilian.dmi",
+      "state": "blueclown",
+      "raw_keys": [
+        "8065b2a438664e20",
+        "9123c13554cc2e4e",
+        "720b0dcdb82b5c9b",
+        "6206d17d53c4f29b"
+      ],
+      "raw_sha256": [
+        "ced1bb32b95422e2097943ea472d77a816f35b5c06ddac3d656362d14ddd5436",
+        "a4047be87444f1a0003c2eb91728e69e450f450fa28cbf0317143f75d47f03ed",
+        "2ab697f1672fce867482d002f60f7117400e0df1e5b0fa715e7fcb810c056077",
+        "4c0e865b6c9e9058fb2bc5237d3934b0ab1c2481fad5a9a105788ff219b1d2e2"
+      ],
+      "fitted_keys": [
+        "b0d95cf166506668",
+        "90181da065af3076",
+        "c9281da99f8616da",
+        "a8fcce15e6001182"
+      ],
+      "fitted_sha256": [
+        "2a6f75bc8f6386370bdaa04b3fe4a9005d7772c81d2c63c0de8f64f7f025f5d8",
+        "6257c167ec3bf10425f6b8846aa4b3ee33e91e05eafa4dd11d168f41c82fd610",
+        "348e224e596c495790a4356e411eb35c8e72ed187539000d3ddcca1b6924ec40",
+        "cfe7e9b64b286c8187109abf5f4e81459f95e0afcd0e4fedba721624329130a8"
+      ]
+    },
+    {
+      "name": "greenclown",
+      "icon": "icons/mob/clothing/under/civilian.dmi",
+      "state": "greenclown",
+      "raw_keys": [
+        "6fc10752cc4cc48b",
+        "103d3632d486aab4",
+        "1e9c952628b10964",
+        "c637a56ecb7f70f8"
+      ],
+      "raw_sha256": [
+        "e1ec882f9ca0faadcceced97e8c30d232349e94f7327871f7a6fa9611bc8d7d7",
+        "fec54fecad0147deab063f487fdcfb43a3e3e69c6293a0ca4e832ed8181259c4",
+        "baaf3427242e4a34bcc82080942329e7ed6aec3c83774cd7153d2076f94d1402",
+        "ea7e6158263ca4f246ad563864bc8fca8f176e47209f195964862b132115037d"
+      ],
+      "fitted_keys": [
+        "92ff8e06512bfe57",
+        "7e6194e6b7052718",
+        "7d4976579d5dafcd",
+        "5874b90bc8a62999"
+      ],
+      "fitted_sha256": [
+        "1905ae45fca71f9847c5ae0077c6a4389b727d888e5dddb922f049743e28879b",
+        "b240398eca99fbe729300edb12b1a6fc1e1392d752b22b4786616afa22cd4d5e",
+        "53e6a46c9e05af97d0761547030e3f02db19b45fbe6a126796329db80ecb4056",
+        "b63371dd2a796496b302948f8f1c18d6592c0355eb156cf88a4cbae9b9512685"
+      ]
+    },
+    {
+      "name": "yellowclown",
+      "icon": "icons/mob/clothing/under/civilian.dmi",
+      "state": "yellowclown",
+      "raw_keys": [
+        "758ca19c0dd68157",
+        "3a28b44252b4c6a3",
+        "e8bf9d61e06da16f",
+        "fd124fa05d05f517"
+      ],
+      "raw_sha256": [
+        "6988dc35509a500f614ece6b3c3c79a1f6bf5370c1b13ddbcb42804693072bb1",
+        "fb3f886510047e309ba600aa8a3eb4237f8e99dc3edf5972be88a6ba12ca5d04",
+        "f3c02822cf3faa04fc882e9b78d4576ce298f6cf306245dfd360babc822a5e78",
+        "a7f8fef59f5ee26e8bae3bc40fe4141d92b42063f165496473033584d39eebcb"
+      ],
+      "fitted_keys": [
+        "2946a07e45135b57",
+        "e731423996c7c273",
+        "1673c502de4cd406",
+        "23343f9a2511d6e6"
+      ],
+      "fitted_sha256": [
+        "29bd0d92ac37cf47e0bc0d11936c240f5fbd24a50d6e7c356eda94fc44f2b3b9",
+        "621b8daca5406bd27ef320ecd5ed3e2ffc34d7a929819f49d08b877dad40aef9",
+        "639d975dbdc1677f2ae4e633d1a2657b2e6fe6127d98764f3b74ce9f050fcaad",
+        "c9305372e9608d106fc93fd6acd373a3125fbb59202b8efcae0cbe646a722e97"
+      ]
+    },
+    {
+      "name": "purpleclown",
+      "icon": "icons/mob/clothing/under/civilian.dmi",
+      "state": "purpleclown",
+      "raw_keys": [
+        "9dbfa1f42395d449",
+        "ccde5a7b173a3a28",
+        "def2803b98a358bd",
+        "492c84bf5e3ee771"
+      ],
+      "raw_sha256": [
+        "ee7865e7c56478969a75c5c10bc4c351aaf29031b92f8e049aa93a6e0587106f",
+        "1d1f0d9d81371c02569aada3ab62f4381f7a2d6e60d2bea8c721997e0d2bccea",
+        "563241cac717f6e671042dd21f04f5e59df70d76fa9b7beecf00338addd2fe5a",
+        "efd4c8d2eded4148118c6ad041891a95a7c68c22be3e4f8973c7192191ab08c4"
+      ],
+      "fitted_keys": [
+        "68c54d473e9662cd",
+        "8c9f11b809669a14",
+        "a2586f2cc6eeefa9",
+        "78549fb51f7771e9"
+      ],
+      "fitted_sha256": [
+        "c42850678205f95f7cf82fcef50696bd6dfa379637b5a62a14ca30b717d68548",
+        "2dbd8b089559e845e0b53f44016e7a66bca55fe66526a659479cc9f2a995d86f",
+        "422efec45e64ec8ff0433a8f7526531db76e5f6811a31dc63931dca4a4e491f4",
+        "d4c9f48fce7348b5f3d2e07688b1491d7a348fd2cb9ef7bc72f18a949e91f2a3"
+      ]
+    },
+    {
+      "name": "orangeclown",
+      "icon": "icons/mob/clothing/under/civilian.dmi",
+      "state": "orangeclown",
+      "raw_keys": [
+        "dd06bab95b2d6e02",
+        "8d7397290aa27e83",
+        "20b8813bc138c944",
+        "8d5e646bf4f7eaf4"
+      ],
+      "raw_sha256": [
+        "f54a6e2d4e8ae222789a007a60d49071c486dbefd4ea1e1da044b9ed7bbe9d22",
+        "6c61739e5a300dc76bb360b15800d55bc5b5607cd4a9d07afd31fdb50b748c81",
+        "259eacd855873828ef8e8be7b132ebba20ee6c4e5b1e57bf28cfbd9ef1274208",
+        "84e0f666586616c631c5b28c618bc48e358fc5b55b31eb2e6cd3c2fabda4d410"
+      ],
+      "fitted_keys": [
+        "22a3b8561061d73e",
+        "3942158a13fca897",
+        "15212000fbb67c25",
+        "3a9e76dc88176e15"
+      ],
+      "fitted_sha256": [
+        "51be8316251f59601c3768391da9b94e344b1a89c039b80e592e2c2aedfe9000",
+        "dd8b1e38c5083ef69c546433b3d0b847462ea8b81f55b827653090d251ff4bb1",
+        "fd7792367f5ae80c69b23342689a5f2eb58101c057bad51313a1c874a0ae1025",
+        "831cf1483d69d90213e9bce28fce065e5a77c1e85f9481d19048d2705f85308c"
+      ]
+    },
+    {
+      "name": "rainbowclown",
+      "icon": "icons/mob/clothing/under/civilian.dmi",
+      "state": "rainbowclown",
+      "raw_keys": [
+        "944031162306253c",
+        "fc8d34e26490d715",
+        "8ff9c75441c9d232",
+        "016995331ab899e6"
+      ],
+      "raw_sha256": [
+        "f320e19143ff202f720e934272cf394f45df9da4812b70191d612a2061687c45",
+        "174db3f523e3d4d3780e230c903da4adf772c916d472438f4f80ebfdef50df38",
+        "c1ca2e9f24d1baeb1b5e516b5b412fdb38551ee1fbe91aae8ed6b9d3c690744a",
+        "49bd64c087bf3e18c6bf1b9631dc84903b06a5e69f9ef351e3e8cf5ce61d7fa9"
+      ],
+      "fitted_keys": [
+        "17d85e2821b6b442",
+        "def2d0097f5715a3",
+        "56e7a2085ffa34b6",
+        "6e184e0e56e18d02"
+      ],
+      "fitted_sha256": [
+        "50fe3595f4302bac71ccdbd0cec5a99a81e32909ca63be23999e36646e16b7b4",
+        "46c94db3c392eefd20cbb46aecf64ff0fa2560a743a195c20ba6f4a8b50dab45",
+        "c255bf466709a573229232c3f776c0fa2f9d488cb40d3852f681c4f3769f029b",
+        "8b7912259190d8432c0cfa38ed0538ce1cfb005810c7c3c008bababd228c9d77"
+      ]
+    }
+  ],
+  "bags": [
+    "bag_backpack",
+    "bag_satchel",
+    "bag_leather",
+    "bag_duffel",
+    "bag_messenger",
+    "bag_clown",
+    "bag_clown_duffel",
+    "bag_clown_messenger"
+  ],
+  "slots": {
+    "bag_backpack": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "backpack",
+      "item": "/obj/item/storage/backpack",
+      "dm_source": "code/game/objects/items/storage/backpack.dm",
+      "keys": [
+        "eecfc1c62a987bcd",
+        "bc05d33d8ac047af",
+        "8adc08082d0990a2",
+        "8c3bd6691bc743d2"
+      ],
+      "sha256": [
+        "14cee2abf9270bf9503c5ae32e140e77e184a9dbb1c9eb28ef90a636ac6523c6",
+        "a287e2f8f40f6778fd8bb19ded60fca63bb6ebd2af9928be7152938e401d4535",
+        "a033bad7088a145dd38edc2b68a4769efefdfff65a3b6249ed97a10fcc754760",
+        "5334e5a4bfe4fbbe65dedafbfa6930bab132d9975e9d5639222c5fea331a72d1"
+      ]
+    },
+    "bag_satchel": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "satchel-norm",
+      "item": "/obj/item/storage/backpack/satchel",
+      "dm_source": "code/game/objects/items/storage/backpack.dm",
+      "keys": [
+        "2d87d0149621dbba",
+        "042250372dc5fec8",
+        "f718f61cbee28fbf",
+        "98119111332a33de"
+      ],
+      "sha256": [
+        "a2e17d1c31bc9bcb8565b5a70da8f2e5040daadecb0efb1ac060e594bdd4f4d0",
+        "f07a260bdfa9a09172b4f31acb5c7ef1674da6ea47d9b4cfbf3f7ce913b725da",
+        "3da1603534b7938a93f1da2f6c4e40167088f42918443a1ccb1ba651c8751ae9",
+        "1dec7a4ba85ec1f6909f1bb1ff8a9aea0ad3e02752d49ff008c94a73c5a22fd3"
+      ]
+    },
+    "bag_leather": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "satchel-leather",
+      "item": "/obj/item/storage/backpack/satchel/leather",
+      "dm_source": "code/game/objects/items/storage/backpack.dm",
+      "keys": [
+        "8726b5ea8ebd39ad",
+        "92236a1bb6ce9469",
+        "76489a6051db2acc",
+        "dac35fb86e683435"
+      ],
+      "sha256": [
+        "fc73be7b58594597a1d999e773af00467677e5590f7711259c114bae393f46b1",
+        "e1a1c066ccb01eac8b304602f2565054b86ded9ceac8c36d0d40c2c6f692bbe3",
+        "c17790b894f76b17ae24bce37f0e1c0f0e9a1c80df05ac028d10bbb9d6a98ea5",
+        "750d7024ddacb9d8a049ce928cb676a29297d248144a9ad9c065ba0857e6bbc8"
+      ]
+    },
+    "bag_duffel": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "duffel",
+      "item": "/obj/item/storage/backpack/duffelbag",
+      "dm_source": "code/game/objects/items/storage/dufflebags.dm",
+      "keys": [
+        "97c2d30fc934a2a1",
+        "a24e60e5d67a7f0f",
+        "1bdf516a76b6126c",
+        "562f55cde194021c"
+      ],
+      "sha256": [
+        "a8a91e22db041afe50d8663af47198eb81de8447bf32afd0e0798f3008bb62a8",
+        "f2831a3415749a2df1cb2d21e7a5c47435e9f1ee6da53b83d31f09a8cd5f738e",
+        "d37b306a5b6de166073b806f2b2449d1f51f01cc2b8919a484216e26f8537749",
+        "f287e9e37c186a293a9b9d9f158af11a9f5ef67b0c4de884f763cee9892c0246"
+      ]
+    },
+    "bag_messenger": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "messenger",
+      "item": "/obj/item/storage/backpack/messenger",
+      "dm_source": "code/game/objects/items/storage/backpack.dm",
+      "keys": [
+        "10904f0242e749f9",
+        "dcfaf47d83eaf6d2",
+        "3ef3138f64bf3871",
+        "aae3f0559c9c1845"
+      ],
+      "sha256": [
+        "b735dd52c36e61e70bd684ac72a7dfddd4a6b6a65c487b16b8a1d9acdce16740",
+        "ee9e77d86bf6e7c51ca990e34a3741f363f9a6c478aaae44079219526a24463f",
+        "32f144203661348a9c26a06c54587091db89e044fd437d58d6cece9f4ee66ea4",
+        "550ee33a6a71a36fa8006f52464653e3bbc8af5a037aef4d06c7cf72efdf93dc"
+      ]
+    },
+    "bag_clown": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "backpack-clown",
+      "item": "/obj/item/storage/backpack/clown",
+      "dm_source": "code/game/objects/items/storage/backpack.dm",
+      "keys": [
+        "00fe559e73cc584c",
+        "d94e3acd06f88110",
+        "9d75b2880015be6e",
+        "89985219fa63b832"
+      ],
+      "sha256": [
+        "0d1a06cfcfc10ddb7815931591c7609edde005fdc1305803ba9ebc4c99d47a4d",
+        "65d6b18b7b4977e7ed1edf6e0bd5ff34b50ff35d1264e1f50b3fd28dc1883f69",
+        "98f337322bc778f38b6cf1fcda0ac4522d5cdddbc6fcb581db55b9d441bbb1bd",
+        "ae237018053cc740cead26fdc0bcc8ce337b79b3a43480d28d51265424d842e0"
+      ]
+    },
+    "bag_clown_duffel": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "duffel-clown",
+      "item": "/obj/item/storage/backpack/duffelbag/clown",
+      "dm_source": "code/game/objects/items/storage/dufflebags.dm",
+      "keys": [
+        "7ad777e5d266f212",
+        "4c107fa308e816fc",
+        "dbada2d3ca1978a0",
+        "99c8ace4e6cadfe8"
+      ],
+      "sha256": [
+        "05b4523410d9e7fb9b76dfd1dd0346e1ee0e2ac630ff675bd94bb45917777bcf",
+        "5de7a0aadd04e68ef4c1716e16730be5e239fa61300c38cc5e01de7dd12a100e",
+        "eb9d8407c2813e7aac0c2053e9eb95325d9f9068c052478986c146b68397c8f8",
+        "16348a35ffe31d124c7120a264b2edee76477581a2e827571cbc9ec40e50c31d"
+      ]
+    },
+    "bag_clown_messenger": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "messenger_clown",
+      "item": "/obj/item/storage/backpack/messenger/clown",
+      "dm_source": "code/game/objects/items/storage/backpack.dm",
+      "keys": [
+        "10904f0242e749f9",
+        "4cf93f013f308fc3",
+        "4e3d1e6cddb8e598",
+        "d79746bfd72a0d56"
+      ],
+      "sha256": [
+        "b735dd52c36e61e70bd684ac72a7dfddd4a6b6a65c487b16b8a1d9acdce16740",
+        "58d2abd7ce0c58cb5fb63499a23b825c697b5cc17a5d77dc0d2f07e82e98f8bd",
+        "591e9ee011833272c22e87dc1ceee4730869a166363d8d3d2871771da6e60e57",
+        "320d2952e4dae4cb666da546df913fff4167b9bd79a89ebe96d813f88977d429"
+      ]
+    },
+    "shoes": {
+      "icon": "icons/mob/clothing/feet.dmi",
+      "state": "clown",
+      "item": "/obj/item/clothing/shoes/clown_shoes",
+      "dm_source": "code/modules/clothing/shoes/clown.dm",
+      "keys": [
+        "68e9af6e613c9625",
+        "68e9af6e613c9625",
+        "5c04ef05909d07db",
+        "a8f30da55e7cf48f"
+      ],
+      "sha256": [
+        "14ee9236d890f830eaec8aadc6af92f7866d54f4f2fb527d0228c25d9f1df13c",
+        "14ee9236d890f830eaec8aadc6af92f7866d54f4f2fb527d0228c25d9f1df13c",
+        "7ac89fa25794654e6706e450f3ebb062768067a87fd9863a26effb12b45add60",
+        "be9923cfc7e0fc04f60d4f7a89fb7e255fab413ee87d58016f23ae7336629017"
+      ]
+    },
+    "ear": {
+      "icon": "modular_bandastation/aesthetics/radio/icons/mob/ears.dmi",
+      "state": "srv_headset_right",
+      "item": "/obj/item/radio/headset/headset_srv",
+      "dm_source": "code/game/objects/items/devices/radio/headset.dm",
+      "keys": [
+        "77d81a2685298c8f",
+        "d2407d24908fe60f",
+        "487cc1cec25e420f",
+        null
+      ],
+      "sha256": [
+        "926eba2c2f293f462e619c8780d912e2543d0281819b7ea669a6b1c500681185",
+        "0a65b0a4e1a14f2eeea362aa798b5458b307564c56bae823b2230d8484d255e0",
+        "73e29dcd3391a74be4efa423024334d0cb1aa53c66f57d4a16986483f46227bb",
+        "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7"
+      ]
+    },
+    "id": {
+      "icon": "icons/mob/clothing/id.dmi",
+      "state": "nothing",
+      "item": "/obj/item/card/id/advanced/rainbow",
+      "dm_source": "code/game/objects/items/cards_ids.dm",
+      "keys": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "sha256": [
+        "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+        "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+        "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+        "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7"
+      ]
+    },
+    "belt": {
+      "icon": "icons/mob/clothing/belt.dmi",
+      "state": "nothing",
+      "item": "/obj/item/modular_computer/pda/crew/clown",
+      "dm_source": "code/modules/modular_computers/computers/item/pda.dm",
+      "keys": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "sha256": [
+        "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+        "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+        "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+        "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7"
+      ]
+    }
+  },
+  "mask_styles": {
+    "clown": {
+      "icon": "icons/mob/clothing/mask.dmi",
+      "state": "clown",
+      "keys": [
+        "48f9487581208b62",
+        "a993bb7eba908d04",
+        "38a210212c4fdebe",
+        "a478ca2e6c2ad7fe"
+      ],
+      "sha256": [
+        "e7877d579cd365daa210ce770844714fbda3bd78e91ae264393d7973118a52f6",
+        "251054b83f3fa9cd97e33fd4ab969fa59e9704f846648accb3298aab5f565bb0",
+        "1e5768b03c019e78f11930889170d4f961b8ad1e8bf58883eb60181c45289eac",
+        "7e477047e9693532d3ed7943103d29595e3998aa03f04f31f7835979b32bbbad"
+      ],
+      "runtime_gate": "required_core"
+    },
+    "sexyclown": {
+      "icon": "icons/mob/clothing/mask.dmi",
+      "state": "sexyclown",
+      "keys": [
+        "3953dfd8eb1160e2",
+        "3e3223a03f39e454",
+        "99f84943fcd368cc",
+        "f8478f3cf89c1f25"
+      ],
+      "sha256": [
+        "888c5300dcae65e689cc6255926f934c9ffe312af3c24897701db779d2b788ae",
+        "c886952f4505daccac0ccb6a803960f338b51e901c8dd5dd726494d634178adb",
+        "0db8be411ccf47f90c2c8e0bb32a3cd78a00965fd181da2a7bc5fd3414f1aee0",
+        "4175042467a0b2d625682909db108ef4e10e2110a96dc5a8ff2d0334ae851a13"
+      ],
+      "runtime_gate": "held_unapproved_geometry"
+    },
+    "joker": {
+      "icon": "icons/mob/clothing/mask.dmi",
+      "state": "joker",
+      "keys": [
+        "235b0180f092e8e9",
+        "e89b2ddea17ec3c1",
+        "f47e1a18059cbd8e",
+        "bfe996e8745695a1"
+      ],
+      "sha256": [
+        "f4bb07b2abfe7f71d8cfefe53852510a9f438a051c9ce369ea1272fe6cd3dcd2",
+        "7cf32d9f0549e45c7f37740d165b1930f0078123263bd863e8ed3f3555573d70",
+        "3cb0be073533b9123a38662d147347b04e317e687ac4d01ccd2ce44372f0ce38",
+        "78322bb01bef4fdd094abf1c96abd1cea782eb9a0ebc27cb79146203134aa673"
+      ],
+      "runtime_gate": "held_unapproved_geometry"
+    },
+    "rainbow": {
+      "icon": "icons/mob/clothing/mask.dmi",
+      "state": "rainbow",
+      "keys": [
+        "0269128583ba1b9e",
+        "0a68f9164a5d0a79",
+        "daf539dd6dd6d854",
+        "811be4e769692e3c"
+      ],
+      "sha256": [
+        "d5c3e5f305985015cbc94da27b2d0f28aa9da22862ee9848b91448bfff375075",
+        "7bb0fa7e7adb4fd9d6abc72757c2ae5ae28054beefd217221cd3e09f3b0cd9e1",
+        "505e094520b413bb4fd61e0d527fcc61d5cf5a89b85daead0c3ae4f89fcbc17a",
+        "fc178a42bf4e8b1fe584e3feeb9b17f435388524b9af76784fcc64f104286b4c"
+      ],
+      "runtime_gate": "held_unapproved_geometry"
+    },
+    "cards": {
+      "icon": "icons/mob/clothing/mask.dmi",
+      "state": "cards",
+      "keys": [
+        "41f5fba76c544f87",
+        "a886f83717940fc2",
+        "52254928e409b73f",
+        "28f2843cf211c23b"
+      ],
+      "sha256": [
+        "e9e4253c3845bac18f68399abced8d87f3a3563290bddadbeb8848c89eb82439",
+        "239358a40a0929b5de9338116537c417a89fc14f79628a3bfd7f5817287049a5",
+        "b2240f3f01109c7d3090a0f73c6ea5cd6e3c79b13a6dc06bd601bb945f14c02e",
+        "3c2336da90b3978f2d26a72ab489d1ffc27acfb83b373e7190a9fa18e24540fc"
+      ],
+      "runtime_gate": "held_unapproved_geometry"
+    }
+  },
+  "pinned_dm_sha256": {
+    "code/modules/jobs/job_types/clown.dm": "64087405ce39a11d666a3f6685efb3145e91a97c63afb559bb178f4d031f99b5",
+    "code/modules/jobs/job_types/_job.dm": "99d06129f498bbbe0f6904378c0080af3d7d0dfc309dff72a14e6af26b54aa35",
+    "code/game/objects/items/storage/backpack.dm": "24a7ceaa4ea29ac52be823a905cb6eb73cd158f42dabed22b39e44d2dcbc6640",
+    "code/game/objects/items/storage/dufflebags.dm": "6896cac787bf93e8d25d67ab1fbe5b730e7b90a011e9ac3a2f01ad98d3fa960e",
+    "code/game/objects/items/devices/radio/headset.dm": "39577a36b7b8a6be1f1c59fc8209c66a47c33817ec61fe3b4c302ca44c980853",
+    "code/modules/clothing/shoes/clown.dm": "277a5555d806f36bd6e23a7fea2b3740005d7d792cbdc45864c6ef2221a58653",
+    "code/modules/clothing/masks/gasmask.dm": "1e92fd42c15c1b968edc1eb56964fc724ed42883b7234d49ca6d7fb682cd4692",
+    "code/modules/clothing/under/jobs/civilian/clown_mime.dm": "b480a0806485e2259d056746cee44622083ea2a98388ff49822d697579b12d2a",
+    "code/modules/modular_computers/computers/item/pda.dm": "16d3c88f4403e11294a866963623d47d6bcca6226b1cc64f03302a562011dd9a",
+    "code/game/objects/items/cards_ids.dm": "72b7e7c3646b78bd082ab1119906e640d30f0dd1cd57117c831b16b9a8033176",
+    "code/modules/mob/living/carbon/human/human_update_icons.dm": "0808acb09276b3256b85cb1cd52e55dc2a7e756c99cf06180dfdffb59e250603",
+    "code/modules/mob/living/carbon/carbon_update_icons.dm": "566de08a9ff5b2f3ede90fd74434013e87ddaba15d4204f03bebfe3fb96b7237",
+    "code/modules/surgery/bodyparts/head.dm": "d916223419c890f623844b9b59e345389192c734bed4cc7f69b8518e58341f15",
+    "code/modules/surgery/organs/internal/eyes/_eyes.dm": "be2d8b64f6698aaaaca96bd6066f5ad711faf97a427e27d530285d7229b4e3f5",
+    "modular_bandastation/balance/code/bodyparts/head.dm": "5d4eba31ed82c34a1ae94b46d51a77d851da0f69238a5a2a7b0c56c3e34469c1"
+  }
+}

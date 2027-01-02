@@ -15,7 +15,10 @@
 // quantized alternate is a native fallback. No guessed colour or item state.
 namespace CharacterPresets {
 enum class Status : uint8_t { NoMatch, Ambiguous, Incomplete, Valid };
-inline constexpr unsigned maxExpressions=128;
+// Literal source rainbow art has 162 distinct native pigments. The
+// generic symbolic generator remains capped at 128; bounded literal
+// groups can safely use a larger compact uint8_t expression index.
+inline constexpr unsigned maxExpressions=192;
 struct Match {
     Cut cut=Cut::None;
     uint8_t role=0, mask=0; // Stable CharacterLayers Role value; S/N/E/W bits.
@@ -304,7 +307,8 @@ inline Match boundedAuthored(const unsigned char *rgba,unsigned w,unsigned h,uns
                 std::binary_search(std::begin(Catalog::rawVeto),std::end(Catalog::rawVeto),raw))
             continue;
         const auto &g=Catalog::groups[p.group];
-        if(g.role!=3||(g.cut!=Cut::Uniform&&g.cut!=Cut::Skirt)||
+        if(g.role!=3||(g.cut!=Cut::Uniform&&g.cut!=Cut::Skirt&&g.cut!=Cut::BalloonUniform)||
+                (g.cut==Cut::BalloonUniform&&p.count!=0)||
                 !g.count||g.count>maxExpressions||size_t(g.offset)+g.count>std::size(Catalog::expressions))
             continue;
         Match m;m.candidate=true;m.status=Status::Valid;m.group=p.group;m.role=g.role;m.cut=g.cut;

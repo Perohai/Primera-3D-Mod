@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFile, ImageFont
 CELL_W, CELL_H = 160, 204
 ROLE_BITS = {'Body':1,'Detail':2,'Uniform':3,'Outer':4,'Shoes':5,'Gloves':6,
              'Headwear':7,'Overlay':8,'Hair':9,'FacialHair':10,'Eyes':11,'Lips':12,'Control':13,
-             'Backpack':14,'Headset':15}
+             'Backpack':14,'Headset':15,'Mask':16}
 ANGLES = ('S 0 deg','SE 45 deg','E 90 deg','NE 135 deg','N 180 deg','NW 225 deg','W 270 deg','SW 315 deg')
 NATIVE_ORDER = {'s':0,'n':4,'e':2,'w':6}
 REASONS = ['Model','Disabled','ViewerAmbiguous','OtherPlane','NoChest','Anchor','Pose','LayerLimit',
@@ -165,6 +165,35 @@ def audit(config,expected,rows):
                             v['roles']&(1<<ROLE_BITS['Headset'])):
                         accepted=False
                         defect(case,v['octant'],'blank received headset was invented')
+            if desc.get('clown_stage'):
+                native='snew'.index(desc['native_direction'])
+                masked=desc.get('mask_on')
+                source_mask='Mask' in visible_roles
+                source_ear='Headset' in visible_roles
+                if (not isinstance(masked,bool) or source_mask!=masked or
+                    source_ear!=(not masked and native!=3) or
+                    not {'Uniform','Shoes','Backpack'}<=visible_roles or
+                    (masked and not any(x.get('role')=='Headset' for x in desc.get('hidden_source_slots',[]))) or
+                    (not masked and 'mask' not in desc.get('removed_slots',[]))):
+                    accepted=False
+                    defect(case,-1,'Clown declared visible mask/headset/source roles inconsistent')
+                for v in views:
+                    if not desc['require_model'] or v['require_model']!=1 or v['model']!=1 or v['reason']!=0:
+                        accepted=False
+                        defect(case,v['octant'],'Clown required known model admission failed')
+                    if v['native']!=native or v['actual_facing']!=native:
+                        accepted=False
+                        defect(case,v['octant'],'Clown did not retain exact native input direction')
+                    if v['regions']!=0x7e or not v['roles']&(1<<ROLE_BITS['Body']) or v['visible']<=0:
+                        accepted=False
+                        defect(case,v['octant'],'Clown full known body/visible render missing')
+                    if v['pick']!=1:
+                        accepted=False
+                        defect(case,v['octant'],'Clown opaque center pick failed')
+                    if bool(v['roles']&(1<<ROLE_BITS['Mask']))!=source_mask or bool(v['roles']&(1<<ROLE_BITS['Headset']))!=source_ear:
+                        accepted=False
+                        defect(case,v['octant'],'Clown source mask/headset role missing or invented')
+                if accepted:counts['clown_accepted_cases']+=1
             if accepted:counts['outfit_accepted_cases']+=1
         # Distinct diagnostic arm colors prove continuity instead of relying on
         # the similar skin color of a hand or neighbouring chest. Camera-side

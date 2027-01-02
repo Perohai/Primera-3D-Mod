@@ -588,6 +588,55 @@ FIT_RECEIPTS = (
     )),
 )
 
+# Seven actual authored static balloon uniform variants; the exact
+# mask-generation metadata for this source family is independently pinned.
+CLOWN_FIT_SOURCE='code/modules/clothing/under/jobs/civilian/clown_mime.dm'
+CLOWN_FIT_SOURCE_DIGEST='41666195ce2e0fdc10c0044a5a9cb33cd72db2444e8406e04e54a8eeccbd3f98'
+CLOWN_FIT_RECEIPTS = (
+    ('blueclown',(
+        ((0xb0d95cf166506668,0x90181da065af3076,0x26ab0195baa5ed8a,0xf913cdbfe8caece6),12),
+        ((0xb0d95cf166506668,0x90181da065af3076,0x26ab0195baa5ed8a,0xf913cdbfe8caece6),12),
+        ((0xb0d95cf166506668,0x90181da065af3076,0xc9281da99f8616da,0xa8fcce15e6001182),3),
+        ((0xb0d95cf166506668,0x90181da065af3076,0xc9281da99f8616da,0xa8fcce15e6001182),3),
+    )),
+    ('clown',(
+        ((0x60a13842886b1b32,0x0c404b07c36422ab,0xe5f4333a4a39fd43,0xf07329514f553ccb),12),
+        ((0x60a13842886b1b32,0x0c404b07c36422ab,0xe5f4333a4a39fd43,0xf07329514f553ccb),12),
+        ((0x60a13842886b1b32,0x0c404b07c36422ab,0xb5d11342a9fe05e5,0x30848e8423e89b51),3),
+        ((0x60a13842886b1b32,0x0c404b07c36422ab,0xb5d11342a9fe05e5,0x30848e8423e89b51),3),
+    )),
+    ('greenclown',(
+        ((0x92ff8e06512bfe57,0x7e6194e6b7052718,0x6d03f6f142d9543d,0xd388beee720cb09d),12),
+        ((0x92ff8e06512bfe57,0x7e6194e6b7052718,0x6d03f6f142d9543d,0xd388beee720cb09d),12),
+        ((0x92ff8e06512bfe57,0x7e6194e6b7052718,0x7d4976579d5dafcd,0x5874b90bc8a62999),3),
+        ((0x92ff8e06512bfe57,0x7e6194e6b7052718,0x7d4976579d5dafcd,0x5874b90bc8a62999),3),
+    )),
+    ('orangeclown',(
+        ((0x22a3b8561061d73e,0x3942158a13fca897,0x70e84aa8f50d8bac,0x4722432cf96151b4),12),
+        ((0x22a3b8561061d73e,0x3942158a13fca897,0x70e84aa8f50d8bac,0x4722432cf96151b4),12),
+        ((0x22a3b8561061d73e,0x3942158a13fca897,0x15212000fbb67c25,0x3a9e76dc88176e15),3),
+        ((0x22a3b8561061d73e,0x3942158a13fca897,0x15212000fbb67c25,0x3a9e76dc88176e15),3),
+    )),
+    ('purpleclown',(
+        ((0x68c54d473e9662cd,0x8c9f11b809669a14,0xcf7ae54c490e5d29,0x9b0ea27b76279d71),12),
+        ((0x68c54d473e9662cd,0x8c9f11b809669a14,0xcf7ae54c490e5d29,0x9b0ea27b76279d71),12),
+        ((0x68c54d473e9662cd,0x8c9f11b809669a14,0xa2586f2cc6eeefa9,0x78549fb51f7771e9),3),
+        ((0x68c54d473e9662cd,0x8c9f11b809669a14,0xa2586f2cc6eeefa9,0x78549fb51f7771e9),3),
+    )),
+    ('rainbowclown',(
+        ((0x17d85e2821b6b442,0xdef2d0097f5715a3,0x95f904d918ab9c83,0xdc39e5f3ccef092f),12),
+        ((0x17d85e2821b6b442,0xdef2d0097f5715a3,0x95f904d918ab9c83,0xdc39e5f3ccef092f),12),
+        ((0x17d85e2821b6b442,0xdef2d0097f5715a3,0x56e7a2085ffa34b6,0x6e184e0e56e18d02),3),
+        ((0x17d85e2821b6b442,0xdef2d0097f5715a3,0x56e7a2085ffa34b6,0x6e184e0e56e18d02),3),
+    )),
+    ('yellowclown',(
+        ((0x2946a07e45135b57,0xe731423996c7c273,0xeddf0eac474ad507,0x6b6c7e0db20404ef),12),
+        ((0x2946a07e45135b57,0xe731423996c7c273,0xeddf0eac474ad507,0x6b6c7e0db20404ef),12),
+        ((0x2946a07e45135b57,0xe731423996c7c273,0x1673c502de4cd406,0x23343f9a2511d6e6),3),
+        ((0x2946a07e45135b57,0xe731423996c7c273,0x1673c502de4cd406,0x23343f9a2511d6e6),3),
+    )),
+)
+
 def exact_tree(root,paths,count,expected):
     # Commit metadata inventory proof: each Git-blob SHA1, byte size and
     # case-sensitive relative path. Failed/missing/changed reads never grant
@@ -701,14 +750,14 @@ def source_rgba(group,colors):
     return raw_frames
 
 
-def literal_fit_group(root,state,cut):
-    states=read_sheet(root/SOURCE_ROOT/'under/color.dmi')
+def literal_fit_group(root,state,cut,sheet='under/color.dmi',prefix='static:'):
+    states=read_sheet(root/SOURCE_ROOT/sheet)
     symbols,alpha,binary=compose(states,((state,0),))
     expr=sorted({v for rows in symbols for v in rows if v is not None})
-    if not binary or not expr or len(expr)>128:raise ValueError('Nonbinary static fitted source')
+    if not binary or not expr or len(expr)>192:raise ValueError('Unsupported static fitted source expression roster')
     ids={v:i for i,v in enumerate(expr)}
     frames=tuple(tuple((i,ids[v]) for i,v in enumerate(row) if v is not None) for row in symbols)
-    return (3,cut,expr,frames,alpha,'static:'+state)
+    return (3,cut,expr,frames,alpha,prefix+state)
 
 
 def fit_masks(root):
@@ -816,6 +865,60 @@ def bounded_fit_catalog(root,groups,fixed,fixed_only,raw_veto):
     return gg,tuple(fixed_only)+tuple(extra),keep,fitted
 
 
+def bounded_clown_catalog(root,groups,fixed,fixed_only,keep,fitted,raw_veto):
+    # Do not bind the previous Assistant palette proof to an unrelated
+    # clothing item declaration. This optional known-source lane is
+    # enabled only with its own exact additional DM file.
+    empty=(groups,fixed_only,keep,fitted)
+    if len(fitted)!=136 or not exact_tree(root,[root/CLOWN_FIT_SOURCE],1,CLOWN_FIT_SOURCE_DIGEST):
+        print('Bounded balloon source proof disabled: exact fitted and clown declaration inputs required')
+        return empty
+    try:
+        masks=fit_masks(root);gg=list(groups);ff=list(fitted);kk=list(keep)
+        ids={rows:i+1 for i,rows in enumerate(kk)};extra=[]
+        observed={keys[side] for _,_,side,_,keys,_ in fitted}
+        observed.update(h for _,keys,_ in fixed for h in keys)
+        for state,expected in CLOWN_FIT_RECEIPTS:
+            g=literal_fit_group(root,state,'BalloonUniform','under/civilian.dmi','clown:')
+            gg.append(g);idx=len(gg);extra.append(idx);raw=source_rgba(g,())
+            for native,(keys,approx) in enumerate(expected):
+                opts=('female_top','female_top_no_breasts','female_turtleneck','female_rus_army') if native<2 else ('female_full','female_top')
+                actual=apply_fit_mask(raw[native],masks['female_top'][native])
+                output=[];rows=[];flags=0
+                for side,src in enumerate(raw):
+                    if side==native:out=actual
+                    else:
+                        alts=[apply_fit_mask(src,masks[m][side]) for m in opts]
+                        union=bytearray(4096)
+                        for pos in range(0,4096,4):
+                            if any(x[pos+3] for x in alts):union[pos:pos+4]=src[pos:pos+4]
+                        out=bytes(union)
+                        if len(set(alts))>1:flags|=1<<side
+                    rr=mask_rows(out)
+                    # Same evidenced continuous inflated pants, then two
+                    # visible cuffs. A damaged/holed lower shape is never
+                    # generalized into this distinctive source cut.
+                    for word in rr[18:28]:
+                        n=word.bit_count()
+                        if n<5 or n>20 or word!=((1<<n)-1)<<((word&-word).bit_length()-1):
+                            raise ValueError('Balloon source lost lower contour')
+                    if side<2 and (rr[28]&(1<<15) or not(rr[28]&0x7fff) or not(rr[28]&0xffff0000)):
+                        raise ValueError('Balloon source lost separate cuffs')
+                    rows.append(rr);output.append(fnv(out))
+                if tuple(output)!=keys or flags!=approx or not flags or flags&(1<<native):
+                    raise ValueError('Fitted balloon receipt changed')
+                key=keys[native]
+                if key in observed or key in raw_veto:raise ValueError('Conflicting fitted balloon current receipt')
+                observed.add(key);rows=tuple(rows)
+                if rows not in ids:kk.append(rows);ids[rows]=len(kk)
+                ff.append((idx,ids[rows],native,flags,keys,()))
+        if len(ff)!=164:raise ValueError('Incomplete balloon source proof')
+    except (OSError,ValueError,KeyError) as exc:
+        print('Bounded balloon source proof disabled:',exc)
+        return empty
+    return gg,tuple(fixed_only)+tuple(extra),kk,ff
+
+
 def write_table(groups,raw_veto,alpha_veto,output,fixed=(),fixed_only=(),fit_keep=(),fitted=()):
     expr=[];pixels=[];gg=[];entries=[]
     for i,(role,cut,e,frames,alpha,label) in enumerate(groups,1):
@@ -870,6 +973,7 @@ def compile_clothing_presets(root, output):
     groups,raw,alpha,stats=collect(root)
     output_groups,fixed,fixed_only=authored_catalog(root,groups,raw)
     output_groups,fixed_only,fit_keep,fitted=bounded_fit_catalog(root,output_groups,fixed,fixed_only,raw)
+    output_groups,fixed_only,fit_keep,fitted=bounded_clown_catalog(root,output_groups,fixed,fixed_only,fit_keep,fitted,raw)
     write_table(output_groups,raw,alpha,output,fixed,fixed_only,fit_keep,fitted)
     stats['fixed_only_groups']=len(fixed_only)
     stats['bounded_fitted_keys']=len(fitted)

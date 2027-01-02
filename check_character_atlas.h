@@ -240,4 +240,36 @@ static void checkActorAtlas() {
             "conflicting proven cuts were merged");
     cuts.back().hint.role=Role::Shoes;cuts.back().presetCut=C::Jacket;
     require(!buildAtlas(cuts,resolve,atlas),"incompatible worn role/cut accepted");
+
+    // Native source order for the enlarged-uniform drape. Merely sharing
+    // a colour/opaque texel does not authorize a later coat cover.
+    tex.resize(3);
+    for(auto &l:tex)for(auto &d:l)d.fill(0);
+    for(unsigned d=0;d<4;++d) {
+        put(0,d,16,16,170,108,85,255);
+        put(1,d,16,20,150,30,50,255);
+        put(2,d,16,20,10,110,43,255);
+    }
+    std::vector<Input> drape{
+        {{Role::Body,Region::Chest,1},0,0,~0u,nullptr},
+        {{Role::Uniform,Region::None,1},0,0,~0u,nullptr},
+        {{Role::Outer,Region::None,1},0,0,~0u,nullptr}};
+    require(buildAtlas(drape,resolve,atlas)&&
+            (atlas.outerOverUniformOpaque[0][20]&(1u<<16)),
+            "later exact opaque source coat overlap was lost");
+    require(at(row(Role::Uniform),0,16,20,0)==150&&at(row(Role::Outer),0,16,20,0)==10,
+            "source overlap destroyed the actual component atlas");
+    put(2,0,16,20,10,110,43,128);
+    require(buildAtlas(drape,resolve,atlas)&&!atlas.outerOverUniformOpaque[0][20],
+            "fractional later source coat became opaque drape");
+    put(2,0,16,20,10,110,43,255);
+    drape[2].approximateSides=2;
+    require(buildAtlas(drape,resolve,atlas)&&!atlas.outerOverUniformOpaque[1][20]&&
+            (atlas.outerOverUniformOpaque[0][20]&(1u<<16)),
+            "borrowed hidden coat promoted to actual source cover");
+    drape[2].approximateSides=0;
+    std::swap(drape[1],drape[2]);std::swap(tex[1],tex[2]);
+    require(buildAtlas(drape,resolve,atlas)&&!atlas.outerOverUniformOpaque[0][20],
+            "reverse-order coat incorrectly promoted to drape");
+
 }

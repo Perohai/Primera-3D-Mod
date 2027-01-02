@@ -74,6 +74,34 @@ class SourceHints(unittest.TestCase):
                 extra.unlink()
                 self.assertEqual(c.collect_rear_headwear(root,table),(row,))
 
+    def test_rear_outer_requires_exact_source_namespace(self):
+        from unittest.mock import patch
+        import compile_character_layers as c
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);rel='icons/mob/clothing/suits/jacket.dmi'
+            rear=tile(17);a=[tile(11),rear,tile(12),tile(13)];b=[tile(21),rear,tile(22),tile(23)]
+            fixture(root,rel,[('coat_a',a),('coat_b',b)])
+            proof=tuple(tuple(fingerprint(im) for im in v) for v in (a,b))
+            table=c.collect(root);row=(proof[0][1],*proof[0],*proof[1])
+            self.assertEqual(c.collect_rear_outer(root,table),())
+            with patch('compile_clothing_presets.exact_corpus',return_value=True), \
+                 patch('compile_clothing_presets.fit_source_guard',return_value=True), \
+                 patch('compile_clothing_presets.exact_tree',return_value=True) as metadata, \
+                 patch.object(c,'REAR_OUTER_SOURCES',((rel,'coat_a','coat_b',proof),)):
+                self.assertEqual(c.collect_rear_outer(root,table),(row,))
+                wrong=dict(table);wrong[row[0]]=(('Headwear','None'),2,(0,)*4)
+                self.assertEqual(c.collect_rear_outer(root,wrong),())
+                wrong=dict(table);wrong[row[0]]=(('Outer','None'),3,(0,)*4)
+                self.assertEqual(c.collect_rear_outer(root,wrong),())
+                metadata.return_value=False
+                self.assertEqual(c.collect_rear_outer(root,table),())
+                output=root/'registry.h';output.write_text('legacy\n')
+                c.write_rear_outer(output,())
+                self.assertEqual(output.read_text(),'legacy\n')
+                c.write_rear_outer(output,(row,))
+                self.assertTrue(output.read_text().startswith('legacy\n'))
+                self.assertIn('PRIMERA_REAR_OUTER_PROOF',output.read_text())
+
     def test_body_and_views(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

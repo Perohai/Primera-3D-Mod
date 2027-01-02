@@ -733,6 +733,7 @@ def write_backpack_corpus_proof(output,verified):
         stream.write('\n// Standalone backpack source pin: exact complete reviewed DMI identities.\n')
         stream.write(f'#define PRIMERA_BACKPACK_CORPUS_VERIFIED {1 if verified else 0}\n')
         stream.write(f'#define PRIMERA_HEADSET_CORPUS_VERIFIED {1 if verified else 0}\n')
+        stream.write(f'#define PRIMERA_MASK_CORPUS_VERIFIED {1 if verified else 0}\n')
 
 # Exact pinned two-variant N rear source proofs, all heads. Generated only when
 # the entire DMI inventory matches the independently full-corpus alias audit.
@@ -777,6 +778,52 @@ def write_rear_headwear(output,records):
         for r in records:out.write('{'+','.join(f'0x{x:016x}ull' for x in r)+'},\n')
         out.write('};\n')
 
+# Two exact static buttoned/unbuttoned outer rear aliases. Full pinned
+# DMI + configuration + known fitted-mask namespace and the actual source
+# toggle declarations must agree; no generic closure guess.
+REAR_OUTER_SOURCE_FILES=(
+    'code/datums/components/toggle_suit.dm',
+    'code/modules/clothing/suits/jobs.dm',
+    'code/modules/clothing/suits/labcoat.dm',
+    'code/modules/clothing/suits/toggles.dm',
+)
+REAR_OUTER_SOURCE_DIGEST='fb618aaf2a72932c1c58484ca49e651e9b2bbe3f77a2bca926d4f6e15b82717f'
+REAR_OUTER_SOURCES=(
+    ('icons/mob/clothing/suits/jacket.dmi','cargo_jacket','cargo_jacket_t',(
+        (0x40afeb76bd63db95,0x66eea86584caa67c,0xecaf54cb1f585d8c,0xe8c92d98a74775e8),
+        (0x5696494798f66621,0x66eea86584caa67c,0x40610d8adb92a932,0xe35e9aae9b9c97b2))),
+    ('icons/mob/clothing/suits/labcoat.dmi','labcoat','labcoat_t',(
+        (0x70c39fb21436d9f4,0x662c62665f8468c6,0x029e631ac69ba4a0,0x063184a5db49e66c),
+        (0x4d727a9f7094c165,0x662c62665f8468c6,0xea7d34e0510e5346,0x47a5e0762836204a))),
+)
+def collect_rear_outer(root,table):
+    # Import only at generation time; clothing compiler uses family/tag
+    # from this module and the existing dependency remains acyclic at load.
+    from compile_clothing_presets import exact_corpus, exact_tree, fit_source_guard
+    if not exact_corpus(root) or not fit_source_guard(root) or not exact_tree(
+            root,[root/p for p in REAR_OUTER_SOURCE_FILES],4,REAR_OUTER_SOURCE_DIGEST):
+        print('Rear outer proof disabled: exact visual and toggle source namespace required')
+        return ()
+    out=[]
+    for path,a,b,proof in REAR_OUTER_SOURCES:
+        exact={state:tuple(views) for state,views in frames(root/path) if state in (a,b)}
+        rear=proof[0][1]
+        if rear!=proof[1][1] or exact.get(a)!=proof[0] or exact.get(b)!=proof[1]:continue
+        if any(key not in table or table[key][0]!=('Outer','None') or not table[key][1]&(1<<d)
+               for group in proof for d,key in enumerate(group)):continue
+        if table[rear][1]!=2:continue
+        out.append((rear,*proof[0],*proof[1]))
+    # All reviewed source cases or none, fail closed independently.
+    return tuple(out) if len(out)==len(REAR_OUTER_SOURCES) else ()
+
+def write_rear_outer(output,records):
+    if not records:return # previous exact generated registry stays byte-identical
+    with output.open('a',encoding='utf-8',newline='\n') as out:
+        out.write('\n#define PRIMERA_REAR_OUTER_PROOF 1\ninline constexpr uint64_t rearOuterProofs[][9] = {\n{0,0,0,0,0,0,0,0,0},\n')
+        for r in records:out.write('{'+','.join(f'0x{x:016x}ull' for x in r)+'},\n')
+        out.write('};\n')
+
+
 def compile_character_layers(root, output):
     table, native_only = collect(root, with_native_only=True)
     if not any(x[0] == ('Body', 'Chest') for x in table.values()):
@@ -796,6 +843,7 @@ def compile_character_layers(root, output):
     write_cardinal_garment_views(pending, cardinal_garments)
     write_rear_headwear(pending,collect_rear_headwear(root,table))
     write_backpack_corpus_proof(pending,verified_backpack_corpus(root))
+    write_rear_outer(pending,collect_rear_outer(root,table))
     # Independent, fail-closed face cover metadata; ordinary role/view table
     # remains byte-identical for the same source corpus.
     write_hair_eye_cover(output.with_name('hair_eye_cover.generated.h'),hair_cover,held_clear)

@@ -29,6 +29,7 @@
 #include "character_clothing.h"
 #include "character_backpack.h"
 #include "character_headset.h"
+#include "character_mask.h"
 #include "character_hair.h"
 #include "character_layers.h"
 #include "character_fallback.h"
@@ -236,7 +237,8 @@ struct CharacterAppearance {
     CharacterHair::Profile hairProfile{};
     std::array<CharacterClothing::Profile,7> garmentProfiles{};
     // Standalone worn accessory shell; never painted onto skin/garment.
-    std::vector<CharacterModel::Face> backpackFaces, headsetFaces;
+    std::vector<CharacterModel::Face> backpackFaces, headsetFaces, maskFaces;
+    bool maskCompatibleRear=false;
     bool headsetLeft=false, headsetReceipt=false;
     uint8_t backpackVariantApproxSides=0;
     bool backpackReceipt=false, backpackApproxCaps=false;
@@ -935,7 +937,7 @@ static bool extraCharacterLayer(const Sprite &s,const Texture &t,const AtomAncho
 static bool potentialIrisCover(const CharacterLayers::Input &l,const Texture &t) {
     using namespace CharacterLayers;
     if (l.eyePatch) return false;
-    if (l.hint.role == Role::Headwear || l.hint.role == Role::Hair ||
+    if (l.hint.role == Role::Headwear || l.hint.role == Role::Mask || l.hint.role == Role::Hair ||
             isFaceDetail(l.hint.role) ||
             (l.hint.role == Role::Body && l.hint.region == Region::Head)) return true;
     if (t.rgba.size() != size_t(t.w)*t.h*4) return false;
@@ -1089,6 +1091,8 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.presetRoles = 0;
     cache.backpackFaces.clear();
     cache.headsetFaces.clear();
+    cache.maskFaces.clear();
+    cache.maskCompatibleRear=false;
     cache.headsetLeft=cache.headsetReceipt=false;
     cache.backpackVariantApproxSides=0;
     cache.backpackReceipt=cache.backpackApproxCaps=false;
@@ -1492,11 +1496,54 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             }
         }
     }
+    // A specific source-proven human-fit mask gets its own material and
+    // true volume, never a generic promotion of masks/Detail or a guess
+    // about a hidden species. The received cardinal remains exact.
+    size_t maskLayer=layers.size();
+    CharacterMask::Source maskMaterial;
+    std::vector<Input> beforeMaskTrial;
+    bool maskClear=true;
+    if(!faceExtrasUncertain&&!cache.hasExtras&&headsetLayer==layers.size()&&cardinalBody&&
+            nativeBodyFacing==(1u<<nativeSide)) {
+        unsigned count=0,heads=0,chests=0;size_t mn=layers.size();
+        const unsigned char *head=nullptr,*chest=nullptr;
+        bool compatible=true;
+        for(size_t n=0;n<layers.size();++n) {
+            const auto&l=layers[n];const auto&t=*sources[n];
+            const auto&r=sprites[entries[nativeOrder[n]]];
+            if(l.hint.role==Role::Detail&&CharacterMask::candidate(t.hash)) {mn=n;++count;}
+            if(l.hint.role==Role::Body&&(l.hint.region==Region::Head||l.hint.region==Region::Chest)) {
+                compatible&=t.w==32&&t.h==32&&t.rgba.size()==4096&&!l.x&&!l.y&&!l.matrix&&
+                    (l.tint>>24)==255&&r.anchor.icon==base.anchor.icon&&r.x==base.anchor.x&&r.y==base.anchor.y;
+                if(l.hint.region==Region::Head){++heads;head=t.rgba.data();}
+                else {++chests;chest=t.rgba.data();}
+            }
+        }
+        if(compatible&&count==1&&heads==1&&chests==1) {
+            auto &l=layers[mn];const auto&t=*sources[mn];const auto&r=sprites[entries[nativeOrder[mn]]];
+            const bool aligned=t.rgba.size()==4096&&!t.kind&&r.anchor.icon==base.anchor.icon&&
+                r.x==base.anchor.x&&r.y==base.anchor.y;
+            auto decodeMask=[&](uint64_t key,CharacterMask::Frame&frame) {
+                const auto*h=views.find(key,32,32);if(!h)return false;
+                for(unsigned d=0;d<h->dirs;++d)if(h->mask&(1u<<d)){
+                    std::vector<unsigned char> bytes;
+                    if(views.decode(views.offset(*h,d),1024,bytes)&&bytes.size()==frame.size()&&
+                       fingerprint32(bytes.data())==key){std::copy_n(bytes.data(),frame.size(),frame.data());return true;}
+                }return false;
+            };
+            const CharacterMask::Receipt receipt{t.w,t.h,nativeSide,bodyRegions,count,l.x,l.y,l.tint,
+                l.matrix!=nullptr,aligned,t.rgba.data(),head,chest};
+            if(CharacterMask::prepare(receipt,decodeMask,maskMaterial)) {
+                beforeMaskTrial=layers;maskLayer=mn;l.hint.role=Role::Mask;
+            }
+        }
+    }
     bool strictShellFailure = false, presetFailure = false, garmentFailure = false;
     auto resolve = [&](size_t n, unsigned side, const unsigned char *&out) {
         const auto &t = *sources[n];
         out = nullptr;
         if (eyeSuppressed[n]) return true;
+        if(n==maskLayer){out=side==nativeSide?t.rgba.data():maskMaterial.frames[side].data();return true;}
         if(n==headsetLayer) {
             // Actual receipt stays exact; blank alternate remains empty.
             out=side==nativeSide?t.rgba.data():headsetMaterial.frames[side].data();
@@ -1509,11 +1556,12 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             return true;
         }
         if (side == nativeSide) {
-            // The known static short skirt already has an exact role/group.
-            // Confirm its actual received visible bytes against the pinned
-            // native DMI1 frame before selecting the distinctive new cut.
+            // Known distinctive static garments already have exact role/group.
+            // Confirm actual received visible bytes against the pinned
+            // native DMI1 frame before selecting their distinctive source cut.
             // No new source role/admission is inferred from its silhouette.
-            if(staticShortSkirt(layers[n].hint)) {
+            if(staticShortSkirt(layers[n].hint)||staticOversizedShoes(layers[n].hint)||
+                    staticBalloonUniform(layers[n].hint)) {
                 const auto h=views.find(t.hash,32,32);
                 if(!cardinalBody||!h||!(h->mask&(1u<<nativeSide))||
                     !views.decode(views.offset(*h,nativeSide),1024,decoded)||
@@ -1590,8 +1638,9 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         // alt pixels, never assume the hidden visor state. Keep old fallback
         // if the exact source table or any alternate is missing/invalid.
         if(cardinalBody&&nativeBodyFacing==2u&&nativeSide==1&&exactAnchor&&
-                role==Role::Headwear&&want==ambiguousView&&identityEyeMatrix(layers[n].matrix)) {
-            const auto proof=CharacterHeadwearNeutral::find(t.hash,t.w,t.h,nativeSide);
+                (role==Role::Headwear||role==Role::Outer)&&want==ambiguousView&&identityEyeMatrix(layers[n].matrix)) {
+            const auto proof=role==Role::Headwear?CharacterHeadwearNeutral::find(t.hash,t.w,t.h,nativeSide):
+                                                CharacterHeadwearNeutral::findOuter(t.hash,t.w,t.h,nativeSide);
             auto decodeExact=[&](uint64_t h,std::vector<unsigned char>&bytes) {
                 const auto *hint=views.find(h,32,32);
                 if(!hint)return false;
@@ -1603,7 +1652,8 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             if(approx.valid) {
                 if(approx.colorApproximate)layers[n].approximateColorSides|=uint8_t(1u<<side);
                 if(approx.alphaApproximate)layers[n].approximateOpacitySides|=uint8_t(1u<<side);
-                layers[n].unprovenEyeSides|=uint8_t(1u<<side);
+                if(role==Role::Headwear||potentialIrisCover(layers[n],t))
+                    layers[n].unprovenEyeSides|=uint8_t(1u<<side);
                 layers[n].unresolvedAlternateSides|=uint8_t(1u<<side);
                 out=decoded.data();
                 return true;
@@ -1722,6 +1772,8 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     if(contourFrames)contourAlpha.resize(4*32*32);
     auto resolveHair=[&](size_t n,unsigned side,const unsigned char *&out) {
         if(!resolve(n,side,out))return false;
+        if(maskLayer!=layers.size()&&n!=maskLayer)
+            maskClear&=CharacterMask::compatibleLayer(layers[n],out,maskMaterial,side,n<maskLayer);
         if(contourFrames&&n==contourLayer&&out&&fingerprint32(out)==(*contourFrames)[side]) {
             contourSides|=1u<<side;
             for(unsigned j=0;j<32*32;++j)contourAlpha[side*32*32+j]=out[j*4+3];
@@ -1763,6 +1815,24 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             validAtlas=makeAtlas();
         }
     }
+    if(maskLayer!=layers.size()) {
+        constexpr unsigned complete=bit(Region::Head)|bit(Region::Chest)|bit(Region::LeftArm)|
+            bit(Region::RightArm)|bit(Region::LeftLeg)|bit(Region::RightLeg);
+        bool exact=validAtlas&&maskClear&&(atlas.roles&bit(Role::Mask))&&(atlas.regions&complete)==complete;
+        for(unsigned side=0;exact&&side<4;++side)for(unsigned y=0;exact&&y<32;++y)
+            for(unsigned x=0;x<32;++x){
+                const auto*p=atlas.rgba.data()+4*((size_t(maskRow)*32+y)*width+side*32+x);
+                const auto*q=maskMaterial.frames[side].data()+4*(32*y+x);
+                if(p[3]!=q[3]||(p[3]&&std::memcmp(p,q,4))){exact=false;break;}
+            }
+        if(!exact) {
+            // Preserve the original whole native composition: a failed
+            // optional material trial leaves no confidence flags or geometry.
+            layers=std::move(beforeMaskTrial);maskLayer=layers.size();
+            contourSides=0;std::fill(contourAlpha.begin(),contourAlpha.end(),0);
+            decoded.clear();validAtlas=makeAtlas();
+        }
+    }
     if (!validAtlas)
         return refuse(strictShellFailure ? Result::ExactShell : garmentFailure ? Result::GarmentView :
                       (presetFailure || cache.presetRoles ? Result::PresetProof : Result::Atlas),
@@ -1802,7 +1872,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             // only an edge of the enlarged synthetic glyph. Both central
             // texels must be proven open; the edge opacity is clipped.
             // Unknown alts can use only the explicit source-cover consensus.
-            if(l.hint.role==Role::Headwear || l.hint.role==Role::Control || l.hint.role==Role::Eyes ||
+            if(l.hint.role==Role::Headwear || l.hint.role==Role::Mask || l.hint.role==Role::Control || l.hint.role==Role::Eyes ||
                     sources[n]->characterHint.role==Role::Unknown)
                 safe=false;
             else if((isFlatDetail(l.hint.role)||l.hint.role==Role::Hair||potentialIrisCover(l,*sources[n]))&&
@@ -1869,9 +1939,16 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                            (cache.presetRoles&bit(role))?Gate::PresetProfile:Gate::None});
         cache.garmentProfiles[static_cast<unsigned>(k)] = std::move(profile);
     }
+    if(!CharacterClothing::drapeOuterOverBalloon(cache.garmentProfiles[unsigned(K::Outer)],
+            cache.garmentProfiles[unsigned(K::Uniform)],atlas))
+        return refuse(Result::GarmentView);
     if(headsetLayer!=layers.size()) {
         cache.headsetLeft=headsetMaterial.left;
         cache.headsetFaces=std::move(headsetMaterial.faces);
+    }
+    if(maskLayer!=layers.size()) {
+        cache.maskFaces=std::move(maskMaterial.faces);
+        cache.maskCompatibleRear=maskMaterial.compatibleRear;
     }
     if(backpackLayer!=layers.size()) {
         cache.backpackFaces=CharacterBackpack::fittedGeometry(atlas,backpackMaterial.frames,
@@ -1881,6 +1958,13 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         cache.backpackApproxCaps=std::any_of(cache.backpackFaces.begin(),cache.backpackFaces.end(),
             [](const CharacterModel::Face&f){return f.p[0].z==f.p[1].z&&f.p[1].z==f.p[2].z&&f.p[2].z==f.p[3].z;});
     }
+    std::vector<unsigned char> drapeBacking;
+    if(!CharacterClothing::backBalloonDrape(atlas,cache.garmentProfiles[unsigned(K::Uniform)],
+                                            cache.garmentProfiles[unsigned(K::Outer)],drapeBacking))
+        return refuse(Result::GarmentView);
+    // Raw component atlas remains unmodified; only render material gets
+    // exact final source-over backing for physically covered seam texels.
+    const auto &renderRGBA=drapeBacking.empty()?atlas.rgba:drapeBacking;
     auto &t = cache.texture;
     t.w = characterAtlasWidth;
     t.h = characterAtlasHeight;
@@ -1899,7 +1983,7 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         auto dst = static_cast<unsigned char *>(lock.pBits) + y * lock.Pitch;
         for (unsigned x = 0; x < t.w; ++x, dst += 4) {
             unsigned j = y * t.w + x;
-            auto src = atlas.rgba.data() + j * 4;
+            const auto src = renderRGBA.data() + j * 4;
             dst[0] = src[2]; dst[1] = src[1]; dst[2] = src[0];
             t.alpha[j] = dst[3] = src[3];
         }
@@ -3159,6 +3243,10 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
         CharacterHair::emit(actor.hairProfile, parts, emit);
     }
     garment(Role::Headwear, Kind::Headwear);
+    if((parts&CharacterModel::bit(CharacterModel::Part::Head))&&(actor.roles&CharacterLayers::bit(Role::Mask))) {
+        row=CharacterLayers::maskRow;
+        for(const auto&face:actor.maskFaces)emit(face);
+    }
 }
 
 // A known held item/speech graphic stays a directional cutout in front of the

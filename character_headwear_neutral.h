@@ -16,6 +16,7 @@ namespace CharacterHeadwearNeutral {
 struct Proof {
     uint64_t rear=0;
     std::array<std::array<uint64_t,4>,2> views{};
+    CharacterLayers::Role role=CharacterLayers::Role::Headwear;
     explicit operator bool() const {return rear!=0;}
 };
 inline Proof find(uint64_t hash,unsigned w,unsigned h,unsigned nativeSide) {
@@ -23,6 +24,20 @@ inline Proof find(uint64_t hash,unsigned w,unsigned h,unsigned nativeSide) {
 #ifdef PRIMERA_REAR_HEADWEAR_PROOF
     for(const auto&r:CharacterLayers::Catalog::rearHeadwearProofs)if(r[0]==hash){
         Proof p;p.rear=r[0];for(unsigned v=0;v<2;++v)for(unsigned d=0;d<4;++d)p.views[v][d]=r[1+v*4+d];
+        if(p.views[0][1]!=hash||p.views[1][1]!=hash)return {};
+        return p;
+    }
+#endif
+    return {};
+}
+// A separate, exact rear alias proof for two known coat toggles.
+// This is not a generic relaxation of Outer borrowed artwork.
+inline Proof findOuter(uint64_t hash,unsigned w,unsigned h,unsigned nativeSide) {
+    if(!hash||w!=32||h!=32||nativeSide!=1)return {};
+#ifdef PRIMERA_REAR_OUTER_PROOF
+    for(const auto&r:CharacterLayers::Catalog::rearOuterProofs)if(r[0]==hash){
+        Proof p;p.rear=r[0];p.role=CharacterLayers::Role::Outer;
+        for(unsigned v=0;v<2;++v)for(unsigned d=0;d<4;++d)p.views[v][d]=r[1+v*4+d];
         if(p.views[0][1]!=hash||p.views[1][1]!=hash)return {};
         return p;
     }
@@ -37,12 +52,13 @@ inline bool rawEqual(const unsigned char*a,const unsigned char*b) {
 inline uint32_t rgb(const unsigned char*p) {return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16);}
 template<class Decode> inline Result alternate(const Proof&p,const unsigned char*received,unsigned side,Decode decode,std::vector<unsigned char>&out) {
     using namespace CharacterLayers;
-    if(!p||!received||side>=4||side==1||fingerprint32(received)!=p.rear)return {};
+    if(!p||!received||side>=4||side==1||fingerprint32(received)!=p.rear||
+            (p.role!=Role::Headwear&&p.role!=Role::Outer))return {};
     std::vector<unsigned char> rear;
     auto exact=[&](uint64_t key,unsigned cardinal,std::vector<unsigned char>&bytes){
         if(!key||!decode(key,bytes)||bytes.size()!=4096||fingerprint32(bytes.data())!=key)return false;
         const auto hint=classify(key,32,32);
-        if(hint.role!=Role::Headwear||!(hint.mask&(1u<<cardinal)))return false;
+        if(hint.role!=p.role||!(hint.mask&(1u<<cardinal)))return false;
         for(unsigned i=3;i<4096;i+=4)if(bytes[i]&&bytes[i]!=255)return false;
         return true;
     };
@@ -62,7 +78,13 @@ template<class Decode> inline Result alternate(const Proof&p,const unsigned char
         auto*q=material.data()+i;
         if(!a[3]&&!b[3])continue;
         if(a[3]==b[3]&&std::memcmp(a,b,4)==0){std::memcpy(q,a,4);continue;}
-        result.alphaApproximate|=a[3]!=b[3];result.colorApproximate=true;
+        result.alphaApproximate|=a[3]!=b[3];
+        if(p.role==Role::Outer&&a[3]!=b[3]) {
+            // Uncertain cover but only one possible opaque actual pigment:
+            // preserve that source pigment rather than flatten it.
+            std::memcpy(q,a[3]?a:b,4);continue;
+        }
+        result.colorApproximate=true;
         q[0]=uint8_t(neutral);q[1]=uint8_t(neutral>>8);q[2]=uint8_t(neutral>>16);q[3]=255;
     }
     // Every possible actual opaque source texel is covered; no opaque pixel

@@ -36,6 +36,36 @@ inline void checkCharacterClothingProfile() {
         };
         require(area(0,1,2)>1e-9f&&area(0,2,3)>1e-9f,"degenerate clothing profile face");
     };
+    // Exact UV triangle/texel-cell intersection (including the deliberate
+    // constant-row line UVs of source-shaped clothing), not merely a
+    // bounding rectangle that could hide an omitted corner/pigment.
+    auto sourceTexel=[](const Face&f,unsigned d,unsigned x,unsigned y) {
+        if(atlasColumn(f.side)!=d)return false;
+        constexpr unsigned triangles[][3]={{0,1,2},{0,2,3}};
+        for(const auto &tri:triangles) {
+            std::vector<UV> poly;
+            for(unsigned i:tri)poly.push_back({f.uv[i].u*32.f,f.uv[i].v*32.f});
+            for(unsigned edge=0;edge<4&&!poly.empty();++edge) {
+                const bool u=edge<2, lower=(edge&1u)==0;
+                const float limit=u?float(x)+ (lower?.00001f:.99999f):
+                                    float(y)+ (lower?.00001f:.99999f);
+                auto dist=[&](UV q){const float v=u?q.u:q.v;return lower?v-limit:limit-v;};
+                std::vector<UV> clipped;UV prev=poly.back();float pd=dist(prev);
+                for(const auto q:poly) {
+                    const float qd=dist(q);
+                    if((pd>=0)!=(qd>=0)) {
+                        const float f=pd/(pd-qd);
+                        clipped.push_back({prev.u+(q.u-prev.u)*f,prev.v+(q.v-prev.v)*f});
+                    }
+                    if(qd>=0)clipped.push_back(q);
+                    prev=q;pd=qd;
+                }
+                poly.swap(clipped);
+            }
+            if(!poly.empty())return true;
+        }
+        return false;
+    };
     auto a=make(Role::Headwear);
     // Exactly one tiny fin from every native direction; unlike the legacy
     // rectangular UV crown, this must not stretch a single texel into a cap.
@@ -159,6 +189,91 @@ inline void checkCharacterClothingProfile() {
     for(const auto &f:pants.faces)
         require(f.part!=Part::UpperArmL&&f.part!=Part::UpperArmR&&f.part!=Part::ForearmL&&
                 f.part!=Part::ForearmR&&f.part!=Part::Neck,"trouser art repeated on arms/neck");
+    // Two separate extra-wide source shoe silhouettes; ordinary five-pixel
+    // foot UVs cannot retain the outer toe art. The new cut is conditional
+    // on this actual supported worn-source shape, not an occupation.
+    a=make(Role::Shoes);
+    for(unsigned y=28;y<32;++y) {
+        constexpr unsigned left[]={11,5,4,3}, right[]={19,25,26,27};
+        constexpr unsigned east0[]={13,13,13,13},east1[]={17,23,24,25};
+        for(unsigned d=0;d<2;++d)for(unsigned x=left[y-28];x<=right[y-28];++x) {
+            if(x==15||(y==29&&(x==9||x==10||x==20||x==21)))continue;
+            set(a,Role::Shoes,d,y,x);
+        }
+        for(unsigned x=east0[y-28];x<=east1[y-28];++x) {
+            set(a,Role::Shoes,2,y,x);set(a,Role::Shoes,3,y,31-x);
+        }
+    }
+    const auto shoeSource=a.rgba;
+    const auto wide=profile(Kind::Shoes,a,Cut::OversizedShoes);
+    require(wide.supported&&wide.cut==Cut::OversizedShoes&&wide.faces.size()==70,
+            "oversized source shoe did not build two sole/ankle volumes");
+    unsigned lfaces=0,rfaces=0;float xmax=0.f,ymax=0.f;
+    for(const auto &f:wide.faces) {
+        validFace(f);
+        require(f.part==Part::FootL||f.part==Part::FootR,"oversized shoe placed on non-foot");
+        (f.part==Part::FootL?lfaces:rfaces)++;
+        for(const auto &q:f.p) {
+            require(q.z>=0.f&&q.z<=2.65f&&
+                    (f.part==Part::FootL?q.x>0.f:q.x<0.f),
+                    "separate oversized source shoes intersect or sink");
+            xmax=std::max(xmax,std::abs(q.x));ymax=std::max(ymax,q.y);
+            const auto posed=LocalCharacterPose::point(f.part,q);
+            require(posed.z==q.z&&posed.x==q.x,"extra shoe material left local pose");
+        }
+    }
+    require(lfaces==35&&rfaces==35&&xmax>6.f&&ymax>4.f,"outer toe did not follow visible source contour");
+    // Every actually opaque source texel on each cardinal is in a face UV
+    // footprint; never trim the outer rainbow toe to the ordinary foot.
+    for(unsigned d=0;d<4;++d)for(unsigned y=28;y<32;++y)for(unsigned x=0;x<32;++x) {
+        if(!(wide.opaque[d][y]&(uint32_t(1)<<x)))continue;
+        bool sampled=false;
+        for(const auto &f:wide.faces)sampled|=sourceTexel(f,d,x,y);
+        require(sampled,"oversized shoe omitted actual source material");
+    }
+    require(a.rgba==shoeSource,"oversized geometry changed actual RGBA");
+    unsigned single=0;
+    emit(Kind::Shoes,wide,bit(Part::FootL),[&](const Face&f){
+        require(f.part==Part::FootL,"absent other foot invented");++single;
+    });require(single==35,"left foot source geometry missing");
+    // Check actual resting shoe/shin cross-sections against each closed
+    // neutral shoe ring. The local affine stance preserves containment.
+    for(bool left:{false,true})for(unsigned yi=0;yi<=40;++yi) {
+        const unsigned q=std::min(yi/10,3u);const float f=(float(yi)-q*10.f)/10.f;
+        const auto hi=CharacterClothing::detail::oversizedShoeRing(wide,28+q,left);
+        const auto lo=CharacterClothing::detail::oversizedShoeRing(wide,29+q,left);
+        Point ring[8];
+        for(unsigned k=0;k<8;++k)ring[k]=CharacterClothing::detail::mix(hi.point(k),lo.point(k),f);
+        const float z=ring[0].z;
+        for(auto part:{left?Part::FootL:Part::FootR,left?Part::ShinL:Part::ShinR}) {
+            const auto &shape=CharacterModel::detail::shapes[unsigned(part)];
+            if(z<shape.rings[0].z||z>shape.rings[shape.n-1].z)continue;
+            unsigned seg=0;while(seg+2<shape.n&&z>shape.rings[seg+1].z)++seg;
+            const float t=(z-shape.rings[seg].z)/(shape.rings[seg+1].z-shape.rings[seg].z);
+            for(unsigned j=0;j<(shape.chamfer?8u:4u);++j) {
+                const auto x=CharacterModel::detail::ringPoint(shape,seg,j).p;
+                const auto y=CharacterModel::detail::ringPoint(shape,seg+1,j).p;
+                const auto body=CharacterClothing::detail::mix(x,y,t);
+                for(unsigned k=0;k<8;++k) {
+                    const auto a=ring[k],b=ring[(k+1)%8];
+                    require((b.x-a.x)*(body.y-a.y)-(b.y-a.y)*(body.x-a.x)>-1e-4f,
+                            "old foot protruded through actual oversized source silhouette");
+                }
+            }
+        }
+    }
+    a.approximateOpacityRoles[1]=bit(Role::Shoes);
+    require(!profile(Kind::Shoes,a,Cut::OversizedShoes).supported,
+            "uncertain source shoe shape admitted opaque geometry");
+    a.approximateOpacityRoles[1]=0;
+    set(a,Role::Shoes,0,31,15);
+    require(!profile(Kind::Shoes,a,Cut::OversizedShoes).supported,
+            "connected source sole guessed as two independent shoes");
+#if __has_include("character_layers.generated.h")
+    for(unsigned d=0;d<4;++d)require(staticOversizedShoes(classify(oversizedShoeFrames[d],32,32)),
+            "oversized shoe source lost exact role/group");
+#endif
+
     // The conventional short jumpskirt must be one joined garment and
     // not disconnected trouser legs. Test exact pinned generated palettes
     // when present, independent of the source matcher and live body colour.
@@ -269,7 +384,119 @@ inline void checkCharacterClothingProfile() {
         verifyShortSkirt(a);
     }
     if(authoredSkirts)require(authoredSkirts==16,"incomplete finite skirt palette roster");
-    unsigned boundedFits=0, boundedSkirts=0;
+    auto verifyBalloon=[&](Atlas&a) {
+        const auto original=a.rgba;
+        const auto p=profile(Kind::Uniform,a,Cut::BalloonUniform);
+        require(p.supported&&p.cut==Cut::BalloonUniform&&p.bottom==29,"balloon cut refused");
+        require(a.rgba==original,"balloon source pixels changed");
+        bool legs[2]={false,false},cuffs[2]={false,false};
+        unsigned bloom=0;
+        for(const auto&f:p.faces) {
+            validFace(f);
+            if(f.part==Part::Pelvis)++bloom;
+            if(f.part==Part::ThighL)legs[0]=true;
+            if(f.part==Part::ThighR)legs[1]=true;
+            if(f.part==Part::ShinL)cuffs[0]=true;
+            if(f.part==Part::ShinR)cuffs[1]=true;
+            for(const auto&v:f.p) {
+                const auto local=LocalCharacterPose::point(f.part,v);
+                require(local.x==v.x&&local.z==v.z,"balloon pants left common body stance");
+            }
+        }
+        require(bloom==40&&legs[0]&&legs[1]&&cuffs[0]&&cuffs[1],
+                "balloon trousers became a skirt or lost two cuff volumes");
+        // All visible garment pigments/texels, including upper yellow edge
+        // trim and wide lower pants, occur in the actual texture UVs.
+        for(unsigned d=0;d<4;++d)for(unsigned y=0;y<32;++y)for(unsigned x=0;x<32;++x) {
+            if(!(p.opaque[d][y]&(uint32_t(1)<<x)))continue;
+            bool found=false;
+            for(const auto&f:p.faces)found|=sourceTexel(f,d,x,y);
+            require(found,"balloon omitted actual source texel");
+        }
+        auto near=[](Point a,Point b){
+            return std::abs(a.x-b.x)<1e-5f&&std::abs(a.y-b.y)<1e-5f&&std::abs(a.z-b.z)<1e-5f;
+        };
+        const auto split=CharacterClothing::detail::balloonEnvelope(p,23);
+        const auto left=CharacterClothing::detail::balloonLegRing(p,23,true);
+        const auto right=CharacterClothing::detail::balloonLegRing(p,23,false);
+        require(near(left.point(0),right.point(1))&&near(left.point(5),right.point(2)),
+                "trouser branches detached from joined upper section");
+        for(unsigned i=1;i<=4;++i)require(near(left.point(i),split.point(i)),"left branch opened outer seam");
+        constexpr unsigned rmap[]={0,5,6,7},rp[]={0,3,4,5};
+        for(unsigned i=0;i<4;++i)require(near(right.point(rp[i]),split.point(rmap[i])),
+                "right branch opened outer seam");
+        // Actual canonical footward leg body vertices must remain inside the
+        // two inflated portions; no skin is allowed to protrude at the
+        // pelvis/leg transition or near the visible cuff openings.
+        for(bool lf:{false,true})for(unsigned yi=0;yi<=60;++yi) {
+            const unsigned q=std::min(yi/10,5u);const float f=(float(yi)-10.f*q)/10.f;
+            const auto hi=CharacterClothing::detail::balloonLegRing(p,23+q,lf);
+            const auto lo=CharacterClothing::detail::balloonLegRing(p,24+q,lf);
+            Point ring[6];
+            for(unsigned k=0;k<6;++k)ring[k]=CharacterClothing::detail::mix(hi.point(k),lo.point(k),f);
+            const float z=ring[0].z;
+            for(auto part:{lf?Part::ThighL:Part::ThighR,lf?Part::ShinL:Part::ShinR}) {
+                const auto&s=CharacterModel::detail::shapes[unsigned(part)];
+                if(z<s.rings[0].z||z>s.rings[s.n-1].z)continue;
+                unsigned k=0;while(k+2<s.n&&z>s.rings[k+1].z)++k;
+                const float t=(z-s.rings[k].z)/(s.rings[k+1].z-s.rings[k].z);
+                for(unsigned j=0;j<(s.chamfer?8u:4u);++j) {
+                    const auto x=CharacterModel::detail::ringPoint(s,k,j).p;
+                    const auto y=CharacterModel::detail::ringPoint(s,k+1,j).p;
+                    const auto body=CharacterClothing::detail::mix(x,y,t);
+                    for(unsigned k=0;k<6;++k) {
+                        const auto a=ring[k],b=ring[(k+1)%6];
+                        require((b.x-a.x)*(body.y-a.y)-(b.y-a.y)*(body.x-a.x)>-1e-4f,
+                                "visible skin protruded through balloon trouser branch");
+                    }
+                }
+            }
+        }
+        // A later native opaque coat over this source volume. Clip
+        // geometry only to proven texels and compose any subpixel seam
+        // backing in a separate render copy, never mutate raw source rows.
+        Atlas mixed=a;mixed.roles|=bit(Role::Outer);
+        unsigned covered=0;
+        for(unsigned d=0;d<4;++d)for(unsigned x=11;x<=19;++x)if(p.opaque[d][21]&(uint32_t(1)<<x)) {
+            set(mixed,Role::Outer,d,21,x);
+            const size_t o=((size_t(row(Role::Outer))*32+21)*width+d*32+x)*4;
+            mixed.rgba[o]=11;mixed.rgba[o+1]=93;mixed.rgba[o+2]=144;
+            mixed.outerOverUniformOpaque[d][21]|=uint32_t(1)<<x;++covered;
+        }
+        require(covered>0,"balloon drape source control empty");
+        const auto originalMixed=mixed.rgba;
+        auto coat=profile(Kind::Outer,mixed);
+        const auto initialFaces=coat.faces.size();
+        require(drapeOuterOverBalloon(coat,p,mixed)&&coat.drapedFaces&&coat.faces.size()==initialFaces+coat.drapedFaces,
+                "exact opaque coat did not drape over balloon volume");
+        for(size_t i=initialFaces;i<coat.faces.size();++i) {
+            const auto &f=coat.faces[i];validFace(f);
+            const unsigned d=atlasColumn(f.side);
+            float lo=32.f,hi=0.f;
+            for(const auto uv:f.uv) {
+                require(unsigned(uv.v*32.f)==21,"drape expanded outside source overlap row");
+                lo=std::min(lo,uv.u*32.f);hi=std::max(hi,uv.u*32.f);
+            }
+            for(unsigned x=unsigned(lo);x<=unsigned(hi);++x)
+                require(mixed.outerOverUniformOpaque[d][21]&(uint32_t(1)<<x),"drape expanded outside exact source overlap");
+        }
+        std::vector<unsigned char> render;
+        require(backBalloonDrape(mixed,p,coat,render)&&render.size()==mixed.rgba.size()&&mixed.rgba==originalMixed,
+                "composed drape corrupted original individual garment atlas");
+        unsigned changes=0;
+        for(size_t i=0;i<render.size();i+=4) {
+            const unsigned x=unsigned(i/4)%width,y=unsigned(i/4)/width;
+            const unsigned d=x/32,px=x%32,rr=y/32,py=y%32;
+            if(rr==unsigned(row(Role::Uniform))&&py==21&&(mixed.outerOverUniformOpaque[d][py]&(uint32_t(1)<<px))) {
+                const size_t o=((size_t(row(Role::Outer))*32+py)*width+x)*4;
+                require(std::equal(render.data()+i,render.data()+i+4,mixed.rgba.data()+o),"drape seam backing lost exact visible outer material");
+                ++changes;
+            } else require(std::equal(render.data()+i,render.data()+i+4,mixed.rgba.data()+i),"drape seam backing changed unoccluded source");
+            require(render[i+3]==mixed.rgba[i+3],"drape seam backing invented opacity");
+        }
+        require(changes==covered,"drape seam backing source mask changed");
+    };
+    unsigned boundedFits=0, boundedSkirts=0, boundedBalloons=0;
     for(unsigned j=1;j<std::size(CharacterPresets::Catalog::boundedPalettes);++j) {
         using namespace CharacterPresets;
         const auto &rp=CharacterPresets::Catalog::boundedPalettes[j];
@@ -334,9 +561,28 @@ inline void checkCharacterClothingProfile() {
             }
 #endif
         }
+        if(g.cut==Cut::BalloonUniform) {
+            ++boundedBalloons;verifyBalloon(a);
+#if __has_include("character_layers.generated.h")
+            if(rp.nativeSide==0) {
+                auto unmasked=seed;unmasked.boundedFit=0;unmasked.approximateOpacitySides=0;
+                Atlas raw=make(Role::Uniform);
+                for(unsigned d=0;d<4;++d) {
+                    std::array<unsigned char,4096> source{};
+                    require(alternate(unmasked,d,source.data()),"static balloon source missing");
+                    const auto key=fingerprint32(source.data());
+                    require(staticBalloonUniform(classify(key,32,32)),"balloon lost exact source role/group");
+                    for(unsigned y=0;y<32;++y)
+                        std::copy_n(source.data()+y*128,128,raw.rgba.data()+((size_t(row(Role::Uniform))*32+y)*width+32*d)*4);
+                }
+                verifyBalloon(raw);
+            }
+#endif
+        }
         ++boundedFits;
     }
-    if(boundedFits)require(boundedFits==136&&boundedSkirts==68,"partial bounded fit palette roster");
+    if(boundedFits)require((boundedFits==136||boundedFits==164)&&boundedSkirts==68&&
+        (!boundedBalloons||boundedBalloons==28),"partial bounded fit palette roster");
     a=make(Role::Outer);
     for(unsigned side=0;side<4;++side)for(unsigned y=11;y<22;++y)
         for(unsigned x=8;x<24;++x)set(a,Role::Outer,side,y,x);
