@@ -28,6 +28,7 @@
 #include "local_character_pose.h"
 #include "character_clothing.h"
 #include "character_backpack.h"
+#include "character_headset.h"
 #include "character_hair.h"
 #include "character_layers.h"
 #include "character_fallback.h"
@@ -235,7 +236,8 @@ struct CharacterAppearance {
     CharacterHair::Profile hairProfile{};
     std::array<CharacterClothing::Profile,7> garmentProfiles{};
     // Standalone worn accessory shell; never painted onto skin/garment.
-    std::vector<CharacterModel::Face> backpackFaces;
+    std::vector<CharacterModel::Face> backpackFaces, headsetFaces;
+    bool headsetLeft=false, headsetReceipt=false;
     uint8_t backpackVariantApproxSides=0;
     bool backpackReceipt=false, backpackApproxCaps=false;
     CharacterModel::EyeSource eyeNegative = CharacterModel::EyeSource::None,
@@ -1086,6 +1088,8 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
     cache.ready = cache.hasExtras = false;
     cache.presetRoles = 0;
     cache.backpackFaces.clear();
+    cache.headsetFaces.clear();
+    cache.headsetLeft=cache.headsetReceipt=false;
     cache.backpackVariantApproxSides=0;
     cache.backpackReceipt=cache.backpackApproxCaps=false;
     cache.approximateColorRoles = cache.borrowedGarmentRoles = cache.approximateOpacityRoles = {};
@@ -1415,11 +1419,89 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
             l.approximateColorSides=backpackMaterial.match.approximateSides;
         }
     }
+    // The three source-audited ear art families are a separate material
+    // only after the exact received cardinal, complete nonblank alternates
+    // and complete source-order clearance have been proved. No W/E blank
+    // receipt can infer an accessory. Keep native Detail if not proved.
+    size_t headsetLayer=layers.size(),earCandidate=layers.size();
+    CharacterHeadset::Source headsetMaterial;
+    unsigned earCount=0;
+    for(size_t n=0;n<layers.size();++n)if(layers[n].hint.role==Role::Detail&&
+            CharacterHeadset::candidate(sources[n]->hash)){
+        earCandidate=n;++earCount;
+    }
+    cache.headsetReceipt=earCount!=0;
+    if(earCount==1&&!faceExtrasUncertain&&!cache.hasExtras&&cardinalBody&&
+            nativeBodyFacing==(1u<<nativeSide)) {
+        auto &l=layers[earCandidate];const auto &t=*sources[earCandidate];
+        const auto &received=sprites[entries[nativeOrder[earCandidate]]];
+        const bool aligned=received.anchor.icon==base.anchor.icon&&
+            received.x==base.anchor.x&&received.y==base.anchor.y&&!t.kind;
+        auto decodeEar=[&](uint64_t key,CharacterHeadset::Frame&frame) {
+            const auto *h=views.find(key,32,32);if(!h)return false;
+            for(unsigned d=0;d<h->dirs;++d)if(h->mask&(1u<<d)) {
+                std::vector<unsigned char> bytes;
+                if(views.decode(views.offset(*h,d),32*32,bytes)&&
+                   bytes.size()==frame.size()&&fingerprint32(bytes.data())==key) {
+                    std::copy_n(bytes.data(),frame.size(),frame.data());return true;
+                }
+            }
+            return false;
+        };
+        CharacterHeadset::Receipt r{t.w,t.h,nativeSide,bodyRegions,earCount,
+            l.x,l.y,l.tint,l.matrix!=nullptr,true,aligned,t.rgba.data()};
+        if(CharacterHeadset::prepare(r,decodeEar,headsetMaterial)) {
+            // Regular fitted clothes/bag/detail may remain if complete exact
+            // or explicitly bounded alternatives never reach source head
+            // rows. Hair/headwear/unknown facial attachments retain stock
+            // until separately verified, including their actual composition.
+            bool clear=true;
+            for(size_t n=0;n<layers.size()&&clear;++n)if(n!=earCandidate) {
+                const auto &other=layers[n];const auto &art=*sources[n];
+                if(other.hint.role==Role::Body||other.eyePatch)continue;
+                const auto role=other.hint.role;
+                if(art.w!=32||art.h!=32||art.kind||other.x||other.y||
+                        other.matrix||(other.tint>>24)!=255||
+                        !(ordinaryGarment(role)||role==Role::Detail||role==Role::Backpack)) {
+                    clear=false;break;
+                }
+                for(unsigned side=0;side<4&&clear;++side) {
+                    CharacterHeadset::Frame material{};
+                    if(side==nativeSide)std::copy_n(art.rgba.data(),material.size(),material.data());
+                    else if(n==backpackLayer)material=backpackMaterial.frames[side];
+                    else if(presetSlot[n]) {
+                        if(!CharacterPresets::alternate(presetMatches[presetSlot[n]-1],side,material.data())) {
+                            clear=false;break;
+                        }
+                    } else {
+                        auto want=expectedViewHash(art.characterHint,side);
+                        if(!want)continue;
+                        if(want==ambiguousView&&ordinaryGarment(role))
+                            want=cardinalGarmentView(art.hash,art.w,art.h,nativeSide,side);
+                        if(want==ambiguousView){clear=false;break;}
+                        if(want==art.hash)std::copy_n(art.rgba.data(),material.size(),material.data());
+                        else if(!decodeEar(want,material)){clear=false;break;}
+                    }
+                    for(unsigned y=0;y<=9&&clear;++y)for(unsigned x=0;x<32;++x)
+                        if(material[(y*32+x)*4+3]){clear=false;break;}
+                }
+            }
+            if(clear) {
+                headsetLayer=earCandidate;
+                l.hint.role=Role::Headset;
+            }
+        }
+    }
     bool strictShellFailure = false, presetFailure = false, garmentFailure = false;
     auto resolve = [&](size_t n, unsigned side, const unsigned char *&out) {
         const auto &t = *sources[n];
         out = nullptr;
         if (eyeSuppressed[n]) return true;
+        if(n==headsetLayer) {
+            // Actual receipt stays exact; blank alternate remains empty.
+            out=side==nativeSide?t.rgba.data():headsetMaterial.frames[side].data();
+            return true;
+        }
         if(n==backpackLayer) {
             // Exact native receipt is the authority. Alternate source frames
             // (or explicit Messenger union) are validated as a complete set.
@@ -1647,8 +1729,41 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
         return true;
     };
     Atlas atlas;
-    if (!buildAtlas(layers, resolveHair, atlas) ||
-            atlas.rgba.size() != size_t(characterAtlasWidth) * characterAtlasHeight * 4)
+    // resolve() annotates per-layer alternate confidence as it goes.
+    // A rejected accessory trial must not leave those flags in stock retry.
+    std::vector<Input> beforeHeadsetTrial;
+    if(headsetLayer!=layers.size())beforeHeadsetTrial=layers;
+    auto makeAtlas=[&] {
+        strictShellFailure=presetFailure=garmentFailure=false;
+        return buildAtlas(layers,resolveHair,atlas)&&
+            atlas.rgba.size()==size_t(characterAtlasWidth)*characterAtlasHeight*4;
+    };
+    bool validAtlas=makeAtlas();
+    if(headsetLayer!=layers.size()) {
+        constexpr unsigned complete=bit(Region::Head)|bit(Region::Chest)|
+            bit(Region::LeftArm)|bit(Region::RightArm)|bit(Region::LeftLeg)|bit(Region::RightLeg);
+        bool exact=validAtlas&&(atlas.roles&bit(Role::Headset))&&
+            (atlas.regions&complete)==complete;
+        for(unsigned side=0;exact&&side<4;++side)for(unsigned y=0;exact&&y<32;++y)
+            for(unsigned x=0;x<32;++x) {
+                const auto *actual=atlas.rgba.data()+
+                    (size_t(headsetRow*32+y)*width+side*32+x)*4;
+                const auto *source=headsetMaterial.frames[side].data()+(y*32+x)*4;
+                if(actual[3]!=source[3]||(actual[3]&&std::memcmp(actual,source,4))) {exact=false;break;}
+            }
+        if(!exact) {
+            // Any unexpected compositor ownership stays the prior Detail
+            // path, never a new omission or whole-actor rejection.
+            layers=std::move(beforeHeadsetTrial);
+            layers[headsetLayer].hint.role=Role::Detail;
+            headsetLayer=layers.size();
+            contourSides=0;
+            std::fill(contourAlpha.begin(),contourAlpha.end(),0);
+            decoded.clear();
+            validAtlas=makeAtlas();
+        }
+    }
+    if (!validAtlas)
         return refuse(strictShellFailure ? Result::ExactShell : garmentFailure ? Result::GarmentView :
                       (presetFailure || cache.presetRoles ? Result::PresetProof : Result::Atlas),
                       {strictShellFailure?Gate::ShellAlternate:garmentFailure?Gate::None:
@@ -1753,6 +1868,10 @@ static CharacterAppearance *prepareCharacter(IDirect3DDevice9 *device, void *ico
                           {k==K::Headwear||k==K::Control?Gate::ShellProfile:
                            (cache.presetRoles&bit(role))?Gate::PresetProfile:Gate::None});
         cache.garmentProfiles[static_cast<unsigned>(k)] = std::move(profile);
+    }
+    if(headsetLayer!=layers.size()) {
+        cache.headsetLeft=headsetMaterial.left;
+        cache.headsetFaces=std::move(headsetMaterial.faces);
     }
     if(backpackLayer!=layers.size()) {
         cache.backpackFaces=CharacterBackpack::fittedGeometry(atlas,backpackMaterial.frames,
@@ -3024,6 +3143,12 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
     garment(Role::Shoes, Kind::Shoes);
     garment(Role::Gloves, Kind::Gloves);
     garment(Role::Control, Kind::Control);
+    if((parts&CharacterModel::bit(CharacterModel::Part::Head))&&
+            (actor.roles&CharacterLayers::bit(Role::Headset))&&
+            CharacterHeadset::visibleFrom(actor.headsetLeft,eyeX,eyeY)) {
+        row=CharacterLayers::headsetRow;
+        for(const auto&face:actor.headsetFaces)emit(face);
+    }
     if(actor.roles&CharacterLayers::bit(Role::Backpack)) {
         row=CharacterLayers::backpackRow;
         for(const auto&face:actor.backpackFaces)

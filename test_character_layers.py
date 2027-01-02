@@ -480,6 +480,9 @@ class BackpackCorpusProofTests(unittest.TestCase):
             proof=root/'generated.h';proof.write_text('')
             write_backpack_corpus_proof(proof,False)
             self.assertIn('#define PRIMERA_BACKPACK_CORPUS_VERIFIED 0',proof.read_text())
+            self.assertIn('#define PRIMERA_HEADSET_CORPUS_VERIFIED 0',proof.read_text())
+            write_backpack_corpus_proof(proof,True)
+            self.assertIn('#define PRIMERA_HEADSET_CORPUS_VERIFIED 1',proof.read_text())
 
 if __name__ == '__main__':
     unittest.main()

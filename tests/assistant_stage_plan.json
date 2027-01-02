@@ -1,0 +1,751 @@
+{
+  "asset_pin": "756b2da5568a2cc42aa68a8c1c3b505f83e68a93",
+  "description": "Finite standard Assistant source-stage QA. Reusable garment/item roles, no job-based recognition. M raw and expected F binary-mask, not native engine readback. All 34 known ordinary solid/rainbow uniforms, 5 standard bags, black sneakers and actual right headset. Custom/random/holiday/loadout/donor/damaged or other species not silently included.",
+  "uniforms": [
+    {
+      "name": "assistant-jumpskirt-black",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "591c39dfc90014bd",
+        "02da81bed4ce10cc",
+        "74a7812cc623eecc",
+        "7aebd5bc065e0c44"
+      ],
+      "fitted_keys": [
+        "1a723bec87316f55",
+        "f0863e8a78553e6c",
+        "43a0e3d2523cfb84",
+        "53be90bce45c429c"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#3f3f3f"
+    },
+    {
+      "name": "assistant-jumpskirt-blue",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "c0773edc4c85092e",
+        "2261cce1f36f5429",
+        "fe6f016ed660ebc1",
+        "d3393498579b4df5"
+      ],
+      "fitted_keys": [
+        "030598d9d08df7ae",
+        "7e627d85df5b4b29",
+        "797dedc42e21140d",
+        "f9f021cf20b3a651"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#52aecc"
+    },
+    {
+      "name": "assistant-jumpskirt-brown",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "35f8996b1b5ba0f4",
+        "7bc9421190fe6941",
+        "a24e84ae1bf663f5",
+        "7940a20c6d1cd099"
+      ],
+      "fitted_keys": [
+        "a861ee606041032c",
+        "15f456090a22af35",
+        "cda1a37de423f2a9",
+        "f3bb5fb68434f73d"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#a17229"
+    },
+    {
+      "name": "assistant-jumpskirt-darkblue",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "15b4f97d650d6998",
+        "371203a70630e7f4",
+        "5d35df9e3940f364",
+        "5cff6ec27427c9f4"
+      ],
+      "fitted_keys": [
+        "d5c6f9225d0a0f40",
+        "05ef501a45cb422c",
+        "27562ec93d6f5c48",
+        "c06afff54ecd3e88"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#3285ba"
+    },
+    {
+      "name": "assistant-jumpskirt-darkgreen",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "b2b22600008e8cc7",
+        "91cc17970d3db61f",
+        "d95accc01291e4df",
+        "2089ecc6a0d16bdb"
+      ],
+      "fitted_keys": [
+        "2bc7c29e085a4f03",
+        "23ee1499885b4697",
+        "5154689e5ae3756f",
+        "f082957217fe5753"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#6fbc22"
+    },
+    {
+      "name": "assistant-jumpskirt-green",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "8014309d27afa831",
+        "d89b6c7b41bbd1aa",
+        "8b82b14cc332c682",
+        "697b3b62ac3710b2"
+      ],
+      "fitted_keys": [
+        "911c309fe95b449d",
+        "9a72e45f9344539e",
+        "b831ed318a216c3a",
+        "ff0b07501b6f471a"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#9ed63a"
+    },
+    {
+      "name": "assistant-jumpskirt-grey",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "1df828e5ff2e3991",
+        "f96b5cc6f7c44917",
+        "f3663d1bf3254fb7",
+        "3d07093be49a27ef"
+      ],
+      "fitted_keys": [
+        "c3a492d858e40e31",
+        "d4132ea9f89f0a27",
+        "c302cffe1a4d622f",
+        "ac5456017916d753"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#b3b3b3"
+    },
+    {
+      "name": "assistant-jumpskirt-lightbrown",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "50247d45e14dc6f3",
+        "5b3dd8606947c37f",
+        "a2990e6388787723",
+        "2755d28919f629df"
+      ],
+      "fitted_keys": [
+        "93224454d8761a47",
+        "f9c7d89b84a52a0b",
+        "fb6a158cb222d37f",
+        "d18a2a41da1edccb"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#c59431"
+    },
+    {
+      "name": "assistant-jumpskirt-lightpurple",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "8e1773acbea6b3bb",
+        "a68fd14441dba538",
+        "107a3b6075ee2cd0",
+        "ea3823736331aea0"
+      ],
+      "fitted_keys": [
+        "7da1bff4e5a268f3",
+        "96b46dbe3d5e8934",
+        "f087508bae421a50",
+        "432d80c2a397ebe0"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#9f70cc"
+    },
+    {
+      "name": "assistant-jumpskirt-maroon",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "91ee2567d233b3fe",
+        "c16327b4588b945e",
+        "2f5b5622a2d0c4ee",
+        "357f498ceec789be"
+      ],
+      "fitted_keys": [
+        "890bde6fb0884a36",
+        "e26c8f68c9fd852a",
+        "1b93d098337a7056",
+        "71d3b793dc3f63ba"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#cc295f"
+    },
+    {
+      "name": "assistant-jumpskirt-orange",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "33d3c32b7756105e",
+        "b7a4d02f50f43740",
+        "5aaf20cde6f8b1d0",
+        "83baed0e43388780"
+      ],
+      "fitted_keys": [
+        "1e83a07fe5cce13e",
+        "42d0a22a31f04ce4",
+        "5839d7bcc8c0e9a0",
+        "0eaf559b8c4612e4"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#ff8c19"
+    },
+    {
+      "name": "assistant-jumpskirt-pink",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "dbe79c855a782e58",
+        "b08208651e78534b",
+        "d1808ae8e0f48937",
+        "69fe8f4f9b517587"
+      ],
+      "fitted_keys": [
+        "42cc3151aea61a98",
+        "52bdea210842475b",
+        "fd26d806feb0f057",
+        "9c196afa68e27f33"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#ffa69b"
+    },
+    {
+      "name": "assistant-jumpskirt-red",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "1aee3aa0573b2214",
+        "42fffe3f048fd4b5",
+        "9c682b950490bf4d",
+        "98180bc9e56ae43d"
+      ],
+      "fitted_keys": [
+        "dcb9c093ea19b544",
+        "766bd1c6db415f0d",
+        "2217d7475e8672c9",
+        "74d939b563728189"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#eb0c07"
+    },
+    {
+      "name": "assistant-jumpskirt-teal",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "c9fa6382ec983247",
+        "5e005e2f2f8bc70c",
+        "0043006ca57403b8",
+        "7119c58444a4dcd4"
+      ],
+      "fitted_keys": [
+        "1631ee19d1338583",
+        "c0ed48748db42630",
+        "85c4cbbf4b082710",
+        "c3de0068f68a5ad8"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#77f3b7"
+    },
+    {
+      "name": "assistant-jumpskirt-white",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "aa54e7d6472fefa7",
+        "97e75536538b09bb",
+        "829b2ab8bffd940f",
+        "a8cbca6f5b22ab13"
+      ],
+      "fitted_keys": [
+        "46a8d835879361eb",
+        "bd5c9b8c6b87930f",
+        "83fa100785b3793f",
+        "7f6bdb8e06995117"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#ffffff"
+    },
+    {
+      "name": "assistant-jumpskirt-yellow",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpskirt",
+      "raw_keys": [
+        "65bf44ccc9fb1aa5",
+        "83151852e8eba724",
+        "e0484c3f1813db94",
+        "30e4039024a243a4"
+      ],
+      "fitted_keys": [
+        "416d8920c573a069",
+        "a5e89338ecb4820c",
+        "ad5c0c2d7e7ff6cc",
+        "f59b8ef020589534"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#ffe14d"
+    },
+    {
+      "name": "assistant-jumpsuit-black",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "c5a333841c91f245",
+        "029a1754bd5ea234",
+        "8c893d49be0cbfe4",
+        "afd0fcc79a94182c"
+      ],
+      "fitted_keys": [
+        "2b1035e62fab44b5",
+        "bf3019d1938ed33c",
+        "fd64c99c218cf20c",
+        "93f5c6c867801414"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#3f3f3f"
+    },
+    {
+      "name": "assistant-jumpsuit-blue",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "b021361b5638cfc9",
+        "aafeb2bb8a271b98",
+        "5b6a0b836eb780ae",
+        "a82b624ba40fbdea"
+      ],
+      "fitted_keys": [
+        "d6d338bf861ea4ea",
+        "3f0be5a890d52973",
+        "61b028662f862962",
+        "71604a7b40ca2b8e"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#52aecc"
+    },
+    {
+      "name": "assistant-jumpsuit-brown",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "81562542db640133",
+        "7ad3e8392ea6b202",
+        "5a2597c2fa9ff0eb",
+        "59dc0dbfe2ae5f27"
+      ],
+      "fitted_keys": [
+        "f1a361bb1f497a01",
+        "fa9ce31343d2bad8",
+        "9e011a362b0f9c5f",
+        "be08e4a8b883d873"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#a17229"
+    },
+    {
+      "name": "assistant-jumpsuit-darkblue",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "e9d93b2a8132075b",
+        "eecbef95051d7fb2",
+        "87e0ea8dfdf61ce7",
+        "b7475713d49b530f"
+      ],
+      "fitted_keys": [
+        "2f067ea25d1040f4",
+        "b05fd10aca3598b1",
+        "3445c2d29a0badc3",
+        "edbd37d3185e67a3"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#3285ba"
+    },
+    {
+      "name": "assistant-jumpsuit-darkgreen",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "7259fae59791d43e",
+        "e4114940305dd42b",
+        "2fd8a445f186abb4",
+        "fe4fab7741f9c0b0"
+      ],
+      "fitted_keys": [
+        "94201b8b7973a729",
+        "632a03f0732c2ca4",
+        "8b14297130729d04",
+        "4cc26528cb93bb20"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#6fbc22"
+    },
+    {
+      "name": "assistant-jumpsuit-green",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "a258623b3e074734",
+        "3fbcd820f2bf0785",
+        "7bb0f592de623e53",
+        "b9c8c2399ad4e983"
+      ],
+      "fitted_keys": [
+        "d5e47b5cd941ebf1",
+        "31434c17e3a574f0",
+        "45afb6c3312fe47b",
+        "288f4b01cc42253b"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#9ed63a"
+    },
+    {
+      "name": "assistant-jumpsuit-grey",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "bc3443295838fd1a",
+        "2c4222ad1d547f43",
+        "0ee880d129d4bd75",
+        "8e311a133fadfe75"
+      ],
+      "fitted_keys": [
+        "b65bf1500aa8298c",
+        "41add2f5fae7a735",
+        "ec0c68554b4362dd",
+        "97940526916401f1"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#b3b3b3"
+    },
+    {
+      "name": "assistant-jumpsuit-lightbrown",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "22fa14b22ccecb7b",
+        "a23de94b0e0820ea",
+        "ef324e942fb7f584",
+        "260e50a16dfb1a00"
+      ],
+      "fitted_keys": [
+        "e6cdfea03e60ff3c",
+        "daa7b3c9c07c560d",
+        "210fbc14c59fd1c8",
+        "673ad3ef5889a9e4"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#c59431"
+    },
+    {
+      "name": "assistant-jumpsuit-lightpurple",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "ef73c7ff89f657c3",
+        "fea12d070356cac6",
+        "aab071bcffc82612",
+        "cda49e8610203182"
+      ],
+      "fitted_keys": [
+        "dc5ec79e9837b2bd",
+        "5a4b1baa81abc710",
+        "69a432d378155e92",
+        "fb676b5fe731e72a"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#9f70cc"
+    },
+    {
+      "name": "assistant-jumpsuit-maroon",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "43f9bf3b914f9a6e",
+        "2b1f242a2083288b",
+        "3996aa3eef9caf21",
+        "f9a8c89359e7c509"
+      ],
+      "fitted_keys": [
+        "30e4c3898aaa9911",
+        "e116c5bd9b82dc24",
+        "ab798a0f53e3ad09",
+        "d244efabd7fa9e5d"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#cc295f"
+    },
+    {
+      "name": "assistant-jumpsuit-orange",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "5e084f763d7e6d52",
+        "1378ff9af81e63db",
+        "72613703ec19ce63",
+        "302712f2cf5c5c63"
+      ],
+      "fitted_keys": [
+        "83745f7c287b0d91",
+        "7a7fde1010fc833c",
+        "d0ad2c4da83cab93",
+        "36509fe80d10a047"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#ff8c19"
+    },
+    {
+      "name": "assistant-jumpsuit-pink",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "a43aae8b3cd86065",
+        "7ecabd3fd0b31298",
+        "03a8591f0a6fd302",
+        "c52c0a886c54d36a"
+      ],
+      "fitted_keys": [
+        "14a3fa889c37a93c",
+        "45a3bb6e09ff7a81",
+        "ad7a7a9c7aa11ca2",
+        "e22dbe066358af6e"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#ffa69b"
+    },
+    {
+      "name": "assistant-jumpsuit-red",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "09d885a68fcf5ba9",
+        "8af173d3195d9990",
+        "154581dbb3758c66",
+        "64fe87677abe6ebe"
+      ],
+      "fitted_keys": [
+        "956bfe50eb5500ee",
+        "67e9fdde9b872a57",
+        "efdc812198e9aff2",
+        "21d0d19695ab3272"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#eb0c07"
+    },
+    {
+      "name": "assistant-jumpsuit-teal",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "fcaaa9b07d857201",
+        "88e5dfc94ef526bc",
+        "0166393e2cb37b63",
+        "fdc0c33bf22aae6f"
+      ],
+      "fitted_keys": [
+        "4f6607aafc3c06aa",
+        "61d29522d256cdd7",
+        "3420524bad30d38b",
+        "b76cc9859bd7ef83"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#77f3b7"
+    },
+    {
+      "name": "assistant-jumpsuit-white",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "ab438cf6419cbbce",
+        "013a5f1db2b8e2b7",
+        "40bd31bb8503cca3",
+        "99b85e99beff7eb7"
+      ],
+      "fitted_keys": [
+        "0bebcab792f71302",
+        "83975de506f2a38f",
+        "08bf2ee6435e8c73",
+        "539e822efb33a87b"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#ffffff"
+    },
+    {
+      "name": "assistant-jumpsuit-yellow",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "jumpsuit",
+      "raw_keys": [
+        "d9ffe3b10a57c3b5",
+        "c879011768cfa148",
+        "1d8021d0a1a5ae53",
+        "33d83657dbeff973"
+      ],
+      "fitted_keys": [
+        "0252b1c29abf3aaa",
+        "8cfd3489c3fcacbb",
+        "02c10d52d354f1fb",
+        "d683c5ab2e1a7663"
+      ],
+      "config": "jumpsuit_worn",
+      "palette": "#ffe14d"
+    },
+    {
+      "name": "assistant-static-rainbow",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "rainbow",
+      "raw_keys": [
+        "bbb7cedd11206633",
+        "fde330be0e95adf8",
+        "addd52c8beb45e89",
+        "8791c82a033c3365"
+      ],
+      "fitted_keys": [
+        "6f1077e9d40c588a",
+        "3b13ff52097f5c7d",
+        "d46d9b26954cb1a9",
+        "3bf7eb4e47519711"
+      ]
+    },
+    {
+      "name": "assistant-static-rainbow_skirt",
+      "icon": "icons/mob/clothing/under/color.dmi",
+      "state": "rainbow_skirt",
+      "raw_keys": [
+        "6af8d61672b0a616",
+        "4734c094d6ed16b2",
+        "fc14f77fa6902975",
+        "75e035fe982228e9"
+      ],
+      "fitted_keys": [
+        "63d814f038e42456",
+        "c711ee5ffc257646",
+        "5f74314f855ec695",
+        "be3ed2d5b70efc25"
+      ]
+    }
+  ],
+  "bags": [
+    "bag_backpack",
+    "bag_satchel",
+    "bag_leather",
+    "bag_duffel",
+    "bag_messenger"
+  ],
+  "slots": {
+    "shoes": {
+      "icon": "icons/mob/clothing/feet.dmi",
+      "state": "sneakers",
+      "keys": [
+        "2e242746f7ea62e5",
+        "5e604f90f393ef95",
+        "b6d9db4b6377771f",
+        "2306bccb5b4d5b07"
+      ],
+      "config": "sneakers",
+      "palette": "#2d2d33#ffffff"
+    },
+    "ear": {
+      "icon": "modular_bandastation/aesthetics/radio/icons/mob/ears.dmi",
+      "state": "headset_right",
+      "keys": [
+        "d6ee80bc6eb43cf9",
+        "3eeb9ab37a022999",
+        "5a71d4c8a130acd9",
+        null
+      ]
+    },
+    "bag_backpack": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "backpack",
+      "keys": [
+        "eecfc1c62a987bcd",
+        "bc05d33d8ac047af",
+        "8adc08082d0990a2",
+        "8c3bd6691bc743d2"
+      ]
+    },
+    "bag_satchel": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "satchel-norm",
+      "keys": [
+        "2d87d0149621dbba",
+        "042250372dc5fec8",
+        "f718f61cbee28fbf",
+        "98119111332a33de"
+      ]
+    },
+    "bag_leather": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "satchel-leather",
+      "keys": [
+        "8726b5ea8ebd39ad",
+        "92236a1bb6ce9469",
+        "76489a6051db2acc",
+        "dac35fb86e683435"
+      ]
+    },
+    "bag_duffel": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "duffel",
+      "keys": [
+        "97c2d30fc934a2a1",
+        "a24e60e5d67a7f0f",
+        "1bdf516a76b6126c",
+        "562f55cde194021c"
+      ]
+    },
+    "bag_messenger": {
+      "icon": "icons/mob/clothing/back/backpack.dmi",
+      "state": "messenger",
+      "keys": [
+        "10904f0242e749f9",
+        "dcfaf47d83eaf6d2",
+        "3ef3138f64bf3871",
+        "aae3f0559c9c1845"
+      ]
+    },
+    "id": {
+      "icon": "icons/mob/clothing/id.dmi",
+      "state": "nothing",
+      "keys": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    "belt": {
+      "icon": "icons/mob/clothing/belt.dmi",
+      "state": "nothing",
+      "keys": [
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  },
+  "expected_full_receipts": 1360,
+  "expected_full_views": 10880
+}

@@ -732,6 +732,7 @@ def write_backpack_corpus_proof(output,verified):
     with output.open('a',encoding='ascii',newline='\n') as stream:
         stream.write('\n// Standalone backpack source pin: exact complete reviewed DMI identities.\n')
         stream.write(f'#define PRIMERA_BACKPACK_CORPUS_VERIFIED {1 if verified else 0}\n')
+        stream.write(f'#define PRIMERA_HEADSET_CORPUS_VERIFIED {1 if verified else 0}\n')
 
 # Exact pinned two-variant N rear source proofs, all heads. Generated only when
 # the entire DMI inventory matches the independently full-corpus alias audit.

@@ -17,7 +17,8 @@ from PIL import Image, ImageDraw, ImageFile, ImageFont
 
 CELL_W, CELL_H = 160, 204
 ROLE_BITS = {'Body':1,'Detail':2,'Uniform':3,'Outer':4,'Shoes':5,'Gloves':6,
-             'Headwear':7,'Overlay':8,'Hair':9,'FacialHair':10,'Eyes':11,'Lips':12,'Control':13}
+             'Headwear':7,'Overlay':8,'Hair':9,'FacialHair':10,'Eyes':11,'Lips':12,'Control':13,
+             'Backpack':14,'Headset':15}
 ANGLES = ('S 0 deg','SE 45 deg','E 90 deg','NE 135 deg','N 180 deg','NW 225 deg','W 270 deg','SW 315 deg')
 NATIVE_ORDER = {'s':0,'n':4,'e':2,'w':6}
 REASONS = ['Model','Disabled','ViewerAmbiguous','OtherPlane','NoChest','Anchor','Pose','LayerLimit',
@@ -126,10 +127,45 @@ def audit(config,expected,rows):
             else:counts[desc['policy']+'_accepted_cases']+=1
         if desc['policy']=='outfit':
             visible_roles={l['role'] for l in desc['layers']} - {'Body','Eyes','Detail','Overlay'}
-            missing=[r for r in visible_roles if r not in ROLE_BITS or not views[0]['roles']&(1<<ROLE_BITS[r])]
-            if not model or missing:
+            missing=sorted(r for r in visible_roles if r not in ROLE_BITS or
+                           any(not v['roles']&(1<<ROLE_BITS[r]) for v in views))
+            accepted=bool(model and not missing)
+            if not accepted:
                 defect(case,-1,f'combined native outfit not admitted with modeled roles {missing}')
-            else:counts['outfit_accepted_cases']+=1
+            if desc.get('assistant_stage'):
+                for v in views:
+                    if v['require_model']!=1 or not desc['require_model']:
+                        accepted=False
+                        defect(case,v['octant'],'Assistant required-model fixture flag changed')
+                    native='snew'.index(desc['native_direction'])
+                    if v['native']!=native:
+                        accepted=False
+                        defect(case,v['octant'],'Assistant native input direction mismatch')
+                    if v['model']!=1 or v['actual_facing']!=native:
+                        accepted=False
+                        defect(case,v['octant'],'Assistant view did not retain model/native facing')
+                    if v['visible']<=0:
+                        accepted=False
+                        defect(case,v['octant'],'Assistant rendered view is blank')
+                    if v['regions']!=0x7e or not v['roles']&(1<<ROLE_BITS['Body']):
+                        accepted=False
+                        defect(case,v['octant'],'Assistant full known native body geometry missing or extra')
+                    # Stock offscreen capture's center ray checks the original
+                    # actor Cid, tile/texture bounds and native opaque alpha.
+                    # This is a center-pick gate, not arbitrary accessory,
+                    # room-occlusion or live in-game click coverage.
+                    if v['pick']!=1:
+                        accepted=False
+                        defect(case,v['octant'],'Assistant opaque center pick failed')
+                    # A wholly absent received right headset cannot be added
+                    # by camera reconstruction. ID/PDA bases are excluded
+                    # from geometry; their dynamic overlays are out of scope.
+                    if ('Headset' not in visible_roles and
+                            any(l.get('role')=='Headset' for l in desc.get('omitted_blank',[])) and
+                            v['roles']&(1<<ROLE_BITS['Headset'])):
+                        accepted=False
+                        defect(case,v['octant'],'blank received headset was invented')
+            if accepted:counts['outfit_accepted_cases']+=1
         # Distinct diagnostic arm colors prove continuity instead of relying on
         # the similar skin color of a hand or neighbouring chest. Camera-side
         # occlusion is expected in profiles, not in a true front/rear view.
