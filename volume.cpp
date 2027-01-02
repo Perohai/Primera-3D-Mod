@@ -2763,7 +2763,7 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
     const float eyeY = (camera.eyeX - cx) * fx + (camera.eyeY - cy) * fy;
     const float eyeZ = camera.eyeZ - baseZ;
     int row = CharacterLayers::row(Role::Body);
-    auto emit = [&](const CharacterModel::Face &sourceFace) {
+    auto emit = [&](const CharacterModel::Face &sourceFace, bool neutralMouth = false) {
         // Apply the same affine visual self transform to skin and every
         // material shell before culling, perspective and native picking.
         // The nonlocal path keeps the immutable original geometry.
@@ -2790,6 +2790,9 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
             vertices[j].lu = x / lightWidth;
             vertices[j].lv = y / lightHeight;
         }
+        // Only the already-authorized neutral face patch, never authored
+        // lipstick or a covered mouth. Picking consumes these same vertices.
+        if (neutralMouth) CharacterModel::filterNeutralMouth(vertices,camera.view.enabled,characterAtlasHeight);
         quad(batch, vertices[0], vertices[1], vertices[2], vertices[3]);
     };
     CharacterModel::emitBody(parts, [&](const CharacterModel::Face &face) {
@@ -2803,7 +2806,7 @@ static void drawCharacter(Batch &batch, const Sprite &s, const Camera &camera, b
         CharacterModel::emitNose(parts,actor.noseSides,emit);
     }
     row = CharacterLayers::eyeRow;
-    if(frontOnlyVisible)CharacterModel::emitMouth(parts,actor.mouthSides,emit);
+    if(frontOnlyVisible)CharacterModel::emitMouth(parts,actor.mouthSides,[&](const auto &face){emit(face,true);});
     using E=CharacterModel::EyeSource;
     // Front-only evidence uses the same attached shape as the paired eye
     // for equal frontal proportions. Do not make its outer facets a newly

@@ -100,6 +100,143 @@ Bounds checkFaces(const Faces& faces, Mask allowed, bool mustDraw) {
 }
 Mask parts(const Faces& faces) { Mask m{}; for(const auto& f:faces) m |= bit(f.part); return m; }
 
+// Actual neutral atlas/mesh and the renderer's shared projected-vertex filter.
+// CPU perspective-correct point samples at integer centres, not D3D9 readback.
+static void checkMouthMinification(bool corrected=true) {
+    using namespace CharacterLayers;
+    const Face lip=mouth(allParts,1).at(0);
+    Atlas atlas;
+    atlas.rgba.assign(size_t(width)*height*4,0);
+    constexpr unsigned char skin[]{180,145,110,255};
+    writeMouthArtwork(atlas,skin);
+    struct Projected {float x,y,cz,u,v; uint32_t color;};
+    auto texelAlpha=[&](float u,float v) {
+        const int x=int(std::floor(u*width)),y=int(std::floor(v*height));
+        require(x>=11&&x<=21&&y>=int(eyeRow*32+22)&&y<=int(eyeRow*32+26),"mouth sample escaped glyph");
+        return unsigned(atlas.rgba[(size_t(y)*width+x)*4+3]);
+    };
+    auto probe=[&](float radius,bool filtered,float w=480.f,float h=420.f) {
+        const float focal=.5f*w/std::tan(.829031394f);
+        Projected vertices[4];
+        for(unsigned j=0;j<4;++j) {
+            const auto &p=lip.p[j];const float d=radius-p.y;
+            vertices[j]={w*.5f-.5f+p.x*focal/d,h*.5f-.5f-(p.z-16.f)*focal/d,d,
+                32.f*lip.uv[j].u/width,(eyeRow*32.f+32.f*lip.uv[j].v)/height,0xffabcdefu};
+        }
+        Projected old[4];std::copy_n(vertices,4,old);
+        if(filtered)filterNeutralMouth(vertices,true,height);
+        for(unsigned j=0;j<4;++j) {
+            const auto &v=vertices[j];const auto &o=old[j];
+            require(v.x==o.x&&v.y==o.y&&v.cz==o.cz&&v.u==o.u&&
+                (v.color&0xffffffu)==(o.color&0xffffffu),"mouth filter changed geometry/RGB/U");
+            require((v.color>>24)>8u&&(v.color>>24)<=(o.color>>24),"invalid diffuse alpha");
+        }
+        const float y0=vertices[0].y,y1=vertices[3].y,d0=vertices[0].cz,d1=vertices[3].cz;
+        unsigned samples=0,geo=0;
+        for(int sy=int(std::ceil(y1));sy<=int(std::floor(y0));++sy) {
+            const float t=(sy-y0)/(y1-y0);
+            const float z=1.f/((1.f-t)/d0+t/d1);
+            const float f=t*z/d1;
+            const float v=(1.f-f)*vertices[0].v+f*vertices[3].v;
+            const float dx=lip.p[0].x*focal/z,mid=w*.5f-.5f;
+            for(int sx=int(std::ceil(mid-dx));sx<=int(std::floor(mid+dx));++sx) {
+                const float tx=(sx-mid+dx)/(2.f*dx);
+                const float u=(1.f-tx)*vertices[1].u+tx*vertices[0].u;
+                const unsigned a=texelAlpha(u,v)*(vertices[0].color>>24)/255u;
+                samples+=a>8u;++geo;
+            }
+        }
+        return std::array<unsigned,2>{samples,geo};
+    };
+    constexpr int radii[]={32,36,38,40,44,48,52,56,60,62,64,68,72,76,80,84,
+        88,92,94,96,98,99,100,101,102,104,106,108,110,112,116,120};
+    unsigned correctedMissing=0;
+    for(int r:radii) {
+        const bool knownMissing=r==84||r==96||r==100||r==106;
+        const auto b=probe(float(r),false),a=probe(float(r),corrected);
+        require(b[1]>0&&a[1]==b[1],"measured regression must cover a screen sample");
+        require((b[0]==0)==knownMissing,"control did not reproduce neutral glyph alias");
+        if(knownMissing)std::printf("neutral mouth radius %d: %u -> %u point samples (quad %u)\n",r,b[0],a[0],a[1]);
+        correctedMissing+=a[0]==0;
+    }
+    require(!correctedMissing,"neutral mouth disappeared at measured radius");
+    require(probe(99,false)[0]==2 && probe(101,false)[0]==2,"mouth control sample phase changed");
+    unsigned beforeZero=0,afterZero=0,remainingNoGeometry=0;
+    for(int w:{320,480,960}) for(unsigned step=240;step<=1200;++step) {
+        const float r=step*.125f,ww=float(w),hh=ww*.875f;
+        const auto b=probe(r,false,ww,hh),a=probe(r,true,ww,hh);
+        require(!b[0]||a[0],"filter lost formerly visible neutral glyph");
+        beforeZero+=!b[0];afterZero+=!a[0];remainingNoGeometry+=!a[1];
+    }
+    require(afterZero==remainingNoGeometry,"minified neutral glyph remained absent inside projected quad");
+    std::printf("neutral mouth 2883 continuous frontal probes: zero before=%u after=%u no geometry=%u, no new loss\n",beforeZero,afterZero,remainingNoGeometry);
+    for(float h:{-1.f,0.f,1.55f,2.f,100.f})
+        require(mouthMinification(h).trim==0.f&&mouthMinification(h).opacity==1.f,"unminified mouth changed");
+    float oldTrim=1.f;
+    // Every vertical texel bin (including exact boundaries) and horizontal
+    // texel in the glyph, sampled through the actual atlas and production filter.
+    for(int i=1;i<=2000;++i) {
+        const auto filter=mouthMinification(i*.001f);
+        const float k=filter.trim;
+        require(k>=0.f&&k<=oldTrim&&oldTrim-k<.004f&&filter.opacity>=.71f&&filter.opacity<=1.00001f,
+                "invalid/discontinuous neutral-mouth transition");
+        const float ink=23.f-14.f*std::max(0.f,k-.5f);
+        require(std::abs(ink*filter.opacity/(4.f-2.f*k)-23.f/4.f)<.00001f,"filtered glyph gained opacity");
+        Projected p[4];for(unsigned j=0;j<4;++j)p[j]={0.f,j<2?i*.001f:0.f,8.f,
+            32.f*lip.uv[j].u/width,(eyeRow*32.f+32.f*lip.uv[j].v)/height,0xffabcdefu};
+        filterNeutralMouth(p,true,height);
+        for(int x=11;x<=21;++x)for(int step=0;step<=64;++step) {
+            const float t=step/64.f,u=(x+.5f)/width;
+            const float original=(eyeRow*32.f+26.5f-4.f*t)/height;
+            const float filtered=(1.f-t)*p[0].v+t*p[3].v;
+            const unsigned before=texelAlpha(u,original),after=texelAlpha(u,filtered)*(p[0].color>>24)/255u;
+            require(!before||after>8u,"UV contraction lost existing opaque glyph support");
+        }
+        oldTrim=k;
+    }
+    // Outside the existing authorized mouth path no UV or alpha may change.
+    require(mouth(allParts,0).empty()&&mouth(lowerBody,1).empty()&&mouth(allParts,12).empty(),"hidden mouth emitted");
+    // Production atlas composition: native lips/beard, hair, helmet/face
+    // overlay and an unproved alternate all keep the pre-existing denial.
+    // These are synthetic visible layer controls, not a native device test.
+    using Pixels=std::array<unsigned char,32*32*4>;
+    std::array<Pixels,3> receipts{};
+    auto paint=[&](unsigned slot,int x,int y,unsigned alpha) {
+        auto *v=receipts[slot].data()+(y*32+x)*4;
+        v[0]=180;v[1]=145;v[2]=110;v[3]=static_cast<unsigned char>(alpha);
+    };
+    paint(0,16,16,255);paint(1,15,8,255);
+    std::vector<Input> inputs{
+        {{Role::Body,Region::Chest,1},0,0,~0u,nullptr},
+        {{Role::Body,Region::Head,1},0,0,~0u,nullptr},
+        {{Role::Lips,Region::None,1},0,0,~0u,nullptr}};
+    auto resolve=[&](size_t i,unsigned side,const unsigned char*& media) {
+        media=side==0?receipts[i].data():nullptr;return true;
+    };
+    Atlas cover;
+    for(Role role:{Role::Lips,Role::FacialHair,Role::Hair,Role::Headwear,Role::Detail}) {
+        inputs[2].hint.role=role;
+        for(unsigned alpha:{1u,127u,255u}) {
+            receipts[2].fill(0);paint(2,15,8,alpha);
+            require(buildAtlas(inputs,resolve,cover)&&(cover.faceCover[0]&MouthCover),"visible face cover was not denied");
+        }
+    }
+    receipts[2].fill(0);paint(2,17,8,255); // neighbouring collar, not mouth
+    require(buildAtlas(inputs,resolve,cover)&&!(cover.faceCover[0]&MouthCover),"adjacent art falsely denied mouth");
+    inputs[2].unprovenEyeSides=1;
+    require(buildAtlas(inputs,resolve,cover)&&(cover.faceCover[0]&MouthCover),"unknown covering alternative was admitted");
+    inputs[2].unprovenEyeSides=0;inputs[2].consensusCoverSides=1;inputs[2].consensusFaceCover[0]=MouthCover;
+    require(buildAtlas(inputs,resolve,cover)&&(cover.faceCover[0]&MouthCover),"proven alternate cover was admitted");
+    for(int mode=0;mode<3;++mode) {
+        Projected p[4];for(unsigned j=0;j<4;++j)p[j]={0.f,j<2?1.f:0.f,8.f,
+            32.f*lip.uv[j].u/width,(eyeRow*32.f+32.f*lip.uv[j].v)/height,0xffabcdefu};
+        if(mode==1)p[2].cz=1.25f; // crossing near plane
+        if(mode==2)p[1].color=0x7fabcdefu; // translucent actor
+        Projected old[4];std::copy_n(p,4,old);
+        filterNeutralMouth(p,mode!=0,height);
+        for(unsigned j=0;j<4;++j)require(p[j].v==old[j].v&&p[j].color==old[j].color,"guarded mouth changed");
+    }
+}
 void run() {
     require(body(Mask{}).empty(), "empty mask emitted body");
     const auto full=body(allParts), local=body(lowerBody);
@@ -311,6 +448,8 @@ void dump(const char* layer,const Faces& fs) {
 #include "check_local_character_pose.h"
 int main(int argc, char** argv) {
     try {
+        if (argc==2 && std::strcmp(argv[1],"--mouth-before")==0) {checkMouthMinification(false);return 0;}
+        if (argc!=2 || std::strcmp(argv[1],"--dump")!=0)checkMouthMinification();
         run();
         checkActorAtlas();
         checkCharacterHair();
@@ -327,7 +466,7 @@ int main(int argc, char** argv) {
         } else if (argc==1) {
             std::puts("3D humanoid: regional body, native eyes and neutral face, garments and control, atlas colours and cutouts, nondegenerate faces, UV bounds and self masks OK");
         } else {
-            std::fputs("Usage: check_character3d [--dump]\n",stderr); return 2;
+            std::fputs("Usage: check_character3d [--dump|--mouth-before (expected failure)]\n",stderr); return 2;
         }
     } catch(const std::exception& ex) { std::fprintf(stderr,"character check failed: %s\n",ex.what()); return 1; }
     return 0;

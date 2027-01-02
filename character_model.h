@@ -507,10 +507,38 @@ template<class Emit> inline void emitNose(Mask parts,unsigned sides,Emit &&emit)
              p(peak,tip,tipDepth),p(.57f,tip,.025f),.86f);
     }
 }
+// The approved neutral lip has five texel rows with coverage 0,7,9,7,0.
+// With point sampling a ~one-screen-pixel-high quad may hit *only* the
+// transparent padding. Smoothly trim vertical sampling at small screen sizes;
+// geometry, palette, horizontal cutout and artwork in the atlas stay intact.
+// Keep the mean alpha integral of the original [22.5,26.5] sampling window.
+struct MouthMinification { float trim, opacity; };
+constexpr MouthMinification mouthMinification(float screenHeight) {
+    if (!(screenHeight > 0.f && screenHeight < 1.55f)) return {0.f,1.f};
+    const float t=detail::clamp((1.55f-screenHeight)/.50f,0.f,1.f);
+    const float trim=t*t*(3.f-2.f*t);
+    const float ink=23.f-14.f*detail::clamp(trim-.5f,0.f,.5f);
+    return {trim,(23.f/4.f)*(4.f-2.f*trim)/ink};
+}
+// Called only for the emitted, authorized neutral-mouth quad, after culling
+// and projection. Keep all geometry, U, depth and RGB exactly unchanged.
+// Contraction about glyph row 24.5 cannot lose an opaque point sample:
+// rows 23/25 have narrower support than the central row 24.
+template<class Vertex> inline void filterNeutralMouth(Vertex (&vertices)[4],bool perspective,float atlasHeight) {
+    if (!perspective || !(atlasHeight>0.f)) return;
+    for(const auto &v:vertices)
+        if (!(v.cz>1.25f) || (v.color>>24)!=255u) return;
+    const float h=(vertices[0].y-vertices[3].y+vertices[1].y-vertices[2].y)*.5f;
+    const auto filter=mouthMinification(h<0.f?-h:h);
+    if (filter.trim>0.f) for(unsigned j=0;j<4;++j) {
+        vertices[j].v+=(j<2?-filter.trim:filter.trim)/atlasHeight;
+        vertices[j].color=(vertices[j].color&0x00ffffffu)|(uint32_t(255.f*filter.opacity)<<24);
+    }
+}
 template<class Emit> inline void emitMouth(Mask parts,unsigned sides,Emit &&emit) {
     if (!(parts&bit(Part::Head)) || !(sides&1u)) return;
     // A small, closed neutral lip line. The existing atlas carries a
-    // skin-derived 11x5 mouth glyph, or actual proven native lip color.
+    // skin-derived 11x5 neutral mouth glyph. Native lips remain separate.
     constexpr float w=.78f,lo=24.62f,hi=25.04f;
     const Face f{Part::Head,Side::Front,
         {detail::facePoint(w,lo,.035f),detail::facePoint(-w,lo,.035f),
