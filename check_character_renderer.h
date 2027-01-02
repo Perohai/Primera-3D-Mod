@@ -579,7 +579,8 @@ static void checkCharacterDevice() {
         t.alpha.resize(size_t(t.w)*t.h);for(unsigned j=0;j<t.w*t.h;++j)t.alpha[j]=t.rgba[j*4+3];
         assert(SUCCEEDED(device->CreateTexture(t.w,t.h,1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,&t.gpu,nullptr)));
     }
-    auto scene=[&](unsigned count,bool self,bool wantModel=true,unsigned alpha=255,bool prone=false,int replacementHat=-1,const std::vector<unsigned>& additions={}) {
+    auto scene=[&](unsigned count,bool self,bool wantModel=true,unsigned alpha=255,bool prone=false,int replacementHat=-1,const std::vector<unsigned>& additions={},
+                   float observerX=0.f,float observerY=0.f,bool allowCharacterModels=true) {
         std::vector<Sprite> sprites;
         std::vector<unsigned> indexes;
         for(unsigned i=0;i<count;++i) indexes.push_back(i==15&&replacementHat>=0?unsigned(replacementHat):i);
@@ -592,7 +593,7 @@ static void checkCharacterDevice() {
             s.lying=prone;
             sprites.push_back(s);
         }
-        assembleAppearances(device,nullptr,nullptr,sprites,0,0,self?id:0);
+        assembleAppearances(device,nullptr,nullptr,sprites,observerX,observerY,self?id:0,allowCharacterModels);
         const auto& root=sprites.front();
         assert(root.appearance && root.appearance->gpu);
         if(bool(root.character)!=wantModel){
@@ -698,13 +699,34 @@ static void checkCharacterDevice() {
     assert(reused.character==capped.character);
     // Recompose after visible gear changes; zero alpha and transformed images
     // must remain a native fallback rather than becoming solid mannequins.
-    scene(16,false,false,64);
-    scene(16,false,false,255,true);
+    // A rejected actor must be the complete native aggregate at every
+    // observer angle, not a partial directional replay. Exercise the actual
+    // assembleAppearances path with pinned art, translucent/unknown/prone
+    // rejection and the explicit viewer-ambiguity gate. The 64px attached
+    // item and native pick coordinates must remain part of the receipt.
+    auto rejected=[&](unsigned alpha,bool prone,bool allow,const std::vector<unsigned>& extras) {
+        const auto native=scene(16,false,false,alpha,prone,-1,extras,0.f,0.f,allow);
+        const auto rgba=native.appearance->rgba,mask=native.appearance->alpha;
+        const unsigned w=native.appearance->w,h=native.appearance->h;
+        for(unsigned angle=0;angle<8;++angle) {
+            const float a=angle*.7853981634f;
+            const auto seen=scene(16,false,false,alpha,prone,-1,extras,
+                                  std::sin(a)*48.f,-48.f+std::cos(a)*48.f,allow);
+            assert(!seen.viewAppearance && seen.appearance->rgba==rgba && seen.appearance->alpha==mask);
+            assert(seen.appearance->w==w && seen.appearance->h==h && seen.x==native.x && seen.y==native.y);
+            assert(field<uint64_t>(seen.data,0xc)==id);
+        }
+    };
+    rejected(64,false,true,{22});
+    rejected(255,true,true,{});
+    rejected(255,false,false,{18,21});
     auto& unfamiliar=textures[55015];const auto classified=unfamiliar.characterHint;
     unfamiliar.characterHint={};unfamiliar.hash^=1;
-    scene(16,false,false);
+    rejected(255,false,true,{});
     unfamiliar.characterHint=classified;unfamiliar.hash^=1;
     modelPreference().active=false;
+    const auto f9Side=scene(16,false,false,255,false,-1,{},48.f,-48.f);
+    assert(f9Side.viewAppearance && f9Side.viewAppearance!=f9Side.appearance); // legacy F9-off comparison
     auto f9=scene(16,false,false);
     auto flat=captureCharacterTarget(device,f9,0,false,L"f9-sprite");assert(flat!=hat);
     modelPreference().active=savedModels; enabled=savedEnabled;

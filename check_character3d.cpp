@@ -4,6 +4,7 @@
 #include "character_hair.h"
 #include "character_model.h"
 #include "character_layers.h"
+#include "character_fallback.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -237,7 +238,25 @@ static void checkMouthMinification(bool corrected=true) {
         for(unsigned j=0;j<4;++j)require(p[j].v==old[j].v&&p[j].color==old[j].color,"guarded mouth changed");
     }
 }
+// Same production gate used after native aggregate upload. A camera
+// alternate can exist even for a rejected actor with missing far-side
+// layers or ambiguous source art. Preserve source, not partial replays.
+static void checkNativeActorFallback() {
+    using CharacterFallback::cameraComposite;
+    require(!cameraComposite(true,false,true,true,false),
+        "rejected model-enabled mob body replayed partial camera layers");
+    for (bool changed : {false,true}) for (bool hasModel : {false,true})
+        for (bool modelsEnabled : {false,true}) for (bool mobBody : {false,true})
+            for (bool strict : {false,true}) {
+                const bool expected = changed && !hasModel && !strict &&
+                    (!modelsEnabled || !mobBody);
+                require(cameraComposite(changed,hasModel,modelsEnabled,mobBody,strict)==expected,
+                    "camera composite source/legacy isolation changed");
+            }
+}
+
 void run() {
+    checkNativeActorFallback();
     require(body(Mask{}).empty(), "empty mask emitted body");
     const auto full=body(allParts), local=body(lowerBody);
     const auto bounds=checkFaces(full,allParts,true);

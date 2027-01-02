@@ -29,6 +29,7 @@
 #include "character_clothing.h"
 #include "character_hair.h"
 #include "character_layers.h"
+#include "character_fallback.h"
 #include "hair_eye_cover.h"
 #include "character_presets.h"
 #include "geometry.generated.h"
@@ -2083,12 +2084,13 @@ static void assembleAppearances(IDirect3DDevice9 *device, void *icons, NativePix
                 base.character && std::any_of(base.character->borrowedGarmentRoles.begin(),
                     base.character->borrowedGarmentRoles.end(),[](unsigned roles){return roles!=0;}),
                 base.character && base.character->neutralEye!=CharacterLayers::NativeIris::None);
-        // A strict adaptive shell or palette recipe refused ambiguous art.
-        // Keep the received full native sprite, not an arbitrary alternate
-        // chosen by the legacy camera-facing DMI selector. F9-off and other
-        // native billboard cases retain their existing rendering path.
-        if (changed && !base.character && result != CharacterResult::ExactShell &&
-                result != CharacterResult::PresetProof && result != CharacterResult::GarmentView) {
+        // A failed model-enabled mob body must retain the already composed
+        // native receipt. Camera-selected layer aliases are not coherent
+        // evidence for a complete actor that failed admission.
+        const bool strictFallback = result == CharacterResult::ExactShell ||
+            result == CharacterResult::PresetProof || result == CharacterResult::GarmentView;
+        if (CharacterFallback::cameraComposite(changed, base.character != nullptr,
+                modelsEnabled, actorGroup && base.plane == -4, strictFallback)) {
             auto &view = viewAppearances[group.first];
             compose(view, viewHash, true);
             if (view.gpu)
