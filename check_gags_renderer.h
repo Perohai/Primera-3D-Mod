@@ -325,12 +325,56 @@ static void checkFemaleFitCacheTrace(const std::string& name,unsigned native,con
     puts("FIT MATCACHE PASS: shared S/N exact; divergent E/W withheld; full-byte collision/restoration");
 }
 #endif
+#ifdef PRIMERA_COLOR_RECIPES
+// General schema-driven fixture memo gate. A separate map survives the
+// mannequin's between-case cleanup; inside each receipt it is swapped into
+// the REAL production memo and restored afterwards. Works with arbitrary
+// fixture chunks; no cache hits are invented across separate executables.
+static void checkRecipeMatrixMemo(const std::string& name,const Texture& raw) {
+    if(name.find("-recipe4-")==std::string::npos||raw.w!=32||raw.h!=32||raw.rgba.size()!=4096)return;
+    using F=std::array<unsigned char,4096>;
+    static decltype(characterPresetMemo) trace;
+    static F first{};
+    static uint64_t firstKey=0;
+    static bool haveFirst=false,collisionDone=false;
+    F current{};std::copy(raw.rgba.begin(),raw.rgba.end(),current.begin());
+    trace.swap(characterPresetMemo);
+    auto checked=[&](const F& bytes,uint64_t key) {
+        Texture t;t.w=t.h=32;t.hash=key;t.rgba.assign(bytes.begin(),bytes.end());
+        const auto was=characterPresetMemo.find(key);
+        const bool hit=was!=characterPresetMemo.end()&&was->second.rgba==bytes;
+        const auto a=characterPreset(t),b=CharacterPresets::match(bytes.data(),32,32);
+        assert(bool(a)==bool(b)&&a.role==b.role&&a.cut==b.cut&&a.mask==b.mask&&a.group==b.group&&
+               a.status==b.status&&a.colors==b.colors&&a.candidate==b.candidate&&a.colorRecipe==b.colorRecipe&&
+               a.materialSides==b.materialSides&&a.boundedFit==b.boundedFit&&
+               a.approximateOpacitySides==b.approximateOpacitySides);
+        assert(characterPresetMemo.at(key).rgba==bytes&&characterPresetMemo.size()<=128);
+        return hit;
+    };
+    const bool hit=checked(current,raw.hash);
+    bool testedCollision=false;
+    if(!haveFirst) {first=current;firstKey=raw.hash;haveFirst=true;}
+    else if(!collisionDone&&first!=current) {
+        // Retain the real first sample at a known key, then deliberately
+        // substitute a different source under that same key. Reject stale
+        // material even when shape or match status happens to be identical.
+        checked(first,firstKey);
+        assert(!checked(current,firstKey));
+        assert(!checked(first,firstKey));
+        assert(checked(first,firstKey));
+        collisionDone=true;testedCollision=true;
+    }
+    trace.swap(characterPresetMemo);
+    printf("RECIPE MATCACHE PASS: %s hit=%u collision=%u\n",name.c_str(),unsigned(hit),unsigned(testedCollision));
+}
+#endif
 static void writeGagsEvidence(FILE* table,const std::string& name,unsigned native,
                             const Sprite& actor,const Sprite& target,const Texture& raw) {
     if(!table)return;
 #ifdef PRIMERA_COLOR_RECIPES
     checkGagsMaterialCacheTrace(name,native,raw);
     checkBartenderCacheTrace(name,native,raw);
+    checkRecipeMatrixMemo(name,raw);
 #endif
     checkBartenderCoreGear(name,native,actor);
 #ifdef PRIMERA_COLOR_RIVALS

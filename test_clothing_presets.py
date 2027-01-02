@@ -83,6 +83,21 @@ class PresetSourceTests(unittest.TestCase):
             self.assertTrue(all(r[20:24]==bytes((17,63,139,255)) and r[3::4]==base[3::4] for r in all_dirs))
         self.assertEqual(calc((179,179,179)),grey)
 
+    def test_actual_item_binding_inherits_worn_config_without_guessing_state(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory);file=root/'item.dm'
+            file.write_text('/obj/item/clothing/under/example\n'
+                            '\tgreyscale_config_worn = /datum/greyscale_config/example/worn\n'
+                            '\tpost_init_icon_state = "base"\n'
+                            '/obj/item/clothing/under/example/child\n'
+                            '\tpost_init_icon_state = "child"\n')
+            fields=recipes.item_fields(root,('item.dm',))
+            item='/obj/item/clothing/under/example/child'
+            self.assertEqual(recipes.pilot_item_binding(root,fields,('example/worn','child'),item),
+                             'literal_worn_item')
+            for key in (('example/worn','base'),('other/worn','child')):
+                with self.assertRaises(ValueError):recipes.pilot_item_binding(root,fields,key,item)
+
     def test_rivals_are_comparison_only_in_generated_table(self):
         raw=image((1,211,143,255,255))
         rows=tuple(recipes.pixel_rows((((raw,)*4,1),),d,None) for d in range(4))
@@ -303,6 +318,21 @@ class PresetSourceTests(unittest.TestCase):
         self.assertEqual([sum(x[i:i+4]!=y[i:i+4] for i in range(0,4096,4)) for x,y in zip(a,b)],[1,0,1,1])
         palette[1]=pack('CBDBFC')
         self.assertEqual(presets.source_rgba(group,palette),a)
+        fields=recipes.item_fields(ASSETS,recipes.ENGINE_FILES)
+        for key,(_,cut,item) in {**recipes.PILOT,**recipes.DEFERRED_ITEMS}.items():
+            self.assertIn(recipes.pilot_item_binding(ASSETS,fields,key,item),
+                          ('literal_worn_item','pinned_toggle','pinned_chained_state'))
+            self.assertNotEqual(cut,'None')
+        self.assertFalse(set(recipes.PILOT)&set(recipes.DEFERRED_GEOMETRY))
+        if presets.exact_corpus(ASSETS):
+            backlog=recipes.coverage_report(ASSETS,inventory_ok=True)
+            self.assertEqual(backlog['unique_state_recipes'],754)
+            self.assertEqual(backlog['scope_counts']['native-human-clothing-sheet'],148)
+            self.assertEqual(backlog['scope_counts']['native-human-body-garment-role'],94)
+            self.assertEqual(backlog['scope_counts']['native-human-body-garment-role/binary-opaque-overlay'],91)
+            self.assertEqual(backlog['status_counts']['deferred-geometry'],len(recipes.DEFERRED_GEOMETRY))
+            self.assertEqual(backlog['status_counts']['source-proved-candidate'],len(recipes.PILOT))
+            self.assertEqual(sum(backlog['status_counts'].values()),backlog['unique_state_recipes'])
         self.check_geometry_reference()
         groups,raw,alpha,stats=presets.collect(ASSETS)
         self.assertTrue(stats['source_guard'])

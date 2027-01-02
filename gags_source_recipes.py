@@ -27,9 +27,39 @@ PILOT = {
     ('sneakers/worn','sneakers'): (5,'Boots','/obj/item/clothing/shoes/sneakers'),
     ('sneakers_orange/worn','sneakers'): (5,'Boots','/obj/item/clothing/shoes/sneakers/orange'),
     ('jeans/worn','jeans'): (3,'Trousers','/obj/item/clothing/under/pants/jeans'),
-    ('labcoat/worn','labcoat_job'): (4,'Labcoat','/obj/item/clothing/suit/toggle/labcoat'),
+    ('labcoat/worn','labcoat_job'): (4,'Labcoat','/obj/item/clothing/suit/toggle/labcoat/genetics'),
     ('buttondown_slacks/worn','buttondown_slacks'): (3,'Uniform','/obj/item/clothing/under/costume/buttondown/slacks'),
+    ('slacks/worn','slacks'): (3,'Trousers','/obj/item/clothing/under/pants/slacks'),
+    ('shorts/worn','shorts'): (3,'Trousers','/obj/item/clothing/under/shorts'),
+    ('jeanshorts/worn','jeanshorts'): (3,'Trousers','/obj/item/clothing/under/shorts/jeanshorts'),
+    ('buttondown_shorts/worn','buttondown_shorts'): (3,'Uniform','/obj/item/clothing/under/costume/buttondown/shorts'),
+    ('sweater/worn','sweater'): (4,'Jacket','/obj/item/clothing/suit/toggle/jacket/sweater'),
+    ('sweater/worn','sweater_t'): (4,'Jacket','/obj/item/clothing/suit/toggle/jacket/sweater'),
+    ('blazer/worn','blazer'): (4,'Jacket','/obj/item/clothing/suit/jacket/blazer'),
+    ('jacket_oversized/worn','jacket_oversized'): (4,'Jacket','/obj/item/clothing/suit/jacket/oversized'),
+    ('trenchcoat/worn','trenchcoat'): (4,'Labcoat','/obj/item/clothing/suit/toggle/jacket/trenchcoat'),
+    ('trenchcoat/worn','trenchcoat_t'): (4,'Labcoat','/obj/item/clothing/suit/toggle/jacket/trenchcoat'),
+    ('fancy_coat/worn','fancy_coat'): (4,'Labcoat','/obj/item/clothing/suit/jacket/fancy'),
+    ('sneakers_marisa/worn','sneakers'): (5,'Boots','/obj/item/clothing/shoes/sneakers/marisa'),
+    ('lizard_shoes/worn','lizardboots'): (5,'Boots','/obj/item/clothing/shoes/cowboy/lizard'),
+    ('sneakers_orange/worn','sneakers_chained'): (5,'Boots','/obj/item/clothing/shoes/sneakers/orange'),
+    ('wellworn_shirt/worn','wellworn_shirt'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt'),
+    ('wellworn_shirt/worn','wornout_shirt'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/wornout'),
+    ('wellworn_shirt/worn','messyworn_shirt'): (4,'Tee','/obj/item/clothing/suit/costume/wellworn_shirt/messy'),
+    ('hawaiian_shirt/worn','hawaiian_shirt'): (4,'Shirt','/obj/item/clothing/suit/costume/hawaiian'),
 }
+# Current meshes can build these legacy roles but lose a distinctive or
+# substantial amount of source pigment. Do not broaden palette admission
+# until the geometry is reviewed. Existing legacy proof is untouched.
+DEFERRED_GEOMETRY = {
+    ('jacket_oversized/worn','jacket_oversized'): 'oversized sleeve/torso sweep; 265/795 source samples absent in existing profile',
+    ('trenchcoat/worn','trenchcoat'): 'long hem/sleeve extent; 110/619 source samples absent in existing profile',
+    ('trenchcoat/worn','trenchcoat_t'): 'closed long hem/sleeve extent; 124/695 source samples absent in existing profile',
+    ('fancy_coat/worn','fancy_coat'): 'long/wide coat; 127/566 source samples absent in existing profile',
+    ('sneakers_orange/worn','sneakers_chained'): 'distinctive connecting chain pixels not represented by separate foot mesh',
+}
+DEFERRED_ITEMS = {key:PILOT.pop(key) for key in DEFERRED_GEOMETRY}
+
 # Same reviewed Cut::Labcoat in the legacy source policy, opposite toggle
 # of the real item. This review does not authorize a standalone new match:
 # it only permits an actual same-role/cut alternative to restrict consensus.
@@ -38,12 +68,16 @@ RIVAL_STATES = {('labcoat/worn','labcoat_job_t'): ('labcoat/worn','labcoat_job')
 # roots (resomi, cloaks, mask, stickers, telephones, airlocks) and the actual JSON
 # they reference. A changed shader, declaration, or fit implementation revokes
 # range proofs; partial checkouts still have the ordinary (non-override) path.
-REGISTRY_PIN = 'd39f309a4a6589bc04b9ba3a0d213c43065cb730f5ea9c853241597914137800'
+REGISTRY_PIN = 'c5bdcd0142d69a80bc69042d052dc46446edcc77c3bb337f201aab7fa4a8d3f2'
 ENGINE_FILES = ('code/datums/greyscale/_greyscale_config.dm','code/datums/greyscale/layer.dm',
                 'code/datums/greyscale/json_reader.dm','code/__DEFINES/species_clothing_paths.dm',
                 'code/modules/clothing/under/pants.dm','code/modules/clothing/under/color.dm',
                 'code/modules/clothing/under/_under.dm','code/modules/clothing/shoes/sneakers.dm',
-                'code/modules/clothing/suits/labcoat.dm','code/modules/clothing/under/costume.dm')
+                'code/modules/clothing/suits/labcoat.dm','code/modules/clothing/under/costume.dm',
+                'code/modules/clothing/under/shorts.dm','code/modules/clothing/suits/jacket.dm',
+                'code/modules/clothing/suits/shirt.dm','code/modules/clothing/suits/costume.dm',
+                'code/modules/clothing/shoes/cowboy.dm','code/modules/clothing/suits/toggles.dm',
+                'code/datums/components/toggle_suit.dm')
 ALL = (1 << 1024)-1
 _OCCUPIED = bytes([0]+[255]*255)
 
@@ -134,13 +168,65 @@ def simple_layers(nodes):
         out.append((n['icon_state'],ids[0] if ids else 0))
     return tuple(out)
 
+def item_fields(root, paths):
+    """Extract literal declarations for evidence, not arbitrary runtime DM.
+    Duplicate/complex declarations are preserved as sets; no implicit guess
+    about map edits, variants assigned at runtime or externally changed art.
+    """
+    fields=defaultdict(dict)
+    for path in paths:
+        current=None
+        for line in (root/path).read_text(encoding='utf-8-sig').splitlines():
+            line=line.split('//')[0]
+            if line.startswith('/'):
+                name=line.strip()
+                current=name if re.fullmatch(r'/obj/item/[\w/]+',name) else None
+            m=re.fullmatch(r'\s*(greyscale_config_worn|post_init_icon_state|icon_state|parent_type)\s*=\s*(.+?)\s*',line)
+            if current and m:
+                fields[current].setdefault(m[1],set()).add((m[2],path))
+    return fields
+
+def inherited_field(fields,item,key):
+    visited=set()
+    while item:
+        if item in visited:raise ValueError('Cyclic worn item inheritance')
+        visited.add(item)
+        props=fields.get(item,{})
+        if key in props:return props[key]
+        parents={value for value,_ in props.get('parent_type',set())}
+        if len(parents)>1:raise ValueError('Ambiguous worn item parent')
+        item=next(iter(parents)) if parents else item.rpartition('/')[0]
+    return set()
+
+def pilot_item_binding(root,fields,key,item):
+    """Require a real pinned item binding plus an exact literal source state.
+    Supported derived toggles/chains are separately source-pinned. Do not
+    turn a mere JSON state, or a similar-looking DMI, into a garment claim.
+    """
+    config,state=key
+    bindings=inherited_field(fields,item,'greyscale_config_worn')
+    if {x[0] for x in bindings}!={ROOT_TYPE+config}:
+        raise ValueError('Pilot item has no unique worn binding: '+item)
+    states=inherited_field(fields,item,'post_init_icon_state') or inherited_field(fields,item,'icon_state')
+    names={x[0].strip('"') for x in states}
+    if names=={state}:return 'literal_worn_item'
+    if (item.startswith('/obj/item/clothing/suit/toggle/') and len(names)==1 and
+            state==next(iter(names))+'_t' and
+            '[icon_state_to_use]_t' in (root/'code/datums/components/toggle_suit.dm').read_text()):
+        return 'pinned_toggle'
+    if (key==('sneakers_orange/worn','sneakers_chained') and names=={'sneakers'} and
+            'icon_state = inhand_icon_state = "sneakers_chained"' in
+            (root/'code/modules/clothing/shoes/sneakers.dm').read_text()):
+        return 'pinned_chained_state'
+    raise ValueError('Pilot item state not proved: '+item+' '+state)
+
 def item_fit(root, item):
     """Primera's female crop is applied by update_worn_undersuit only. Resolve the
     actual type's inherited flag, not the fact that a body happens to be female."""
     if not item.startswith('/obj/item/clothing/under/'):return 'native'
     fields={};current=None
     for rel in ('code/modules/clothing/under/_under.dm','code/modules/clothing/under/pants.dm','code/modules/clothing/under/color.dm',
-                'code/modules/clothing/under/costume.dm'):
+                'code/modules/clothing/under/costume.dm','code/modules/clothing/under/shorts.dm'):
         for line in (root/rel).read_text(encoding='utf-8-sig').splitlines():
             line=line.split('//')[0]
             if line.startswith('/'):current=line.strip() if re.fullmatch(r'/[\w/]+',line.strip()) else None
@@ -344,7 +430,9 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
         return finder[k]
     # Always use the same mesh (role+cut) for all palettes. Same fitted mask
     # and expression rows also deduplicate across equivalent config aliases.
+    fields=item_fields(root,ENGINE_FILES)
     for key,(role,cut,item) in PILOT.items():
+        pilot_item_binding(root,fields,key,item)
         k,state=key;sheet,j=registry[k]; stack=_regular_stack(read(sheet),payload[j][state])
         if not stack:raise ValueError('Unsupported pilot source: '+k)
         for fit in dict.fromkeys(('native',item_fit(root,item))):
@@ -469,3 +557,110 @@ def collect_color(root,groups,*,inventory_ok,audit=None):
         'color_meshes':len(set(PILOT[k][:2] for k in PILOT)),'color_opaque_views':len(entry),
         'color_visible_guards':len(guards),'color_veto_masks':len(hard),'color_raw_keys':len(raw_veto),
         'color_rival_views':len(rivals)},sorted(rivals)
+
+def coverage_report(root, *, inventory_ok=False):
+    """Enumerate every distinct pinned (DMI, JSON, output state), including
+    nonwear/complex states. The report records admission eligibility, not
+    coverage of all palettes, body shapes or actual rendered/picked pixels.
+    No game pixels or palette values are serialized.
+    """
+    from compile_clothing_presets import RECIPES
+    from compile_character_layers import family, tag
+    if not inventory_ok:raise ValueError('GAGS coverage requires exact corpus proof')
+    registry,payload,digest=load_sources(root)
+    if digest!=REGISTRY_PIN:raise ValueError('Changed GAGS registry; no pinned coverage report')
+    read=lru_cache(maxsize=32)(lambda path:read_stack(root,path))
+    refs=defaultdict(set)
+    for path in root.rglob('*.dm'):
+        if '.git' in path.parts:continue
+        raw=path.read_bytes()
+        if b'greyscale_config_worn' not in raw:continue
+        rel=path.relative_to(root).as_posix()
+        for item,properties in item_fields(root,(rel,)).items():
+            for value,source in properties.get('greyscale_config_worn',set()):
+                if re.fullmatch(r'/datum/greyscale_config/[\w/]+',value):
+                    refs[value[len(ROOT_TYPE):]].add((item,source))
+    pairs=defaultdict(list)
+    for k,pair in registry.items():pairs[pair].append(k)
+    shape_legacy={(SOURCE_SHEET+sheet,config,state):(role,cut)
+                  for sheet,config,state,cut,role,ls in RECIPES}
+    selected={((*registry[k],state)):(key,item) for key,(_,_,item) in PILOT.items() for k,state in (key,)}
+    deferred={((*registry[k],state)):(key,reason) for key,reason in DEFERRED_GEOMETRY.items() for k,state in (key,)}
+    rivals={(*registry[k],state) for k,state in RIVAL_STATES}
+    fields=item_fields(root,ENGINE_FILES)
+    records=[];counts=defaultdict(int);scoped=defaultdict(int)
+    for (sheet,j),types in sorted(pairs.items()):
+        kinds=family(sheet.lower());art=read(sheet)
+        bindings=sorted({kv for k in types for kv in refs.get(k,())})
+        native_worn=sheet.startswith('icons/mob/clothing/')
+        path_worn='/mob/clothing/' in sheet
+        scope='native-human-clothing-sheet' if native_worn else ('other-worn-candidate' if bindings or path_worn else 'nonwear-or-unresolved-binding')
+        for state,nodes in sorted(payload[j].items()):
+            key=(sheet,j,state);label=tag(kinds,state,sheet.lower())
+            legacy=shape_legacy.get((sheet,Path(j).stem,state))
+            simple=simple_layers(nodes)
+            stack=None;extraction='unsupported-blend-or-layer'
+            if not art:extraction='non-32px-sheet'
+            elif simple:
+                stack=_regular_stack(art,nodes)
+                extraction='binary-opaque-overlay' if stack else 'animated-or-nonbinary-alpha'
+            role=label[0] if label else None
+            rec={
+                'sheet':sheet,'json':j,'state':state,'configs':sorted(types),
+                'scope':scope,'source_role':role,'source_extraction':extraction,
+                'direct_worn_config_refs': [{'item':a,'source':b} for a,b in bindings],
+                'layer_count':len(simple) if simple else None,
+                'palette_slots':sorted({slot for _,slot in simple if slot}) if simple else None,
+                'legacy_shape':{'role':legacy[0],'cut':legacy[1]} if legacy else None,
+            }
+            if stack:
+                rows=tuple(pixel_rows(stack,d,None) for d in range(4))
+                rec['native_opaque_counts']=[len(row) for row in rows]
+                rec['visible_slots_by_side']=[sorted({e[0] for _,e in row if e[0]}) for row in rows]
+            if key in selected:
+                pilot,item=selected[key];role_num,cut,_=PILOT[pilot]
+                rec.update(status='source-proved-candidate',reason='Exact source material candidate only; existing reviewed approximate mesh cut is reused; runtime consensus and visible-geometry checks still required',
+                           policy_cut=cut,policy_role=role_num,policy_item=item,
+                           policy_fit=item_fit(root,item),state_evidence=pilot_item_binding(root,fields,pilot,item))
+            elif key in deferred:
+                pilot,reason=deferred[key];role_num,cut,item=DEFERRED_ITEMS[pilot]
+                rec.update(status='deferred-geometry',reason=reason,policy_cut=cut,policy_role=role_num,
+                           policy_item=item,policy_fit=item_fit(root,item),
+                           state_evidence=pilot_item_binding(root,fields,pilot,item))
+            elif key in rivals:
+                rec.update(status='comparison-only',reason='Same-cut alternative can restrict consensus; cannot start recognition')
+            elif scope=='nonwear-or-unresolved-binding':
+                rec.update(status='not-in-worn-scope',reason='No literal direct worn binding or mob/clothing path; not a claimed worn garment')
+            elif extraction!='binary-opaque-overlay':
+                rec.update(status='unsupported-source-operation',reason='Need exact blend/animation/alpha and geometry proof')
+            elif legacy and legacy[1]!='None':
+                rec.update(status='legacy-only',reason='Existing legacy cut policy; new color/fit/geometry proof not yet admitted')
+            elif role not in ('Uniform','Outer','Shoes','Gloves'):
+                rec.update(status='unreviewed-role',reason='Not a reviewed ordinary body garment role in the color recipe lane')
+            else:
+                rec.update(status='needs-shape-fit-review',reason='Simple source arithmetic does not prove compatible mesh cut, layer role or fit')
+            counts[rec['status']]+=1
+            for key_ in (scope,scope+'/'+rec['status']):
+                scoped[key_]+=1
+            if native_worn and role in ('Uniform','Outer','Shoes','Gloves'):
+                scoped['native-human-body-garment-role']+=1
+                scoped['native-human-body-garment-role/'+extraction]+=1
+                scoped['native-human-body-garment-role/'+rec['status']]+=1
+            records.append(rec)
+    return {'schema':1,'source_registry_digest':digest,'source_binding_records':len(registry),
+            'unique_sheet_json_pairs':len(pairs),'unique_json_files':len(payload),
+            'unique_dmi_sheets':len({sheet for sheet,_ in pairs}),'unique_state_recipes':len(records),
+            'status_counts':dict(sorted(counts.items())),'scope_counts':dict(sorted(scoped.items())),
+            'notes':['A source-proved candidate may still be rejected by global guards, same-cut rivals, hidden pigments, fit or renderer.',
+                     'Canonical pair/state counts include aliases, inventory/world and species artwork; only scoped counts describe candidate worn sheets.',
+                     'Literal native body role is not a result of 3D renderer admission. Existing generic mesh approximations are independent of material proof.'],
+            'states':records}
+
+SOURCE_SHEET='icons/mob/clothing/'
+
+def write_coverage_report(root,output,*,inventory_ok=False):
+    report=coverage_report(root,inventory_ok=inventory_ok)
+    pending=output.with_suffix(output.suffix+'.tmp')
+    pending.write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+    pending.replace(output)
+    return report

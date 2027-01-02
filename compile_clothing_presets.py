@@ -985,7 +985,7 @@ def write_table(groups,raw_veto,alpha_veto,output,fixed=(),fixed_only=(),fit_kee
     pending.replace(output)
 
 
-def compile_clothing_presets(root, output):
+def compile_clothing_presets(root, output, coverage_output=None):
     groups,raw,alpha,stats=collect(root)
     output_groups,fixed,fixed_only=authored_catalog(root,groups,raw)
     output_groups,fixed_only,fit_keep,fitted=bounded_fit_catalog(root,output_groups,fixed,fixed_only,raw)
@@ -1006,6 +1006,12 @@ def compile_clothing_presets(root, output):
     stats['bounded_fit_masks']=len(fit_keep)
     stats['fixed_authored_palettes']=len(fixed)
     stats['fixed_authored_keys']=4*len(fixed)
+    if coverage_output is not None:
+        from gags_source_recipes import write_coverage_report
+        report=write_coverage_report(root,coverage_output,inventory_ok=stats.get('color_source_guard',False))
+        stats['coverage_state_recipes']=report['unique_state_recipes']
+        stats['coverage_status_counts']=report['status_counts']
+
     print('Clothing preset proof:',stats,'->',output)
     return stats
 
@@ -1013,5 +1019,6 @@ def compile_clothing_presets(root, output):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--assets-root',type=Path,default=default_assets_root(__file__))
+    parser.add_argument('--coverage-report',type=Path,help='Write pinned source-only GAGS coverage backlog JSON')
     args=parser.parse_args()
-    compile_clothing_presets(args.assets_root,Path(__file__).with_name('clothing_presets.generated.h'))
+    compile_clothing_presets(args.assets_root,Path(__file__).with_name('clothing_presets.generated.h'),args.coverage_report)

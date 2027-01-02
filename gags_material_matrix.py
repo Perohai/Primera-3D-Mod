@@ -185,6 +185,7 @@ def pilot_contract(source,rec):
 
 
 def cpu(catalog,fixtures,output,cxx,require_pilot=False):
+    from gags_qa import CUTS,ROLE_BITS
     m=read_manifest(fixtures);data=fixtures/'matrix.gpm'
     if SHA(data.read_bytes())!=m['source_sha256']:raise ValueError('CPU corpus identity mismatch')
     if not (catalog/'clothing_presets.generated.h').is_file():raise ValueError('generate the real clothing catalog first')
@@ -208,6 +209,9 @@ def cpu(catalog,fixtures,output,cxx,require_pilot=False):
             if not int(row['accepted']) and int(row['alternates']):issues.append([n,mode,'unproved alternate'])
             # Unlabelled hypotheses are not useful for the renderer: explicitly track auto vs native-side hint.
             rec={k:int(row[k]) for k in ('accepted','status','role','cut','group','alternates','recipe','material_sides','bounded_extra','p0','p1','p2','p3')}
+            if source.get('expected_cut') and (rec['accepted'] or rec['recipe']):
+                if rec['cut']!=CUTS.index(source['expected_cut']) or rec['role']!=ROLE_BITS[source['expected_role']]:
+                    issues.append([n,mode,'wrong reviewed recipe role or cut'])
             # The old finite authored female fit can preserve a separately
             # marked opacity envelope. New symbolic recipes must never take
             # that exemption; a source-alias witness is independently exact.
@@ -232,7 +236,7 @@ def cpu(catalog,fixtures,output,cxx,require_pilot=False):
 
 
 def gpu(fixtures,render,output,matcher=None,require_pilot=False):
-    from gags_qa import evidence
+    from gags_qa import evidence,CUTS
     from mannequin_qa import ROLE_BITS
     m=read_manifest(fixtures)
     ref=None if matcher is None else json.loads(matcher.read_text(encoding='utf-8'))
@@ -267,6 +271,9 @@ def gpu(fixtures,render,output,matcher=None,require_pilot=False):
             if p and (source['forbidden_sides']>>i)&1:issues.append([n,'revealed hidden channel '+side])
             if material and p and r['atlas_'+side]!=p:issues.append([n,'GPU atlas differs from exact source '+side])
         if material:
+            if source.get('expected_cut') and (r['match_role']!=role or r['match_cut']!=CUTS.index(source['expected_cut']) or
+                                              r['cut']!=CUTS.index(source['expected_cut'])):
+                issues.append([n,'wrong reviewed GPU recipe role or cut'])
             if not model or not r['faces'] or not r['geometry_hash'] or r['native_mismatch']:
                 issues.append([n,'preset mesh/native material not preserved'])
             shapes[source['family'],source.get('stage','uniform'),source['fit'],d].add((r['cut'],r['geometry_hash'],r['faces']))

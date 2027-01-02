@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "pin": "756b2da5568a2cc42aa68a8c1c3b505f83e68a93",
+  "common_dm_files": [
+    "code/datums/greyscale/config_types/greyscale_configs/greyscale_clothes.dm",
+    "code/modules/clothing/under/_under.dm"
+  ],
+  "recipes": [
+    {
+      "id": "slacks",
+      "config": "slacks/worn",
+      "state": "slacks",
+      "role": "Uniform",
+      "cut": "Trousers",
+      "dm_files": [
+        "code/modules/clothing/under/pants.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/pants/slacks",
+      "channels": 3
+    },
+    {
+      "id": "shorts",
+      "config": "shorts/worn",
+      "state": "shorts",
+      "role": "Uniform",
+      "cut": "Trousers",
+      "dm_files": [
+        "code/modules/clothing/under/shorts.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/shorts",
+      "channels": 3
+    },
+    {
+      "id": "jeanshorts",
+      "config": "jeanshorts/worn",
+      "state": "jeanshorts",
+      "role": "Uniform",
+      "cut": "Trousers",
+      "dm_files": [
+        "code/modules/clothing/under/shorts.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/shorts/jeanshorts",
+      "channels": 3
+    },
+    {
+      "id": "buttondown-shorts",
+      "config": "buttondown_shorts/worn",
+      "state": "buttondown_shorts",
+      "role": "Uniform",
+      "cut": "Uniform",
+      "dm_files": [
+        "code/modules/clothing/under/costume.dm"
+      ],
+      "item_type": "/obj/item/clothing/under/costume/buttondown/shorts",
+      "channels": 4
+    },
+    {
+      "id": "sweater",
+      "config": "sweater/worn",
+      "state": "sweater",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/jacket.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/toggle/jacket/sweater",
+      "channels": 1
+    },
+    {
+      "id": "sweater-t",
+      "config": "sweater/worn",
+      "state": "sweater_t",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/jacket.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/toggle/jacket/sweater",
+      "channels": 1,
+      "transition": {
+        "kind": "toggle",
+        "base": "sweater"
+      }
+    },
+    {
+      "id": "blazer",
+      "config": "blazer/worn",
+      "state": "blazer",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/jacket.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/jacket/blazer",
+      "channels": 1
+    },
+    {
+      "id": "jacket-oversized",
+      "config": "jacket_oversized/worn",
+      "state": "jacket_oversized",
+      "role": "Outer",
+      "cut": "Jacket",
+      "dm_files": [
+        "code/modules/clothing/suits/jacket.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/jacket/oversized",
+      "channels": 1
+    },
+    {
+      "id": "trenchcoat",
+      "config": "trenchcoat/worn",
+      "state": "trenchcoat",
+      "role": "Outer",
+      "cut": "Labcoat",
+      "dm_files": [
+        "code/modules/clothing/suits/jacket.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/toggle/jacket/trenchcoat",
+      "channels": 1
+    },
+    {
+      "id": "trenchcoat-t",
+      "config": "trenchcoat/worn",
+      "state": "trenchcoat_t",
+      "role": "Outer",
+      "cut": "Labcoat",
+      "dm_files": [
+        "code/modules/clothing/suits/jacket.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/toggle/jacket/trenchcoat",
+      "channels": 1,
+      "transition": {
+        "kind": "toggle",
+        "base": "trenchcoat"
+      }
+    },
+    {
+      "id": "fancy-coat",
+      "config": "fancy_coat/worn",
+      "state": "fancy_coat",
+      "role": "Outer",
+      "cut": "Labcoat",
+      "dm_files": [
+        "code/modules/clothing/suits/jacket.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/jacket/fancy",
+      "channels": 2
+    },
+    {
+      "id": "sneakers-marisa",
+      "config": "sneakers_marisa/worn",
+      "state": "sneakers",
+      "role": "Shoes",
+      "cut": "Boots",
+      "dm_files": [
+        "code/modules/clothing/shoes/sneakers.dm"
+      ],
+      "item_type": "/obj/item/clothing/shoes/sneakers/marisa",
+      "channels": 2
+    },
+    {
+      "id": "lizard-boots",
+      "config": "lizard_shoes/worn",
+      "state": "lizardboots",
+      "role": "Shoes",
+      "cut": "Boots",
+      "dm_files": [
+        "code/modules/clothing/shoes/cowboy.dm"
+      ],
+      "item_type": "/obj/item/clothing/shoes/cowboy/lizard",
+      "channels": 1
+    },
+    {
+      "id": "sneakers-chained",
+      "config": "sneakers_orange/worn",
+      "state": "sneakers_chained",
+      "role": "Shoes",
+      "cut": "Boots",
+      "dm_files": [
+        "code/modules/clothing/shoes/sneakers.dm"
+      ],
+      "item_type": "/obj/item/clothing/shoes/sneakers/orange",
+      "channels": 2,
+      "transition": {
+        "kind": "updated-icon-state",
+        "base": "sneakers",
+        "source": "code/modules/clothing/shoes/sneakers.dm"
+      }
+    },
+    {
+      "id": "wellworn-shirt",
+      "config": "wellworn_shirt/worn",
+      "state": "wellworn_shirt",
+      "role": "Outer",
+      "cut": "Tee",
+      "dm_files": [
+        "code/modules/clothing/suits/shirt.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/costume/wellworn_shirt",
+      "channels": 1
+    },
+    {
+      "id": "wornout-shirt",
+      "config": "wellworn_shirt/worn",
+      "state": "wornout_shirt",
+      "role": "Outer",
+      "cut": "Tee",
+      "dm_files": [
+        "code/modules/clothing/suits/shirt.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/costume/wellworn_shirt/wornout",
+      "channels": 1
+    },
+    {
+      "id": "messyworn-shirt",
+      "config": "wellworn_shirt/worn",
+      "state": "messyworn_shirt",
+      "role": "Outer",
+      "cut": "Tee",
+      "dm_files": [
+        "code/modules/clothing/suits/shirt.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/costume/wellworn_shirt/messy",
+      "channels": 1
+    },
+    {
+      "id": "hawaiian-shirt",
+      "config": "hawaiian_shirt/worn",
+      "state": "hawaiian_shirt",
+      "role": "Outer",
+      "cut": "Shirt",
+      "dm_files": [
+        "code/modules/clothing/suits/costume.dm"
+      ],
+      "item_type": "/obj/item/clothing/suit/costume/hawaiian",
+      "channels": 2
+    }
+  ]
+}

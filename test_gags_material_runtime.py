@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parent
 WHITE = (255, 255, 255)
 INK = (19, 49, 137)
 SOUTH, NORTH, EAST, WEST = range(4)
-BASE = [(179, 179, 179), (171, 83, 203), (17, 153, 211), (13, 61, 97)]
+BASE = [(179, 179, 179), (171, 83, 203), (17, 153, 211), (13, 61, 97),
+        (31, 47, 89), (239, 61, 173), (21, 191, 101), (169, 103, 11)]
 
 
 def fnv(data):
@@ -85,9 +86,10 @@ def build_test_table():
     fit_owner = make(890, [[1]]*4)
     fit_rival = make(890, [[1]]*4)
     fit_rival[2][WEST].pop()  # equally compatible S/N/E, different opaque W coverage
+    eight_channels = make(945, [list(range(1, 9))]*4)
     actual = dict(j=jumpsuit, f=fitted, s=shoes, t=jeans, l=labcoat, g=guarded,
                   r=raw_guard, h=hard_guard, a=alias, e=equivalent, o=wrong_role, b=buttondown,
-                  v=twin, y=fit_owner, z=fit_rival)
+                  v=twin, y=fit_owner, z=fit_rival, c=eight_channels)
     # These groups have complete source expressions, but only the positive
     # source may grant a mesh. A same-alpha negative with a differing hidden
     # source view can restrict certainty; a rival-only receipt cannot promote.
@@ -208,6 +210,18 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual([x!=y for x,y in zip(fa,fc)],[True,False,True,True])
         self.run_cases([('b',pal,d,lambda a:None,4,d!=NORTH,2 if d==NORTH else 3,2 if d==NORTH else 15)
                         for pal in (a,b,c,a) for d in (SOUTH,NORTH,EAST,WEST)])
+
+    def test_eight_channel_capacity_and_palette_isolation(self):
+        # New regular source families may use up to the existing eight
+        # palette channels. Independently change high-numbered channels
+        # (beyond all earlier four-slot examples), then return to baseline.
+        # The runtime must not clamp, wrap or reuse a lower channel's range.
+        palettes=[BASE]
+        for slot in range(4, 8):
+            q=list(BASE);q[slot]=(101,184,229);palettes.append(q)
+        palettes.append(BASE)
+        self.run_cases([('c',pal,d,lambda a:None,4,1,3,15)
+                        for pal in palettes for d in range(4)])
 
     def test_competitors_vetoes_facing_tamper_and_exact_comparison(self):
         noop=lambda a:None
